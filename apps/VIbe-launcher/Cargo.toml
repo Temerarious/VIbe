@@ -1,0 +1,43 @@
+[package]
+name = "VIbe-launcher"
+description = "VIbe Launcher: a window for testing this build: library, run options, builds and warm-ups with progress."
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+license = "GPL-3.0-or-later"
+publish = false
+
+[[bin]]
+name = "VIbe-launcher"
+path = "src/main.rs"
+
+# Open-source libraries only (MIT or Apache-2.0), none of them networked:
+# eframe/egui draw the window, image reads cover pictures from disk, rfd opens
+# the system's own folder and file pickers. The logo, the lettering and the
+# icon are drawn by the launcher's own code (src/art.rs): no picture files.
+# Windows only, as VIbe is: elsewhere the program only says so.
+[target.'cfg(windows)'.dependencies]
+eframe = { version = "0.31", default-features = false, features = ["default_fonts", "glow"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
+rfd = "0.15"
+serde = { version = "1.0.229", features = ["derive"] }
+toml = "1.2.2"
+windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_System_LibraryLoader", "Win32_System_SystemInformation", "Win32_UI_WindowsAndMessaging"] }
+
+# A workspace of its own, with its own Cargo.lock: the main workspace keeps its
+# lock file as it is (its builds use --locked). Built into the repository's
+# target folder:
+#   cargo build --release --manifest-path apps\VIbe-launcher\Cargo.toml --target-dir target
+[workspace]
+
+# build.rs draws the program's icon (src/art.rs); optimised, it takes a moment
+# instead of several seconds.
+[profile.dev.build-override]
+opt-level = 2
+
+[profile.release.build-override]
+opt-level = 2
+
+[lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+unused_must_use = "deny"

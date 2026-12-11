@@ -1,0 +1,51 @@
+[package]
+name = "VIbe-launcher-next"
+description = "VIbe Launcher: a window for testing this build: library, run options, builds and warm-ups with progress."
+version = "0.1.2"
+edition = "2024"
+rust-version = "1.88"
+license = "GPL-3.0-or-later"
+repository = "https://github.com/Temerarious/VIbe-Launcher"
+publish = false
+
+[[bin]]
+name = "VIbe-launcher-next"
+path = "src/main.rs"
+
+# Open-source libraries only (MIT or Apache-2.0), none of them networked:
+# eframe/egui draw the window, image reads cover pictures from disk, rfd opens
+# the system's own folder and file pickers. The logo, the lettering and the
+# icon are drawn by the launcher's own code (src/art.rs): no picture files.
+# Windows only, as VIbe is: elsewhere the program only says so.
+[target.'cfg(windows)'.dependencies]
+eframe = { version = "0.31", default-features = false, features = ["default_fonts", "glow"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
+rfd = "0.15"
+serde = { version = "1.0.229", features = ["derive"] }
+toml = "1.2.2"
+windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Storage_FileSystem", "Win32_System_LibraryLoader", "Win32_System_SystemInformation", "Win32_System_Threading", "Win32_UI_WindowsAndMessaging"] }
+
+# Controllers for the launcher's own navigation (src/pad.rs): gilrs, MIT or
+# Apache-2.0. Windows only (on Windows it reads pads through the system's own
+# input APIs).
+[target.'cfg(target_os = "windows")'.dependencies]
+gilrs = "0.11"
+
+# A workspace of its own, with its own Cargo.lock: VIbe's workspace keeps its
+# lock file as it is (its builds use --locked). In its own repository:
+#   cargo build --release --locked
+# Inside VIbe's repository (apps\VIbe-launcher-next), into its target folder:
+#   cargo build --release --manifest-path apps\VIbe-launcher-next\Cargo.toml --target-dir target
+[workspace]
+
+# build.rs draws the program's icon (src/art.rs); optimised, it takes a moment
+# instead of several seconds.
+[profile.dev.build-override]
+opt-level = 2
+
+[profile.release.build-override]
+opt-level = 2
+
+[lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+unused_must_use = "deny"
