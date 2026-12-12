@@ -35,6 +35,8 @@ pub mod resolve;
 mod profile;
 pub mod stream_budget;
 pub mod title_settings;
+#[cfg_attr(not(windows), allow(dead_code))]
+pub mod title_menu;
 #[cfg(windows)]
 pub mod write_sites;
 #[cfg(windows)]

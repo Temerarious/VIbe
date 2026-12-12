@@ -98,6 +98,8 @@ $settings = @{
     VIbe_LEAVE_OUT = '02384a60fda6f2d0,731a39171b568298'
     # Pipelines the title makes are written down, so `VIbe warm` can make them ahead
     VIbe_PIPELINE_BOOK = '1'
+    # The title's own Graphics tab in its settings menu, which the console build hides (11 December)
+    VIbe_TITLE_MENU = '1'
     # The warm-up also makes the pipelines earlier runs drew with (none left to make 10 s into a run)
     VIbe_WARM_PIPELINES = '1'
 }

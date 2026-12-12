@@ -322,6 +322,18 @@ pub fn run(
             Err(why) => println!("title settings: VIbe_SETTINGS_PROBE and VIbe_TITLE_POKE are left out: {why}"),
         }
     }
+    // The title's own Graphics tab in its settings menu (VIbe_TITLE_MENU=1).
+    #[cfg(windows)]
+    {
+        let size = image.info().size_of_image as usize;
+        // SAFETY: the image of this executable (its hash), mapped at its base
+        // until the process ends; none of its code has run yet.
+        match unsafe { VIbe_loader::title_menu::start(image.base(), size, &hash) } {
+            Ok(true) => println!("title menu: the Graphics tab is put in the title's settings menu (VIbe_TITLE_MENU=1)"),
+            Ok(false) => {}
+            Err(why) => println!("title menu: VIbe_TITLE_MENU is left out: {why}"),
+        }
+    }
     // The title's lock and unlock of memory the card reads, counted beside
     // what the write watch finds (VIbe_LOCK_HOOKS=1).
     #[cfg(windows)]

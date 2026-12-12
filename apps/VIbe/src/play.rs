@@ -106,6 +106,8 @@ const SETTINGS: &[(&str, &str)] = &[
     ("VIbe_LEAVE_OUT", "02384a60fda6f2d0,731a39171b568298"),
     // Pipelines the title makes are written down, for `VIbe warm`
     ("VIbe_PIPELINE_BOOK", "1"),
+    // The title's own Graphics tab in its settings menu, which the console build hides
+    ("VIbe_TITLE_MENU", "1"),
 ];
 
 /// Path settings a start keeps from its surroundings; every other
