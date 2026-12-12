@@ -32,6 +32,15 @@
 //! moment: a drive then holds tables from when the card was fast and from
 //! when it was slow.
 //!
+//! With `VIbe_CARD_METER_STATS=1` each pipeline's stretch in a list of the
+//! direct kind is also a pipeline-statistics query, and the table says what
+//! the card did in it a binding: vertices, pixel-shader invocations,
+//! compute threads and primitives. A time alone cannot say why a pass is
+//! dear (the composite of the run of 15:12 on 11 December: 7 ms a frame in
+//! one binding, of programs of 25 and 261 console instructions). Off by
+//! default: such a query may hold the card between stretches, which would
+//! add to the times it sits beside.
+//!
 
 use std::collections::{HashMap, VecDeque};
 use std::sync::Mutex;
@@ -64,6 +73,9 @@ const AFTER: Duration = Duration::from_millis(1000);
 /// A table this often.
 const TABLE: Duration = Duration::from_secs(10);
 const BLOCK: u32 = 32;
+/// Bytes of a pipeline-statistics query's result
+/// (`D3D12_QUERY_DATA_PIPELINE_STATISTICS`: eleven counts).
+const STATS_BYTES: u64 = 88;
 const KEPT: Duration = Duration::from_millis(3000);
 
 /// A pair being recorded: its place in the ring, or none.
@@ -110,7 +122,32 @@ struct Meter {
     /// Stretches not timed since the last table because the ring was full.
     full: u64,
     table: Instant,
+    /// With [`stats_on`]: the query heap of pipeline statistics (a place
+    /// for each pair), its mapped read-back buffer, the places begun and
+    /// not ended, those ended in each list to resolve, those resolved to
+    /// read, and by pipeline the eleven counts since the last table
+    /// ([`STATS_NAMES`]).
+    stats: Option<(ID3D12QueryHeap, ID3D12Resource, usize)>,
+    stats_open: std::collections::HashSet<u32>,
+    stats_lists: HashMap<usize, Vec<u32>>,
+    stats_ended: std::collections::HashSet<u32>,
+    stats_by: HashMap<String, [u64; 11]>,
 }
+
+/// The counts of `D3D12_QUERY_DATA_PIPELINE_STATISTICS`, in its order.
+const STATS_NAMES: [&str; 11] = [
+    "vertices read",
+    "primitives read",
+    "vertex-shader invocations",
+    "geometry-shader invocations",
+    "geometry-shader primitives",
+    "primitives to the rasterizer",
+    "primitives rendered",
+    "pixel-shader invocations",
+    "hull-shader invocations",
+    "domain-shader invocations",
+    "compute threads",
+];
 
 // SAFETY: host objects (free-threaded) and a mapping only read, behind a lock.
 unsafe impl Send for Meter {}
@@ -121,6 +158,40 @@ static METER: Mutex<Option<Option<Meter>>> = Mutex::new(None);
 pub(crate) fn on() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| std::env::var_os("VIbe_CARD_METER").is_none_or(|v| v != "0"))
+}
+
+/// Whether pipelines' stretches count the card's work too
+/// (`VIbe_CARD_METER_STATS=1`; off by default).
+fn stats_on() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("VIbe_CARD_METER_STATS").is_some_and(|v| v == "1"))
+}
+
+/// The query heap of pipeline statistics and its mapped read-back buffer.
+fn make_stats(device: &ID3D12Device, readback: &D3D12_HEAP_PROPERTIES) -> Option<(ID3D12QueryHeap, ID3D12Resource, usize)> {
+    let desc = D3D12_RESOURCE_DESC {
+        Dimension: D3D12_RESOURCE_DIMENSION_BUFFER,
+        Width: u64::from(PAIRS) * STATS_BYTES,
+        Height: 1,
+        DepthOrArraySize: 1,
+        MipLevels: 1,
+        SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
+        Layout: D3D12_TEXTURE_LAYOUT_ROW_MAJOR,
+        ..Default::default()
+    };
+    let mut heap: Option<ID3D12QueryHeap> = None;
+    let mut back: Option<ID3D12Resource> = None;
+    // SAFETY: plain object creation; the buffer is mapped once and stays so.
+    unsafe {
+        device
+            .CreateQueryHeap(&D3D12_QUERY_HEAP_DESC { Type: D3D12_QUERY_HEAP_TYPE_PIPELINE_STATISTICS, Count: PAIRS, NodeMask: 0 }, &mut heap)
+            .ok()?;
+        device.CreateCommittedResource(readback, D3D12_HEAP_FLAG_NONE, &desc, D3D12_RESOURCE_STATE_COPY_DEST, None, &mut back).ok()?;
+        let (heap, back) = (heap?, back?);
+        let mut mapped = std::ptr::null_mut();
+        back.Map(0, None, Some(&mut mapped)).ok()?;
+        (!mapped.is_null()).then_some((heap, back, mapped as usize))
+    }
 }
 
 fn every() -> u64 {
@@ -156,9 +227,12 @@ fn make() -> Option<Meter> {
         if mapped.is_null() || frequency == 0 {
             return None;
         }
+        let stats = if stats_on() { make_stats(&host.device, &readback) } else { None };
         tracing::info!(
-            "the card's time is measured by kind of list and by pipeline, one frame in {} (VIbe_CARD_METER=0: not; VIbe_CARD_METER_EVERY=<n>)",
-            every()
+            "the card's time is measured by kind of list and by pipeline, one frame in {} (VIbe_CARD_METER=0: not; VIbe_CARD_METER_EVERY=<n>); \
+             the card's work by pipeline too: {} (VIbe_CARD_METER_STATS=1)",
+            every(),
+            if stats.is_some() { "yes" } else if stats_on() { "asked, but the card made no query heap for it" } else { "no" }
         );
         Some(Meter {
             heap,
@@ -177,6 +251,11 @@ fn make() -> Option<Meter> {
             frames: 0,
             full: 0,
             table: Instant::now(),
+            stats,
+            stats_open: Default::default(),
+            stats_lists: HashMap::new(),
+            stats_ended: Default::default(),
+            stats_by: HashMap::new(),
         })
     }
 }
@@ -217,7 +296,21 @@ fn read(m: &mut Meter) {
                 sum.1 += us;
             }
             Kind::Pipeline => {
+                let counted = m.stats_ended.remove(&pair);
                 if let Some(name) = name {
+                    if counted && let Some((_, _, mapped)) = &m.stats {
+                        // SAFETY: the place's 88 bytes of the mapped read-back
+                        // buffer, written with the pair's timestamps or never
+                        // (then the pair was not counted above either).
+                        let c: [u64; 11] = unsafe {
+                            let p = (*mapped as *const u8).add(pair as usize * STATS_BYTES as usize).cast::<u64>();
+                            std::array::from_fn(|k| p.add(k).read_volatile())
+                        };
+                        let e = m.stats_by.entry(name.clone()).or_insert([0; 11]);
+                        for (to, n) in e.iter_mut().zip(c) {
+                            *to += n;
+                        }
+                    }
                     let e = m.by_pipeline.entry(name).or_insert((0, 0));
                     e.0 += 1;
                     e.1 += us;
@@ -237,6 +330,11 @@ pub(crate) fn fresh(list: &ID3D12GraphicsCommandList) {
     if let Some(Some(m)) = meter.as_mut()
         && m.lists.remove(&(windows::core::Interface::as_raw(list) as usize)).is_some()
     {
+        if let Some(places) = m.stats_lists.remove(&(windows::core::Interface::as_raw(list) as usize)) {
+            for p in places {
+                m.stats_open.remove(&p);
+            }
+        }
         HOLDING.store(m.lists.len(), std::sync::atomic::Ordering::Relaxed);
     }
 }
@@ -305,11 +403,21 @@ pub(crate) fn end(list: &ID3D12GraphicsCommandList, span: Span) {
     if span.0 == u32::MAX {
         return;
     }
-    let meter = METER.lock().unwrap_or_else(|e| e.into_inner());
-    let Some(Some(m)) = meter.as_ref() else {
+    let mut meter = METER.lock().unwrap_or_else(|e| e.into_inner());
+    let Some(Some(m)) = meter.as_mut() else {
         return;
     };
-    unsafe { list.EndQuery(&m.heap, D3D12_QUERY_TYPE_TIMESTAMP, span.0 * 2 + 1) };
+    // SAFETY: an open list and our query heaps; the statistics query was
+    // begun on this list ([`begin_named`]).
+    unsafe {
+        if m.stats_open.remove(&span.0)
+            && let Some((heap, _, _)) = &m.stats
+        {
+            list.EndQuery(heap, D3D12_QUERY_TYPE_PIPELINE_STATISTICS, span.0);
+            m.stats_lists.entry(windows::core::Interface::as_raw(list) as usize).or_default().push(span.0);
+        }
+        list.EndQuery(&m.heap, D3D12_QUERY_TYPE_TIMESTAMP, span.0 * 2 + 1);
+    }
 }
 
 pub(crate) fn flush(list: &ID3D12GraphicsCommandList) {
@@ -327,6 +435,16 @@ pub(crate) fn flush(list: &ID3D12GraphicsCommandList) {
     for (start, used) in blocks {
         unsafe { list.ResolveQueryData(&m.heap, D3D12_QUERY_TYPE_TIMESTAMP, start * 2, used * 2, &m.back, u64::from(start) * 16) };
     }
+    // Each statistics place alone: only those begun and ended are resolved.
+    if let Some(places) = m.stats_lists.remove(&(windows::core::Interface::as_raw(list) as usize))
+        && let Some((heap, back, _)) = &m.stats
+    {
+        for p in places {
+            // SAFETY: an open list, our heap and read-back buffer, a query ended on it.
+            unsafe { list.ResolveQueryData(heap, D3D12_QUERY_TYPE_PIPELINE_STATISTICS, p, 1, back, u64::from(p) * STATS_BYTES) };
+            m.stats_ended.insert(p);
+        }
+    }
 }
 
 /// The pipeline `name` is bound on `list` here: the first timestamp of a
@@ -338,6 +456,16 @@ pub(crate) fn begin_named(list: &ID3D12GraphicsCommandList, name: &str) -> Span 
         let mut meter = METER.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(Some(m)) = meter.as_mut() {
             m.names.insert(span.0, name.to_owned());
+            // Statistics on lists of the direct kind alone; a stretch ends
+            // where the next begins, so no two are open on one list.
+            // SAFETY: a plain query of the list's kind; an open list and our heap.
+            if let Some((heap, _, _)) = &m.stats
+                && unsafe { list.GetType() } == D3D12_COMMAND_LIST_TYPE_DIRECT
+            {
+                m.stats_ended.remove(&span.0);
+                unsafe { list.BeginQuery(heap, D3D12_QUERY_TYPE_PIPELINE_STATISTICS, span.0) };
+                m.stats_open.insert(span.0);
+            }
         }
     }
     span
@@ -363,6 +491,7 @@ pub(crate) fn line(memory: Option<[u64; 3]>) {
     let frames = std::mem::take(&mut m.frames);
     let kinds = std::mem::take(&mut m.kinds);
     let mut table: Vec<(String, (u64, u64))> = m.by_pipeline.drain().collect();
+    let stats_by = std::mem::take(&mut m.stats_by);
     let full = std::mem::take(&mut m.full);
     drop(meter);
     if frames == 0 {
@@ -392,7 +521,16 @@ pub(crate) fn line(memory: Option<[u64; 3]>) {
         if full > 0 { format!(" ({full} stretches not timed: the ring was full)") } else { String::new() },
     );
     for (name, (n, us)) in table.into_iter().take(40) {
-        tracing::info!("  pipeline {:6.2} ms a frame in {:6.1} bindings ({:7.1} us each): {name}", ms(us), n as f64 / f, us as f64 / n.max(1) as f64);
+        let work = stats_by.get(&name).map_or(String::new(), |c| {
+            let counts: Vec<String> = c
+                .iter()
+                .zip(STATS_NAMES)
+                .filter(|&(&x, _)| x > 0)
+                .map(|(&x, what)| format!("{:.0} {what}", x as f64 / n.max(1) as f64))
+                .collect();
+            format!("; a binding: {}", if counts.is_empty() { "nothing counted".to_owned() } else { counts.join(", ") })
+        });
+        tracing::info!("  pipeline {:6.2} ms a frame in {:6.1} bindings ({:7.1} us each): {name}{work}", ms(us), n as f64 / f, us as f64 / n.max(1) as f64);
     }
 }
 
