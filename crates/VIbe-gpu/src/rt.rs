@@ -330,6 +330,10 @@ struct Bottom {
     updatable: bool,
     compacted: bool,
     compacting: bool,
+    /// Which build made what it holds now ([`Native::builds`]): a size read
+    /// or a compacting copy is for that build alone. A build in place keeps
+    /// the address, so the address cannot tell one build from the next.
+    build: u64,
     /// Its dword of the marks ([`MARKS`]; `u32::MAX`: none left).
     id: u32,
     /// When it was made, and when a top level was last seen to name it.
@@ -392,6 +396,45 @@ pub struct Outcome {
     /// are to be written (`entry`, PC address).
     pub views: Vec<(usize, u64)>,
     pub refused: Vec<String>,
+    /// Compaction work recorded into the list (size reads, compacting
+    /// copies): each [`Stamp`] is to be set when the list is submitted
+    /// ([`stamp_sent`]), and until then nothing waits on that work.
+    pub stamps: Vec<Stamp>,
+}
+
+/// The submission a list's compaction work goes out in: `u64::MAX` until
+/// the list is submitted. A stamp taken while the title's list was still
+/// being recorded counted only the submissions sent before it, so the swap
+/// to a compacted copy could come before the list that makes the copy had
+/// run (or been sent) once the title fell 16 frames behind: the top levels
+/// then named a structure not yet written, and the card hung on it (both
+/// compaction runs of 7 December, 2-4 s after a scene change of 150-170 new
+/// pipelines).
+pub type Stamp = std::sync::Arc<std::sync::atomic::AtomicU64>;
+
+fn unsent() -> Stamp {
+    std::sync::Arc::new(std::sync::atomic::AtomicU64::new(u64::MAX))
+}
+
+/// Sets `stamps` to the submission going out now: called when the list
+/// that recorded their work is submitted.
+pub fn stamp_sent(stamps: &[Stamp], submission: u64) {
+    for s in stamps {
+        s.store(submission, std::sync::atomic::Ordering::Release);
+    }
+}
+
+/// Whether the work of `stamp` was submitted and has run.
+fn ran(stamp: &Stamp) -> bool {
+    let at = stamp.load(std::sync::atomic::Ordering::Acquire);
+    at != u64::MAX && crate::host::gpu_finished(at)
+}
+
+/// Whether the list that recorded the work of `stamp` was let go without
+/// being submitted: the step that would stamp it is gone (only this holder
+/// is left), so the work never runs and nothing waits on it.
+fn abandoned(stamp: &Stamp) -> bool {
+    stamp.load(std::sync::atomic::Ordering::Acquire) == u64::MAX && std::sync::Arc::strong_count(stamp) == 1
 }
 
 /// Bottom levels with a mark of their own (the pass's `MARKS`), and places
@@ -641,9 +684,10 @@ impl<H> Dropped<H> {
 
 struct CompactPending {
     readback: ID3D12Resource,
-    items: Vec<(u64, u64, u64)>,
+    /// Title address, PC address, size, and the build measured.
+    items: Vec<(u64, u64, u64, u64)>,
     at: u64,
-    fence: u64,
+    fence: Stamp,
 }
 
 struct Compacting {
@@ -653,8 +697,10 @@ struct Compacting {
     new_va: u64,
     new_size: u64,
     new_slot: Option<(usize, u64)>,
+    /// The build the copy compacts.
+    build: u64,
     at: u64,
-    fence: u64,
+    fence: Stamp,
 }
 
 /// The PC structures for the title's. One for the device; behind the
@@ -679,7 +725,10 @@ pub struct Native {
     postbuild: Option<(ID3D12Resource, u64, u64)>,
     dynamic: HashSet<u64>,
     pending_compact: VecDeque<CompactPending>,
-    to_compact: VecDeque<(u64, u64, u64)>,
+    /// Title address, PC address, compacted size, and the build measured.
+    to_compact: VecDeque<(u64, u64, u64, u64)>,
+    /// Builds of bottom levels so far: each one's number ([`Bottom::build`]).
+    builds: u64,
     compacting: VecDeque<Compacting>,
     retired: Vec<(u64, u64, ID3D12Resource)>,
     retired_ranges: Vec<(u64, u64, usize, u64, u64)>,
@@ -760,6 +809,7 @@ impl Native {
             dropped: Vec::new(),
             now: 0,
             moved_at: 0,
+            builds: 0,
             marks,
             zeros,
             pending: None,
@@ -1067,11 +1117,17 @@ impl Native {
     }
 
     fn read_compact(&mut self) {
-        while let Some(front) = self.pending_compact.front() {
-            if self.now < front.at + COMPACT_READ || !crate::host::gpu_finished(front.fence) {
-                break;
+        // Each batch by its own list's submission, in any order: one whose
+        // list is held back or let go keeps none of the others waiting.
+        let mut waiting = VecDeque::new();
+        while let Some(batch) = self.pending_compact.pop_front() {
+            if abandoned(&batch.fence) {
+                continue;
             }
-            let batch = self.pending_compact.pop_front().expect("checked front");
+            if self.now < batch.at + COMPACT_READ || !ran(&batch.fence) {
+                waiting.push_back(batch);
+                continue;
+            }
             let mut p = std::ptr::null_mut();
             let bytes = (batch.items.len() as u64 * 16).max(256) as usize;
             let sizes: Vec<u64> = unsafe {
@@ -1085,7 +1141,7 @@ impl Native {
                 batch.readback.Unmap(0, Some(&D3D12_RANGE::default()));
                 v
             };
-            for ((va, orig_pc, orig_size), compacted) in batch.items.into_iter().zip(sizes) {
+            for ((va, orig_pc, orig_size, build), compacted) in batch.items.into_iter().zip(sizes) {
                 if compacted == 0 || compacted >= orig_size {
                     continue;
                 }
@@ -1096,24 +1152,44 @@ impl Native {
                 if self.dynamic.contains(&va) {
                     continue;
                 }
-                if self.bottoms.get(&va).is_some_and(|b| b.va == orig_pc && !b.updatable && !b.compacted && !b.compacting) {
-                    self.to_compact.push_back((va, orig_pc, new_size));
+                // (Built again since, in place or not: this size is not its size.)
+                if self.bottoms.get(&va).is_some_and(|b| b.va == orig_pc && b.build == build && !b.updatable && !b.compacted && !b.compacting) {
+                    self.to_compact.push_back((va, orig_pc, new_size, build));
                 }
             }
         }
+        self.pending_compact = waiting;
     }
 
     fn commit_compact(&mut self) {
         const COMPACT_COMMIT: u64 = 16;
-        while let Some(front) = self.compacting.front() {
-            if self.now < front.at + COMPACT_COMMIT || !crate::host::gpu_finished(front.fence) {
-                break;
+        let mut waiting = VecDeque::new();
+        while let Some(c) = self.compacting.pop_front() {
+            if abandoned(&c.fence) {
+                // The copy was never sent: the structure stays as it is, and
+                // the room for the copy (never written) goes back.
+                if let Some(b) = self.bottoms.get_mut(&c.va)
+                    && b.va == c.orig_pc
+                    && b.build == c.build
+                {
+                    b.compacting = false;
+                }
+                self.stats.structure_bytes = self.stats.structure_bytes.saturating_sub(c.new_size);
+                let fence = crate::host::retire_stamp();
+                match c.new_slot {
+                    Some((pool, off)) => self.retired_ranges.push((self.now, fence, pool, off, c.new_size)),
+                    None => self.retired.push((self.now, fence, c.new_res)),
+                }
+                continue;
             }
-            let c = self.compacting.pop_front().expect("checked front");
+            if self.now < c.at + COMPACT_COMMIT || !ran(&c.fence) {
+                waiting.push_back(c);
+                continue;
+            }
             let still_matches = self
                 .bottoms
                 .get(&c.va)
-                .is_some_and(|b| b.va == c.orig_pc && !b.updatable && !b.compacted);
+                .is_some_and(|b| b.va == c.orig_pc && b.build == c.build && !b.updatable && !b.compacted);
             if still_matches {
                 let b = self.bottoms.get_mut(&c.va).expect("checked above");
                 let old_res = std::mem::replace(&mut b.resource, c.new_res);
@@ -1142,6 +1218,7 @@ impl Native {
                 }
             }
         }
+        self.compacting = waiting;
     }
 
     /// Room for a structure of `size`. With `avoid` (a move out of that
@@ -1428,6 +1505,11 @@ impl Native {
                 update = false;
             }
             let have = self.bottoms.get(&va).map(|b| (b.leaves, b.updatable, b.compacted, b.size, b.opacity));
+            // A copy being compacted from it reads it until that list has run:
+            // built again, it goes somewhere new, never over the copy's source
+            // (a build in place of another shape there would have the copy
+            // compact a larger structure into room sized for the one measured).
+            let compacting = self.bottoms.get(&va).is_some_and(|b| b.compacting);
             // (One of ours to move: the title did not build it again.)
             let moved = moving.contains(&va);
             if !moved && (update || have.is_some()) {
@@ -1440,15 +1522,18 @@ impl Native {
             unsafe { self.device.GetRaytracingAccelerationStructurePrebuildInfo(&Self::bottom_inputs(leaves, updatable, false, &geoms[..opacity.geom_count()]), &mut pre) };
             let need_size = align(pre.ResultDataMaxSizeInBytes);
             let same = have.is_some_and(|h| h.0 == leaves && h.4 == opacity);
-            let reuse_in_place = !moved && (update || have.is_some_and(|h| h.1 == updatable && !h.2 && fits_in_place(in_place_on(), same, h.3, need_size)));
+            let reuse_in_place = !moved && !compacting && (update || have.is_some_and(|h| h.1 == updatable && !h.2 && fits_in_place(in_place_on(), same, h.3, need_size)));
             // One that outgrew its place: room for a little more growth.
             let grown = in_place_on() && have.is_some_and(|h| h.3 < need_size);
             let room = if grown { align(need_size + need_size / GROWTH_SHARE) } else { need_size };
             let (dest, size) = if reuse_in_place {
                 let now = self.now;
+                self.builds += 1;
+                let build = self.builds;
                 let b = self.bottoms.get_mut(&va).expect("it is there");
                 // (Built again: as good as named.)
                 b.named = now;
+                b.build = build;
                 if !same {
                     // Another shape in the same place: every top level that
                     // names it is built again in this call (below).
@@ -1490,7 +1575,9 @@ impl Native {
                             self.stats.moved += 1;
                             self.stats.moved_bytes += room;
                         }
-                        self.bottoms.insert(va, Bottom { resource, va: pc, size: room, slot, leaves, opacity, updatable, compacted: false, compacting: false, id, made, named });
+                        self.builds += 1;
+                        let build = self.builds;
+                        self.bottoms.insert(va, Bottom { resource, va: pc, size: room, slot, leaves, opacity, updatable, compacted: false, compacting: false, build, id, made, named });
                         self.lookup_dirty = true;
                         (pc, room)
                     }
@@ -1525,17 +1612,17 @@ impl Native {
         if do_compact {
             let mut tries = self.to_compact.len().min(256);
             let now = self.now;
-            let fence = crate::host::retire_stamp();
+            let fence = unsent();
             while tries > 0 {
                 tries -= 1;
-                let Some((va, orig_pc, new_size)) = self.to_compact.pop_front() else { break };
+                let Some((va, orig_pc, new_size, build)) = self.to_compact.pop_front() else { break };
                 if self.dynamic.contains(&va) || jobs.iter().any(|j| j.va == va) {
                     continue;
                 }
                 let ok = self
                     .bottoms
                     .get(&va)
-                    .is_some_and(|b| b.va == orig_pc && !b.updatable && !b.compacted && !b.compacting && new_size < b.size);
+                    .is_some_and(|b| b.va == orig_pc && b.build == build && !b.updatable && !b.compacted && !b.compacting && new_size < b.size);
                 if !ok {
                     continue;
                 }
@@ -1552,10 +1639,14 @@ impl Native {
                     new_va,
                     new_size,
                     new_slot,
+                    build,
                     at: now,
-                    fence,
+                    fence: fence.clone(),
                 });
                 compact_copies.push((new_va, old_va));
+            }
+            if !compact_copies.is_empty() {
+                out.stamps.push(fence);
             }
         }
         // ---- top levels ----
@@ -1702,7 +1793,7 @@ impl Native {
             if let Some(vertices) = &vertices {
                 let vertices_va = vertices.GetGPUVirtualAddress();
                 let pb_va = postbuild.as_ref().map(|r| r.GetGPUVirtualAddress());
-                let mut compact_items: Vec<(u64, u64, u64)> = Vec::new();
+                let mut compact_items: Vec<(u64, u64, u64, u64)> = Vec::new();
                 let groups = jobs.last().map_or(0, |j| j.group + 1);
                 for g in 0..groups {
                     let group: Vec<&Job> = jobs.iter().filter(|j| j.group == g).collect();
@@ -1735,7 +1826,8 @@ impl Native {
                                 InfoType: D3D12_RAYTRACING_ACCELERATION_STRUCTURE_POSTBUILD_INFO_COMPACTED_SIZE,
                             }];
                             list.BuildRaytracingAccelerationStructure(&desc, Some(&pb));
-                            compact_items.push((j.va, j.dest, j.size));
+                            let build = self.bottoms.get(&j.va).map_or(0, |b| b.build);
+                            compact_items.push((j.va, j.dest, j.size, build));
                         } else {
                             list.BuildRaytracingAccelerationStructure(&desc, None);
                         }
@@ -1755,11 +1847,13 @@ impl Native {
                         list.ResourceBarrier(&[transition(pb_buf, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_COPY_SOURCE)]);
                         list.CopyBufferRegion(&rb, 0, pb_buf, 0, compact_items.len() as u64 * 16);
                         list.ResourceBarrier(&[transition(pb_buf, D3D12_RESOURCE_STATE_COPY_SOURCE, D3D12_RESOURCE_STATE_UNORDERED_ACCESS)]);
+                        let fence = unsent();
+                        out.stamps.push(fence.clone());
                         self.pending_compact.push_back(CompactPending {
                             readback: rb,
                             items: compact_items,
                             at: now,
-                            fence: crate::host::retire_stamp(),
+                            fence,
                         });
                     }
                 }
@@ -2150,6 +2244,12 @@ pub(crate) fn record_with_ready(
     host.meter_pipeline("VIbe: PC ray-tracing structures of the title's");
     let bound = Bound { directory: ready.directory, copies: heap.gpu_handle(ready.base) };
     let out = game.native.record(&list, &bound, items);
+    if !out.stamps.is_empty() {
+        // Run when the list is submitted, after its submission has its number:
+        // the compaction work waits for that submission, not the ones before.
+        let stamps = out.stamps.clone();
+        host.defer_host(move || stamp_sent(&stamps, crate::host::retire_stamp()));
+    }
     for (entry, pc) in &out.views {
         for &(h, base) in &game.heaps {
             // SAFETY: a view heap of the title's, alive as long as the title's own (see `Game::heaps`).

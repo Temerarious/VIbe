@@ -355,6 +355,8 @@ impl Player {
                 out = Some(native.record(&list, &bound, &items));
             })?;
             let out = out.context("the list has no ray tracing")?;
+            // The list was run and waited for: its compaction work has run.
+            crate::rt::stamp_sent(&out.stamps, 0);
             say(format!(
                 "PC structures made by the card passes: {:?}; {:.1} ms recorded, run and waited for; turned down: {:?}",
                 native.stats,
