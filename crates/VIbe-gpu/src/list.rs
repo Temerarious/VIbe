@@ -857,6 +857,21 @@ const UAV_BARRIER: Barrier = Barrier {
     last: 0,
 };
 
+/// The title's barriers since the last line, by what they ask: 0 texture
+/// state moves, 1 waits for every shader write (no resource named), 2 waits
+/// for one resource's writes, 3 aliasing, 4 any barrier naming a buffer
+/// (which becomes a wait for every shader write).
+#[cfg(windows)]
+static TITLE_BARRIERS: [std::sync::atomic::AtomicU64; 5] = [const { std::sync::atomic::AtomicU64::new(0) }; 5];
+
+/// The counts of [`TITLE_BARRIERS`] since the last call.
+#[cfg(windows)]
+pub(crate) fn take_title_barriers() -> [u64; 5] {
+    TITLE_BARRIERS
+        .each_ref()
+        .map(|n| n.swap(0, std::sync::atomic::Ordering::Relaxed))
+}
+
 /// Returns the console's barrier "actions" (none).
 extern "system" fn barrier(this: This, count: u32, barriers: *const Barrier) -> u32 {
     #[cfg(windows)]
@@ -874,9 +889,21 @@ extern "system" fn barrier(this: This, count: u32, barriers: *const Barrier) -> 
             .collect();
         // Buffers have host copies, not resources the barrier can name:
         // a barrier on one waits for every shader write before it.
-        if barriers.iter().any(|b| {
-            b.kind != 1 && !b.first.is_null() && crate::resource::buffer_bytes(b.first).is_some()
-        }) {
+        let mut on_buffers = false;
+        for b in barriers {
+            let named = !b.first.is_null();
+            let buffer = b.kind != 1 && named && crate::resource::buffer_bytes(b.first).is_some();
+            on_buffers |= buffer;
+            let what = match (buffer, b.kind, named) {
+                (true, ..) => 4,
+                (_, 0, _) => 0,
+                (_, 2, false) => 1,
+                (_, 2, true) => 2,
+                _ => 3,
+            };
+            TITLE_BARRIERS[what].fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        }
+        if on_buffers {
             host.push(UAV_BARRIER);
             #[cfg(feature = "diagnostics")]
             crate::copystat::add(crate::copystat::C::WaitsForBuffers, 1);
@@ -2573,6 +2600,7 @@ static NEWER_THIN_FUNCTIONS: Table<160> = Table(thin::table(true));
 
 #[cfg(test)]
 mod tests {
+
     use super::*;
     use crate::object::slot;
 

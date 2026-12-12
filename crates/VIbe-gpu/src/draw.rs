@@ -446,11 +446,15 @@ static USER_DATA: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
 
 /// With either switch on: per 1,000 draws since the last line, the moves
 /// of read textures left out or widened (`crate::list::keep_read_states`)
-/// and the stages' user data left alone ([`same_user_data`]).
+/// and the stages' user data left alone ([`same_user_data`]); the title's
+/// barriers by kind (`crate::list::take_title_barriers`) and our clamp
+/// passes (`crate::indirect::take_clamp_passes`).
 fn binding_line() {
     static LAST: AtomicU64 = AtomicU64::new(0);
     let user = USER_DATA.each_ref().map(|n| n.swap(0, Ordering::Relaxed));
     let [kept, widened, moved] = crate::list::take_read_moves();
+    let barriers = crate::list::take_title_barriers();
+    let [alone, batched] = crate::indirect::take_clamp_passes();
     let now = DRAWN.load(Ordering::Relaxed) + DISPATCHED.load(Ordering::Relaxed);
     let since = now.saturating_sub(LAST.swap(now, Ordering::Relaxed));
     let keep = crate::list::keep_read_states();
@@ -459,7 +463,7 @@ fn binding_line() {
     }
     let per = |n: u64| n as f64 * 1000.0 / since as f64;
     tracing::info!(
-        "per 1,000 draws and dispatches: moves of textures that are only read {:.1} left out and {:.1} widened, {:.1} as before (VIbe_KEEP_READ_STATES: {}); stages' user data {:.1} left as the list held it, {:.1} sent (VIbe_SAME_USER_DATA: {})",
+        "per 1,000 draws and dispatches: moves of textures that are only read {:.1} left out and {:.1} widened, {:.1} as before (VIbe_KEEP_READ_STATES: {}); stages' user data {:.1} left as the list held it, {:.1} sent (VIbe_SAME_USER_DATA: {}); the title's barriers {:.1} texture moves, {:.1} waits for every shader write, {:.1} waits for one resource, {:.1} aliasing, {:.1} naming a buffer; argument clamp passes {:.1} of one execution ({} full waits each: VIbe_CLAMP_ONE_WAIT), {:.1} of a batch",
         per(kept),
         per(widened),
         per(moved),
@@ -467,6 +471,14 @@ fn binding_line() {
         per(user[0]),
         per(user[1]),
         if same_user_data() { "on" } else { "off" },
+        per(barriers[0]),
+        per(barriers[1]),
+        per(barriers[2]),
+        per(barriers[3]),
+        per(barriers[4]),
+        per(alone),
+        if crate::indirect::one_wait() { 1 } else { 2 },
+        per(batched),
     );
 }
 

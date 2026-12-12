@@ -603,6 +603,12 @@ fn record_clamp_as(
         ),
     ];
     let skip = usize::from(!waits);
+    // With `VIbe_CLAMP_ONE_WAIT` the wait after the pass goes, as in the
+    // batched pass (`batch::record`): the records are there by `dst`'s move
+    // out of unordered access, and the budget, the pass's only other write,
+    // is read by the next pass alone, after its own full wait.
+    let skip_second = if one_wait() { 1 } else { skip };
+    CLAMP_PASSES[0].fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     unsafe {
         // Earlier shader writes (the title's argument and count passes) first.
         l.ResourceBarrier(&first[skip..]);
@@ -616,9 +622,27 @@ fn record_clamp_as(
             l.SetComputeRootUnorderedAccessView(4, budget);
             l.Dispatch(records.div_ceil(64), 1, 1);
         }
-        l.ResourceBarrier(&second[skip..]);
+        l.ResourceBarrier(&second[skip_second..]);
     }
     true
+}
+
+/// Whether a clamp pass of one execution leaves out its second full wait
+/// (`VIbe_CLAMP_ONE_WAIT=1`, off by default; see [`record_clamp_as`]).
+pub(crate) fn one_wait() -> bool {
+    crate::asked_for!("VIbe_CLAMP_ONE_WAIT")
+}
+
+/// Clamp passes recorded since the last line: of one execution
+/// ([`record_clamp_as`]), of a batch ([`open_batch`]).
+static CLAMP_PASSES: [std::sync::atomic::AtomicU64; 2] = [const { std::sync::atomic::AtomicU64::new(0) }; 2];
+
+/// The counts of [`CLAMP_PASSES`] since the last call: one execution's,
+/// batches'.
+pub(crate) fn take_clamp_passes() -> [u64; 2] {
+    CLAMP_PASSES
+        .each_ref()
+        .map(|n| n.swap(0, std::sync::atomic::Ordering::Relaxed))
 }
 
 /// The batched clamp's pipeline ([`batch`]).
@@ -672,6 +696,7 @@ pub(crate) fn open_batch(
     }
     #[cfg(feature = "diagnostics")]
     crate::copystat::add(crate::copystat::C::IndirectBounded, 1);
+    CLAMP_PASSES[1].fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     batch::record(c, &list.list, (&dst, before), budget, sources, jobs);
     // SAFETY: the list's own upload memory of that many bytes, 256-byte
     // aligned, until it is reset.

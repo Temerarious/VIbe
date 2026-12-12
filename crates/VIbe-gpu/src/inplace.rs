@@ -200,7 +200,7 @@ static NOT_RUNS: [AtomicU64; 3] = [const { AtomicU64::new(0) }; 3];
 static NOT_PRIVATE: [AtomicU64; 5] = [const { AtomicU64::new(0) }; 5];
 
 /// Why [`private_whole`] turns `[at, at + len)` down, counted in [`NOT_PRIVATE`].
-fn note_not_private(at: usize, len: usize) {
+fn note_not_private(at: usize, _len: usize) {
     // SAFETY: plain data filled in by the query.
     let mut info: mem::MEMORY_BASIC_INFORMATION = unsafe { std::mem::zeroed() };
     // SAFETY: a valid out pointer of the right size.
