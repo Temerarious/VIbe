@@ -288,6 +288,9 @@ struct Block<B> {
     left_until: u64,
     /// Told to the system at low residency priority as cold ([`Pool::cold`]).
     low: bool,
+    /// Made for textures nothing asked for in a while ([`cool_on`]): only
+    /// such textures are cut from it, and it is low from the start.
+    class_cold: bool,
 }
 
 struct Pool<B> {
@@ -306,6 +309,9 @@ struct Pool<B> {
     /// Whether the card's use was over the textures' line at the last
     /// [`Pool::steer`] ([`Pool::refill`]).
     over: bool,
+    /// Whether its blocks' classes are noted in [`COLD_CLASS`] (the
+    /// textures' pool alone: the staging pool numbers its blocks apart).
+    marks_classes: bool,
 }
 
 impl<B: Clone> Pool<B> {
@@ -319,13 +325,20 @@ impl<B: Clone> Pool<B> {
             given_back: 0,
             gave_up: 0,
             over: false,
+            marks_classes: false,
         }
+    }
+
+    /// The same, noting its blocks' classes in [`COLD_CLASS`].
+    const fn marking_classes(mut self) -> Pool<B> {
+        self.marks_classes = true;
+        self
     }
 
     /// A piece of `len` bytes and the memory it lies in, and whether that
     /// part was ever used before; `make` makes a block when none has room.
     fn take(&mut self, len: u64, align: u64, now: u64, make: impl FnMut() -> Option<B>) -> Option<(Piece, B, bool)> {
-        self.take_ripe(len, align, now, Ripe::ALL, make)
+        self.take_ripe(len, align, now, Ripe::ALL, false, make)
     }
 
     /// The same from a block that is ripe, if one has room; `make` makes one
@@ -336,6 +349,7 @@ impl<B: Clone> Pool<B> {
         align: u64,
         now: u64,
         ripe: Ripe,
+        cool: bool,
         mut make: impl FnMut() -> Option<B>,
     ) -> Option<(Piece, B, bool)> {
         // With blocks made ahead, what would be an allocation of its own (and
@@ -353,7 +367,8 @@ impl<B: Clone> Pool<B> {
                 .enumerate()
                 .filter_map(|(i, b)| {
                     let b = b.as_ref()?;
-                    (ripe.is(b) && b.draining.is_none() && b.free.free_bytes >= len).then_some((b.free.free_bytes, i))
+                    (ripe.is(b) && b.draining.is_none() && b.class_cold == cool && b.free.free_bytes >= len)
+                        .then_some((b.free.free_bytes, i))
                 })
                 .collect();
             order.sort_unstable();
@@ -370,6 +385,7 @@ impl<B: Clone> Pool<B> {
                 if let Some(block) = block
                     && ripe.is(block)
                     && block.draining.is_none()
+                    && block.class_cold == cool
                     && let Some(start) = block.free.take(len, align)
                 {
                     found = Some((i, start));
@@ -385,7 +401,7 @@ impl<B: Clone> Pool<B> {
                 .enumerate()
                 .filter_map(|(i, b)| {
                     let b = b.as_ref()?;
-                    b.draining.is_none().then_some((b.made, i))
+                    (b.draining.is_none() && b.class_cold == cool).then_some((b.made, i))
                 })
                 .collect();
             unripe.sort_unstable();
@@ -395,11 +411,11 @@ impl<B: Clone> Pool<B> {
         // small texture. Existing free ranges remain usable during backoff.
         let (i, start) = match found {
             Some(found) => found,
-            None => match self.refill(len, align, now, ripe) {
+            None => match self.refill(len, align, now, ripe, cool) {
                 Some(found) => found,
                 None => match self.grow(now, &mut make) {
                     Some(memory) => {
-                        let i = self.add(memory, ripe.started);
+                        let i = self.add_class(memory, ripe.started, cool);
                         (i, self.blocks[i].as_mut()?.free.take(len, align)?)
                     }
                     // None can be made: a block being emptied serves rather than none.
@@ -417,7 +433,12 @@ impl<B: Clone> Pool<B> {
                     tracing::info!("textures cut from blocks made while lists ran that still run: {n}");
                 }
             }
-            let empty = self.blocks.iter().flatten().filter(|b| b.draining.is_none() && b.free.whole(BLOCK)).count();
+            let empty = self
+                .blocks
+                .iter()
+                .flatten()
+                .filter(|b| b.draining.is_none() && !b.class_cold && b.free.whole(BLOCK))
+                .count();
             if empty < ripe.ahead
                 && let Some(memory) = self.grow(now, &mut make)
             {
@@ -442,7 +463,7 @@ impl<B: Clone> Pool<B> {
     /// December 6 blocks were made in the 10 s in which 23 began to be
     /// emptied with 1,099 MB free in them, and 3 in those of the drain
     /// before; of the 59 blocks emptied in that run 27 never emptied.
-    fn refill(&mut self, len: u64, align: u64, now: u64, ripe: Ripe) -> Option<(usize, u64)> {
+    fn refill(&mut self, len: u64, align: u64, now: u64, ripe: Ripe, cool: bool) -> Option<(usize, u64)> {
         if !self.over || !refill_on() {
             return None;
         }
@@ -452,7 +473,8 @@ impl<B: Clone> Pool<B> {
             .enumerate()
             .filter_map(|(i, b)| {
                 let b = b.as_ref()?;
-                (ripe.is(b) && b.draining.is_some() && b.free.free_bytes >= len).then_some((b.free.free_bytes, i))
+                (ripe.is(b) && b.draining.is_some() && b.class_cold == cool && b.free.free_bytes >= len)
+                    .then_some((b.free.free_bytes, i))
             })
             .collect();
         order.sort_unstable();
@@ -486,6 +508,11 @@ impl<B: Clone> Pool<B> {
     }
 
     fn add(&mut self, memory: B, made: u64) -> usize {
+        self.add_class(memory, made, false)
+    }
+
+    /// [`Pool::add`] of a block for cold textures or not ([`Block::class_cold`]).
+    fn add_class(&mut self, memory: B, made: u64, cool: bool) -> usize {
         let i = match self.blocks.iter().position(Option::is_none) {
             Some(i) => i,
             None => {
@@ -503,7 +530,13 @@ impl<B: Clone> Pool<B> {
             draining: None,
             left_until: 0,
             low: false,
+            class_cold: cool,
         });
+        if self.marks_classes
+            && let Some(c) = COLD_CLASS.get(i)
+        {
+            c.store(cool, Ordering::Relaxed);
+        }
         i
     }
 
@@ -630,6 +663,57 @@ const STAMPED: usize = 1024;
 /// sooner (a block is cold only [`COLD_MS`] after it was made).
 static ASKED: [AtomicU64; STAMPED] = [const { AtomicU64::new(0) }; STAMPED];
 
+/// Which block numbers are blocks for cold textures ([`Block::class_cold`]),
+/// for the sweep: set as a block is made in a place.
+static COLD_CLASS: [std::sync::atomic::AtomicBool; STAMPED] =
+    [const { std::sync::atomic::AtomicBool::new(false) }; STAMPED];
+
+/// Whether textures nothing asked for in a while are moved into blocks of
+/// their own, told to the system as the first to move out of the card's
+/// memory (`VIbe_COOL_TEXTURES=1`; off by default).
+///
+/// Cold blocks alone did not do it: in the run of 15:12 on 11 December
+/// 15,418 host copies (1,224 MB) held by slots alone were not asked for in
+/// 30 s, yet 2 blocks of 57 (1 MB of textures) were cold. Idle textures lay
+/// among the ones drawn, so no block was idle, and over the budget the
+/// system could not tell what it moved out from what was drawn: a binding
+/// took 17-19 us under the budget and 20-25 us over it. A texture moved is
+/// made again from title memory, its slots showing the old copy until the
+/// new one's upload has run (as for a block being emptied), so what is drawn
+/// does not change; one in a cold block that moved out is read from the
+/// PC's memory, slower, never wrong.
+///
+/// Measured once, and worse (the diagnostics runs of 16:51 and 16:33 on 11
+/// December): 4.4 GB moved in ten minutes, yet the blocks told low held 1-76
+/// MB. Most textures moved were ones the sweep lets go once idle over the
+/// line, so they were made again only to go; and each texture moved in kept
+/// its block from going cold. The room between textures in blocks rose to
+/// 1.3-1.4 GB (0.55-0.68 before), and the card stood over its budget in 66
+/// of 68 looks against 34 of 48. Off unless asked for.
+pub(crate) fn cool_on() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| cold_on() && std::env::var_os("VIbe_COOL_TEXTURES").is_some_and(|v| v == "1"))
+}
+
+/// Whether block `block` is one for cold textures.
+pub(crate) fn in_cold_class(block: u32) -> bool {
+    COLD_CLASS.get(block as usize).is_some_and(|c| c.load(Ordering::Relaxed))
+}
+
+thread_local! {
+    /// The texture [`texture`] makes now goes to a block for cold ones.
+    static COOL_NEXT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Runs `make` with the textures it makes from blocks going to blocks for
+/// cold textures, or not.
+pub(crate) fn placing_cool<T>(cool: bool, make: impl FnOnce() -> T) -> T {
+    let before = COOL_NEXT.with(|c| c.replace(cool && cool_on()));
+    let made = make();
+    COOL_NEXT.with(|c| c.set(before));
+    made
+}
+
 /// Cold blocks now and the bytes taken in them; since the start, the
 /// priorities told to the system and those it would not take.
 static COLD: [AtomicU64; 4] = [const { AtomicU64::new(0) }; 4];
@@ -680,7 +764,7 @@ impl Pool<ID3D12Heap> {
         let mut changed = Vec::new();
         for (i, b) in self.blocks.iter_mut().enumerate() {
             let (Some(b), Some(stamp)) = (b.as_mut(), ASKED.get(i)) else { continue };
-            let cold = now.saturating_sub(b.since) >= COLD_MS
+            let cold = (b.class_cold || now.saturating_sub(b.since) >= COLD_MS)
                 && crate::host::long_ago(stamp.load(Ordering::Relaxed), COLD_MS, COLD_FRAMES);
             if cold {
                 n += 1;
@@ -736,7 +820,7 @@ struct Upload(ID3D12Resource, *mut u8);
 // SAFETY: the mapping is written by the owners of its pieces, each its own.
 unsafe impl Send for Upload {}
 
-static TEXTURES: Mutex<Pool<ID3D12Heap>> = Mutex::new(Pool::new(SPARE_KEPT));
+static TEXTURES: Mutex<Pool<ID3D12Heap>> = Mutex::new(Pool::new(SPARE_KEPT).marking_classes());
 static STAGING: Mutex<Pool<Upload>> = Mutex::new(Pool::new(STAGING_KEPT));
 
 fn lock<T>(m: &'static Mutex<T>) -> std::sync::MutexGuard<'static, T> {
@@ -1192,8 +1276,9 @@ pub(crate) unsafe fn texture(
     if info.SizeInBytes == u64::MAX {
         return None;
     }
+    let cool = COOL_NEXT.with(std::cell::Cell::get);
     #[cfg_attr(not(feature = "diagnostics"), allow(unused_variables))]
-    let (piece, heap, again) = lock(&TEXTURES).take_ripe(info.SizeInBytes, info.Alignment.max(1), now(), Ripe::now(), || {
+    let (piece, heap, again) = lock(&TEXTURES).take_ripe(info.SizeInBytes, info.Alignment.max(1), now(), Ripe::now(), cool, || {
         let desc = D3D12_HEAP_DESC {
             SizeInBytes: BLOCK,
             Properties: D3D12_HEAP_PROPERTIES { Type: D3D12_HEAP_TYPE_DEFAULT, ..Default::default() },
@@ -1500,7 +1585,7 @@ mod tests {
             Some(made.get())
         };
         let at = |started, finished| Ripe { started, finished, ahead: 2 };
-        let take = |pool: &mut Pool<u64>, ripe| pool.take_ripe(BLOCK / 2, 65536, 0, ripe, make).unwrap().1;
+        let take = |pool: &mut Pool<u64>, ripe| pool.take_ripe(BLOCK / 2, 65536, 0, ripe, false, make).unwrap().1;
         // Nothing runs: at once, and two are made ahead, one a time.
         assert_eq!(take(&mut pool, at(0, 0)), 1);
         assert_eq!(made.get(), 2);
@@ -1516,7 +1601,7 @@ mod tests {
         assert_eq!(take(&mut pool, at(7, 4)), 4);
         assert_eq!(take(&mut pool, at(7, 5)), 4);
         // A whole block's worth too.
-        assert_eq!(pool.take_ripe(BLOCK, 65536, 0, at(8, 7), make).unwrap().1, 5);
+        assert_eq!(pool.take_ripe(BLOCK, 65536, 0, at(8, 7), false, make).unwrap().1, 5);
         // Off: the first with room, whatever its age, none ahead.
         let n = made.get();
         assert_eq!(pool.take(BLOCK / 2, 65536, 0, make).unwrap().1, 6);
@@ -1526,6 +1611,29 @@ mod tests {
 
     /// A pooled texture's piece comes back when its last reference goes, not
     /// before; its staging piece begins as zeros.
+    #[test]
+    fn cold_textures_go_to_blocks_of_their_own() {
+        let mut pool: Pool<u32> = Pool::new(SPARE_KEPT);
+        let mut n = 0;
+        let mut make = || {
+            n += 1;
+            Some(n)
+        };
+        let warm = pool.take_ripe(BLOCK / 8, 1, 0, Ripe::ALL, false, &mut make).unwrap();
+        let cold = pool.take_ripe(BLOCK / 8, 1, 0, Ripe::ALL, true, &mut make).unwrap();
+        assert_ne!(warm.0.block, cold.0.block, "a cold texture is not cut from a warm block with room");
+        assert_eq!(pool.take_ripe(BLOCK / 8, 1, 0, Ripe::ALL, false, || None).unwrap().0.block, warm.0.block);
+        assert_eq!(pool.take_ripe(BLOCK / 8, 1, 0, Ripe::ALL, true, || None).unwrap().0.block, cold.0.block);
+    }
+
+    #[test]
+    fn the_plain_take_never_cuts_from_a_cold_block() {
+        let mut pool: Pool<u32> = Pool::new(SPARE_KEPT);
+        pool.add_class(1, 0, true);
+        let p = pool.take(BLOCK / 4, 1, 0, || Some(2)).unwrap();
+        assert_eq!(p.1, 2, "a new warm block, not the empty cold one");
+    }
+
     #[test]
     fn a_texture_gives_its_piece_back_when_it_goes() {
         let Some(host) = crate::host::host() else { return };

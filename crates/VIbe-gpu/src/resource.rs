@@ -1309,6 +1309,16 @@ struct Hosted {
     gone: std::sync::atomic::AtomicBool,
     /// A texture of [`PLACED_TEXTURES`].
     placed: std::sync::atomic::AtomicBool,
+    /// Its host copy is made in a block for cold textures
+    /// (`crate::pool::cool_on`): moved there as nothing asked for it in
+    /// [`COOL_IDLE_MS`], or from one emptied ([`let_go_idle`]).
+    cool: std::sync::atomic::AtomicBool,
+    /// The level its host copy began at ([`HostTexture::base`]) when that
+    /// copy was taken out to be made again elsewhere ([`move_out`];
+    /// `u32::MAX`: none): the next one has the same levels, so a move changes
+    /// nothing drawn (not the small levels alone while the card has no room,
+    /// [`small_next`]).
+    moved_base: std::sync::atomic::AtomicU32,
     /// A slot was made to show its own host copy ([`own_slot`]).
     own_slot: std::sync::atomic::AtomicBool,
     /// The lowest level a view asked for since it had no host copy
@@ -1498,14 +1508,15 @@ fn move_out(this: This) -> Option<u64> {
         return None;
     }
     let mut made = r.host.made.lock().unwrap_or_else(|e| e.into_inner());
-    let bytes = match made.as_ref() {
-        Some((host, None)) if host.tiled.is_none() => host.bytes,
+    let (bytes, base) = match made.as_ref() {
+        Some((host, None)) if host.tiled.is_none() => (host.bytes, host.base),
         _ => return None,
     };
     // Under the lock, as in `let_go_idle`.
     crate::texture::unstage(this);
     r.host.grown.store(true, Relaxed);
     let old = made.take()?;
+    r.host.moved_base.store(base, Relaxed);
     REPLACED.lock().unwrap_or_else(|e| e.into_inner()).push((crate::host::moment(), old));
     drop(made);
     crate::descriptor::host::moved(r.data() as u64);
@@ -2226,9 +2237,17 @@ fn hosted(this: This, make: bool) -> Option<Made> {
             small = level > base;
             base = base.max(level);
         }
+        // Made again after a move ([`move_out`]): the levels of the copy it
+        // replaces, which its slots show until its upload has run.
+        let moved = r.host.moved_base.swap(u32::MAX, Relaxed);
+        if moved != u32::MAX && texture.is_none() {
+            base = moved;
+            small = r.host.small.load(Relaxed);
+        }
         let (texture, light) = match texture {
             Some(texture) => (Some(texture), false),
-            None => host_texture(&r.desc.from_level(base), r.host.state, clear).map_or((None, false), |(t, light)| (Some(t), light)),
+            None => crate::pool::placing_cool(r.host.cool.load(Relaxed), || host_texture(&r.desc.from_level(base), r.host.state, clear))
+                .map_or((None, false), |(t, light)| (Some(t), light)),
         };
         let Some(texture) = texture else {
             r.host.refused.store(true, Relaxed);
@@ -3246,6 +3265,88 @@ pub(crate) static SWEPT_AGED: [std::sync::atomic::AtomicU64; 3] = [const { std::
 /// for title memory not mapped, which the look of each second does.
 /// `VIbe_TEXTURE_SWEEP=0` lets nothing go.
 #[cfg(windows)]
+/// How long nothing asked for a texture's host copy before it is moved to
+/// a block for cold textures ([`cool_idle`]): twice what lets a block of
+/// them go cold, so a texture asked for now and then stays where it is.
+const COOL_IDLE_MS: u64 = 60_000;
+/// The most bytes of host copies moved to such blocks in a second.
+const COOL_BYTES: u64 = 64 << 20;
+/// Milliseconds a look for them takes at most, the rest at the next looks.
+const COOL_LOOK_MS: u64 = 2;
+
+/// Host copies moved to blocks for cold textures, and their bytes, since
+/// the start; and when the line was last written.
+static COOLED: [std::sync::atomic::AtomicU64; 3] = [const { std::sync::atomic::AtomicU64::new(0) }; 3];
+
+/// Moves host copies of placed textures nothing asked for in
+/// [`COOL_IDLE_MS`] into blocks for cold textures (`crate::pool::cool_on`),
+/// [`COOL_BYTES`] a second at most: each is made again from title memory
+/// there, its slots showing the old copy until the new one's upload has run
+/// ([`move_out`]). What is drawn does not change: only where it lies.
+fn cool_idle() {
+    use std::sync::atomic::Ordering::Relaxed;
+    static FROM: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    static LAST: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let now = crate::host::now_ms();
+    if now < LAST.load(Relaxed) + 1000 {
+        return;
+    }
+    LAST.store(now, Relaxed);
+    let mut chosen = Vec::new();
+    let mut bytes = 0u64;
+    let walked = walk_hosted(FROM.load(Relaxed), Some(COOL_LOOK_MS), |at, r| {
+        if bytes >= COOL_BYTES {
+            return Seen::Stop;
+        }
+        let used = r.host.used.load(Relaxed);
+        if used == 0
+            || r.host.cool.load(Relaxed)
+            || !r.host.placed.load(Relaxed)
+            || !crate::host::long_ago(used, COOL_IDLE_MS, SWEEP_IDLE_FRAMES)
+            || crate::texture::host_wrote(at)
+        {
+            return Seen::On;
+        }
+        let made = r.host.made.lock().unwrap_or_else(|e| e.into_inner());
+        let Some((host, twin)) = made.as_ref() else {
+            return Seen::Gone;
+        };
+        if twin.is_none() && host.tiled.is_none() && host.block != u32::MAX && !crate::pool::in_cold_class(host.block) {
+            bytes += host.bytes;
+            chosen.push(at);
+        }
+        Seen::On
+    });
+    FROM.store(walked.from, Relaxed);
+    let (mut moved, mut moved_bytes) = (0u64, 0u64);
+    for at in chosen {
+        let table = hosted_table();
+        if !table.contains(&at) {
+            continue;
+        }
+        let r = resource(at as This);
+        r.host.cool.store(true, Relaxed);
+        match move_out(at as This) {
+            Some(b) => {
+                moved += 1;
+                moved_bytes += b;
+            }
+            None => r.host.cool.store(false, Relaxed),
+        }
+        drop(table);
+    }
+    let total = COOLED[0].fetch_add(moved, Relaxed) + moved;
+    let total_bytes = COOLED[1].fetch_add(moved_bytes, Relaxed) + moved_bytes;
+    if total > 0 && now >= COOLED[2].load(Relaxed) + 10_000 {
+        COOLED[2].store(now, Relaxed);
+        tracing::info!(
+            "host copies of textures moved to blocks for cold ones, nothing having asked for them in {} s (VIbe_COOL_TEXTURES=1), since the start: {total} ({} MB)",
+            COOL_IDLE_MS / 1000,
+            total_bytes >> 20
+        );
+    }
+}
+
 pub(crate) fn let_go_idle(quick: bool) {
     use std::sync::atomic::Ordering::Relaxed;
     if !quick {
@@ -3357,11 +3458,16 @@ pub(crate) fn let_go_idle(quick: bool) {
         DRAIN_FROM.store(walked.from, Relaxed);
         crate::pool::let_go_to_empty(emptied);
         let (mut moved, mut moved_bytes) = (0u64, 0u64);
+        let classes: std::collections::HashMap<usize, usize> = movable.iter().map(|m| (m.3, m.1)).collect();
         for at in crate::pool::to_move(movable, crate::pool::move_bytes()) {
             // (A texture in the table stays alive while its lock is held.)
             let table = hosted_table();
             if !table.contains(&at) {
                 continue;
+            }
+            // Out of a block for cold textures into another of them.
+            if let Some(&block) = classes.get(&at) {
+                resource(at as This).host.cool.store(crate::pool::in_cold_class(block as u32), Relaxed);
             }
             if let Some(bytes) = move_out(at as This) {
                 moved += 1;
@@ -3370,6 +3476,11 @@ pub(crate) fn let_go_idle(quick: bool) {
             drop(table);
         }
         crate::pool::moved_to_empty(moved, moved_bytes);
+    }
+    // (A host copy made again after a move has the levels of the one it
+    // replaces, room or not: [`Hosted::moved_base`].)
+    if !quick && crate::pool::cool_on() {
+        cool_idle();
     }
     let drained = began.elapsed();
     let mut asked = 0u64;
@@ -4415,6 +4526,8 @@ fn hand_out_resource(
             refused: std::sync::atomic::AtomicBool::new(false),
             gone: std::sync::atomic::AtomicBool::new(false),
             placed: std::sync::atomic::AtomicBool::new(false),
+            cool: std::sync::atomic::AtomicBool::new(false),
+            moved_base: std::sync::atomic::AtomicU32::new(u32::MAX),
             own_slot: std::sync::atomic::AtomicBool::new(false),
             wanted: std::sync::atomic::AtomicU32::new(u32::MAX),
             grown: std::sync::atomic::AtomicBool::new(false),
