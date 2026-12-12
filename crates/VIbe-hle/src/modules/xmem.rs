@@ -290,6 +290,30 @@ fn note_protection(protect: u32, kind: u32, flags: u64, at: usize, size: usize) 
             bytes >> 20
         );
     }
+    if size >= BIG_BLOCK {
+        BIG.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(Default::default).insert(at, (size, protect));
+        tracing::info!("title memory: a block of {} MB at {at:#x} (protection {protect:#x}), held until the title gives it back", size >> 20);
+    }
+}
+
+/// Blocks of title memory this large are said when made and when given back
+/// (a change of the title's graphics settings makes its graphics block anew:
+/// whether the old one goes back says what the card has to hold).
+const BIG_BLOCK: usize = 256 << 20;
+/// The large blocks held: their size and protection, by address.
+static BIG: std::sync::Mutex<Option<std::collections::HashMap<usize, (usize, u32)>>> = std::sync::Mutex::new(None);
+
+/// Says that the large block at `at`, if one, was given back.
+fn note_given_back(at: usize) {
+    let gone = BIG.lock().unwrap_or_else(|e| e.into_inner()).as_mut().and_then(|m| m.remove(&at));
+    if let Some((size, protect)) = gone {
+        let held: usize = BIG.lock().unwrap_or_else(|e| e.into_inner()).as_ref().map_or(0, |m| m.values().map(|v| v.0).sum());
+        tracing::info!(
+            "title memory: the block of {} MB at {at:#x} (protection {protect:#x}) is given back; {} MB in large blocks held now",
+            size >> 20,
+            held >> 20
+        );
+    }
 }
 
 /// `MEMORY_BASIC_INFORMATION` (the console's first 0x30 bytes are the
@@ -2848,6 +2872,7 @@ extern "system" fn title_virtual_free(address: *mut c_void, size: usize, kind: u
     let freed = unsafe { VirtualFree(address, size, kind) };
     if freed != 0 && kind & MEM_RELEASE != 0 && kind & (MEM_PRESERVE_PLACEHOLDER | MEM_COALESCE_PLACEHOLDERS) == 0 {
         VIbe_gpu::title_memory_released(address as usize);
+        note_given_back(address as usize);
     }
     freed
 }
