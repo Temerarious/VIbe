@@ -12,6 +12,14 @@
 //! GitHub gives for the file, else the release's `SHA256SUMS.txt`. Without
 //! either it is not used. Releases are read with Windows' own curl, unpacked
 //! with its own tar and hashed with its own certutil: no networking library.
+//!
+//! Each part also updates from its source, for commits newer than its last
+//! release: the commit it was built from (the launcher's is put in it when it
+//! is built, the layer's is written to [`LAYER_COMMIT_FILE`]) is compared with
+//! the newest on the repository's default branch, and the update downloads
+//! that commit's source as an archive (no git needed), builds it with the
+//! PC's Rust, and puts it in place. The source comes over https from GitHub
+//! itself; it has no SHA-256 to check, so the commit it is is shown first.
 
 use crate::json::{self, Value};
 
@@ -22,6 +30,12 @@ const LAYER_LATEST: &str = "https://api.github.com/repos/Temerarious/VIbe/releas
 
 /// The file in the VIbe folder that says which layer release it holds.
 pub const LAYER_VERSION_FILE: &str = "VIbe-layer-version.txt";
+/// The file in the VIbe folder that says which commit of the layer's source
+/// it was last updated to.
+pub const LAYER_COMMIT_FILE: &str = "VIbe-layer-commit.txt";
+
+/// The commit this launcher was built from (empty when not known).
+pub const LAUNCHER_COMMIT: &str = env!("VIBE_LAUNCHER_COMMIT");
 
 /// This launcher's own version.
 pub const LAUNCHER_VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -53,6 +67,99 @@ impl Part {
             Part::Launcher => LAUNCHER_REPOSITORY,
             Part::Layer => LAYER_REPOSITORY,
         }
+    }
+
+    /// `owner/name` of its repository.
+    pub fn slug(self) -> &'static str {
+        self.repository().trim_start_matches("https://github.com/")
+    }
+
+    /// Where the newest commit of its default branch is asked for.
+    fn head_url(self) -> String {
+        format!("https://api.github.com/repos/{}/commits/HEAD", self.slug())
+    }
+
+    /// Where the commits between `base` and `head` are asked for.
+    fn compare_url(self, base: &str, head: &str) -> String {
+        format!("https://api.github.com/repos/{}/compare/{base}...{head}", self.slug())
+    }
+
+    /// The archive of a commit's source.
+    pub fn source_url(self, sha: &str) -> String {
+        format!("https://codeload.github.com/{}/tar.gz/{sha}", self.slug())
+    }
+}
+
+/// A commit, as GitHub gives it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Commit {
+    pub sha: String,
+    /// The first line of its message.
+    pub title: String,
+    /// When it was made (`2026-12-11T09:00:00Z`).
+    pub date: String,
+}
+
+impl Commit {
+    pub fn short(&self) -> &str {
+        &self.sha[..self.sha.len().min(7)]
+    }
+}
+
+/// What a look at a part's source found.
+#[derive(Clone, Debug, PartialEq)]
+pub enum SourceLook {
+    /// What this PC has is the newest commit.
+    Same { head: Commit },
+    /// The repository has commits this PC does not: `news`, newest first.
+    Ahead { head: Commit, news: Vec<Commit> },
+    /// The commit this PC has is not known (built elsewhere, or not written
+    /// down): the newest can be built, but nothing says it is newer.
+    Unknown { head: Commit },
+}
+
+impl SourceLook {
+    pub fn head(&self) -> &Commit {
+        match self {
+            SourceLook::Same { head } | SourceLook::Ahead { head, .. } | SourceLook::Unknown { head } => head,
+        }
+    }
+
+    /// New commits to offer, if there are some.
+    pub fn ahead(&self) -> Option<usize> {
+        match self {
+            SourceLook::Ahead { news, .. } => Some(news.len().max(1)),
+            _ => None,
+        }
+    }
+}
+
+/// A full commit hash.
+pub fn is_sha(s: &str) -> bool {
+    s.len() == 40 && s.chars().all(|c| c.is_ascii_hexdigit())
+}
+
+/// A commit from GitHub's answer for one (`/commits/<ref>`), or from an entry
+/// of a comparison's `commits`.
+pub fn parse_commit(v: &Value) -> Option<Commit> {
+    let sha = v.str("sha").filter(|s| is_sha(s))?.to_lowercase();
+    let commit = v.get("commit")?;
+    let title = commit.str("message").unwrap_or_default().lines().next().unwrap_or_default().trim().to_owned();
+    let date = commit.get("committer").and_then(|c| c.str("date")).unwrap_or_default().to_owned();
+    Some(Commit { sha, title, date })
+}
+
+/// The commits a comparison (`/compare/<base>...<head>`) finds `head` has
+/// that `base` does not, newest first; none when `head` is not ahead.
+pub fn parse_compare(text: &str) -> Option<Vec<Commit>> {
+    let v = json::parse(text)?;
+    match v.str("status")? {
+        "ahead" | "diverged" => {
+            let mut news: Vec<Commit> = v.array("commits").iter().filter_map(parse_commit).collect();
+            news.reverse();
+            Some(news)
+        }
+        _ => Some(Vec::new()),
     }
 }
 
@@ -276,6 +383,167 @@ mod win {
         }
     }
 
+    /// A JSON answer of GitHub's API: its text when it answered 200.
+    fn api(url: &str) -> Result<(String, String), String> {
+        let out = hidden("curl.exe")
+            .args(["-sL", "--proto", "=https", "--max-time", "20", "-H", "Accept: application/vnd.github+json", "-w", "\n%{http_code}", url])
+            .output()
+            .map_err(|e| format!("curl: {e}"))?;
+        let text = String::from_utf8_lossy(&out.stdout).into_owned();
+        let (body, code) = text.rsplit_once('\n').unwrap_or((&text, ""));
+        Ok((body.to_owned(), code.trim().to_owned()))
+    }
+
+    fn api_error(code: &str) -> String {
+        match code {
+            "403" | "429" => "GitHub asks to wait a while before asking again".into(),
+            "" | "000" => "GitHub did not answer (is this PC online?)".into(),
+            c => format!("GitHub answered {c}"),
+        }
+    }
+
+    /// What a part's source has that `base` (the commit this PC has, if
+    /// known) does not.
+    pub fn source_look(part: Part, base: Option<&str>) -> Result<SourceLook, String> {
+        let (body, code) = api(&part.head_url())?;
+        if code != "200" {
+            return Err(api_error(&code));
+        }
+        let head = json::parse(&body).as_ref().and_then(parse_commit).ok_or("GitHub's answer was not readable")?;
+        let Some(base) = base.filter(|b| is_sha(b)).map(str::to_lowercase) else {
+            return Ok(SourceLook::Unknown { head });
+        };
+        if base == head.sha {
+            return Ok(SourceLook::Same { head });
+        }
+        let (body, code) = api(&part.compare_url(&base, &head.sha))?;
+        match code.as_str() {
+            "200" => match parse_compare(&body) {
+                Some(news) if news.is_empty() => Ok(SourceLook::Same { head }),
+                Some(news) => Ok(SourceLook::Ahead { head, news }),
+                None => Err("GitHub's answer was not readable".into()),
+            },
+            // A commit the repository does not have (built from elsewhere).
+            "404" => Ok(SourceLook::Unknown { head }),
+            c => Err(api_error(c)),
+        }
+    }
+
+    /// The commit of the layer's source the VIbe folder was updated to.
+    pub fn layer_commit(root: &Path) -> Option<String> {
+        let s = std::fs::read_to_string(root.join(LAYER_COMMIT_FILE)).ok()?;
+        let s = s.lines().next()?.trim().to_lowercase();
+        is_sha(&s).then_some(s)
+    }
+
+    /// Downloads a commit's source and unpacks it; the folder that holds it.
+    pub fn fetch_source(part: Part, sha: &str, say: &dyn Fn(String)) -> Result<PathBuf, String> {
+        if !is_sha(sha) {
+            return Err("not a commit".into());
+        }
+        let dir = updates_dir();
+        std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+        let name = match part {
+            Part::Launcher => "launcher",
+            Part::Layer => "layer",
+        };
+        let archive = dir.join(format!("{name}-{}.tar.gz", &sha[..12]));
+        say(format!("Downloading the source of commit {}", &sha[..7]));
+        let status = hidden("curl.exe")
+            .args(["-sfL", "--proto", "=https", "--retry", "2", "--max-time", "1800", "-o"])
+            .arg(&archive)
+            .arg(part.source_url(sha))
+            .status()
+            .map_err(|e| format!("curl: {e}"))?;
+        if !status.success() {
+            let _ = std::fs::remove_file(&archive);
+            return Err(format!("the download did not finish (curl {})", status.code().unwrap_or(-1)));
+        }
+        let staging = dir.join(format!("{name}-source"));
+        let _ = std::fs::remove_dir_all(&staging);
+        std::fs::create_dir_all(&staging).map_err(|e| format!("{}: {e}", staging.display()))?;
+        say("Unpacking the source".into());
+        let status = hidden("tar.exe").arg("-xzf").arg(&archive).arg("-C").arg(&staging).status().map_err(|e| format!("tar: {e}"))?;
+        let _ = std::fs::remove_file(&archive);
+        if !status.success() {
+            return Err(format!("the source could not be unpacked (tar {})", status.code().unwrap_or(-1)));
+        }
+        // GitHub's archive holds one folder, `<repository>-<commit>`.
+        let items: Vec<PathBuf> = std::fs::read_dir(&staging).map_err(|e| e.to_string())?.flatten().map(|e| e.path()).collect();
+        match items.as_slice() {
+            [only] if only.join("Cargo.toml").is_file() => Ok(only.clone()),
+            _ => Err("the source archive is not laid out as a repository".into()),
+        }
+    }
+
+    /// Runs cargo in `dir` with `args`, telling how far it is; its log beside
+    /// the updates. The last error lines when it fails.
+    pub fn cargo(cargo: &Path, dir: &Path, args: &[&str], env: &[(&str, &str)], log: &str, say: &dyn Fn(String)) -> Result<(), String> {
+        use std::io::{BufRead, Write};
+        let log_path = updates_dir().join(format!("{log}.log"));
+        let mut file = std::fs::File::create(&log_path).map_err(|e| format!("{}: {e}", log_path.display()))?;
+        let mut c = hidden(&cargo.display().to_string());
+        c.args(args).current_dir(dir).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::piped());
+        for (k, v) in env {
+            c.env(k, v);
+        }
+        let mut child = c.spawn().map_err(|e| format!("cargo: {e}"))?;
+        let mut compiled = 0u32;
+        let mut errors: Vec<String> = Vec::new();
+        if let Some(err) = child.stderr.take() {
+            for line in std::io::BufReader::new(err).lines().map_while(Result::ok) {
+                let _ = writeln!(file, "{line}");
+                let t = line.trim_start();
+                if t.starts_with("Compiling ") {
+                    compiled += 1;
+                    say(format!("Building: {compiled} crates compiled ({})", t.trim_start_matches("Compiling ")));
+                } else if t.starts_with("Downloading") || t.starts_with("info: downloading") || t.starts_with("info: installing") {
+                    say(format!("Getting what the build needs: {t}"));
+                } else if t.starts_with("error") {
+                    errors.push(line.clone());
+                }
+            }
+        }
+        let status = child.wait().map_err(|e| format!("cargo: {e}"))?;
+        if status.success() {
+            return Ok(());
+        }
+        let last = errors.iter().rev().take(3).rev().cloned().collect::<Vec<_>>().join(" / ");
+        Err(format!("the build failed ({last}); its log is {}", log_path.display()))
+    }
+
+    /// Builds the launcher from its unpacked source; the new program.
+    pub fn build_launcher_source(cargo_exe: &Path, source: &Path, sha: &str, say: &dyn Fn(String)) -> Result<PathBuf, String> {
+        say("Building the launcher (the first time Rust may first get its toolchain, which takes a few minutes)".into());
+        // One target folder for every source build: later builds reuse it.
+        let target = updates_dir().join("launcher-target");
+        let target = target.display().to_string();
+        cargo(
+            cargo_exe,
+            source,
+            &["build", "--release", "--locked", "--target-dir", &target],
+            &[("VIBE_LAUNCHER_COMMIT", sha)],
+            "launcher-source-build",
+            say,
+        )?;
+        let exe = Path::new(&target).join("release").join("VIbe-launcher-next.exe");
+        exe.is_file().then_some(exe).ok_or_else(|| "the build made no launcher program".into())
+    }
+
+    /// Puts the unpacked layer source over the VIbe folder, builds VIbe there
+    /// (release), and writes down the commit it is.
+    pub fn put_layer_source(cargo_exe: &Path, source: &Path, root: &Path, sha: &str, say: &dyn Fn(String)) -> Result<(), String> {
+        say("Putting the new source in the VIbe folder".into());
+        let status = hidden("robocopy.exe").arg(source).arg(root).args(["/E", "/R:1", "/W:1", "/NFL", "/NDL", "/NJH", "/NJS", "/NP"]).status().map_err(|e| format!("robocopy: {e}"))?;
+        if status.code().is_none_or(|c| c >= 8) {
+            return Err(format!("the files could not all be put in place (robocopy {})", status.code().unwrap_or(-1)));
+        }
+        say("Building VIbe".into());
+        cargo(cargo_exe, root, &["build", "--release", "--locked", "-p", "VIbe"], &[], "layer-source-build", say)?;
+        std::fs::write(root.join(LAYER_COMMIT_FILE), format!("{sha}\n")).map_err(|e| e.to_string())?;
+        Ok(())
+    }
+
     /// The layer release the VIbe folder holds, from its version file.
     pub fn layer_have(root: &Path) -> Option<Version> {
         std::fs::read_to_string(root.join(LAYER_VERSION_FILE)).ok().and_then(|s| Version::parse(s.lines().next()?))
@@ -466,6 +734,29 @@ mod tests {
         assert_eq!(certutil_hash(&new), Some(h.clone()));
         let old = format!("SHA256 hash of file x.zip:\r\n{}\r\nCertUtil: done\r\n", h.as_bytes().chunks(2).map(|c| std::str::from_utf8(c).unwrap()).collect::<Vec<_>>().join(" "));
         assert_eq!(certutil_hash(&old), Some(h));
+    }
+
+    #[test]
+    fn reads_commits_and_comparisons() {
+        let a = "a".repeat(40);
+        let b = "b".repeat(40);
+        let one = format!(r#"{{"sha":"{a}","commit":{{"message":"Rename a tab.\n\nMore words.","committer":{{"date":"2026-12-11T09:00:00Z"}}}}}}"#);
+        let c = parse_commit(&json::parse(&one).unwrap()).unwrap();
+        assert_eq!((c.sha.as_str(), c.title.as_str(), c.date.as_str(), c.short()), (a.as_str(), "Rename a tab.", "2026-12-11T09:00:00Z", "aaaaaaa"));
+        assert!(parse_commit(&json::parse(r#"{"sha":"12","commit":{}}"#).unwrap()).is_none(), "not a full hash");
+        let cmp = format!(
+            r#"{{"status":"ahead","ahead_by":2,"commits":[{{"sha":"{a}","commit":{{"message":"older"}}}},{{"sha":"{b}","commit":{{"message":"newer"}}}}]}}"#
+        );
+        let news = parse_compare(&cmp).unwrap();
+        assert_eq!(news.iter().map(|c| c.title.as_str()).collect::<Vec<_>>(), ["newer", "older"], "newest first");
+        assert_eq!(parse_compare(r#"{"status":"identical","commits":[]}"#), Some(Vec::new()));
+        assert_eq!(parse_compare(r#"{"status":"behind","commits":[]}"#), Some(Vec::new()));
+        assert_eq!(Part::Launcher.slug(), "Temerarious/VIbe-Launcher");
+        assert_eq!(Part::Layer.source_url(&a), format!("https://codeload.github.com/Temerarious/VIbe/tar.gz/{a}"));
+        let head = Commit { sha: b.clone(), title: String::new(), date: String::new() };
+        assert_eq!(SourceLook::Ahead { head: head.clone(), news: vec![] }.ahead(), Some(1));
+        assert_eq!(SourceLook::Same { head: head.clone() }.ahead(), None);
+        assert_eq!(SourceLook::Unknown { head }.ahead(), None);
     }
 
     #[test]

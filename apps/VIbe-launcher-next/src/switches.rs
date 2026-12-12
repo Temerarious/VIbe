@@ -215,6 +215,16 @@ pub const GROUPS: &[Group] = &[
         diag: false,
     },
     Group {
+        id: "no-title-menu",
+        label: "Without the title's Graphics tab",
+        about: "Both starting switches put the Graphics tab the console build hides into the title's settings menu \
+                (VIbe_TITLE_MENU=1: adapter, output, vsync, triple buffering, async compute, BVH quality and every \
+                quality level, with labels of ours where the console has none). This leaves it out. Values changed \
+                there are kept in the title's profile either way.",
+        vars: &[("VIbe_TITLE_MENU", "")],
+        diag: false,
+    },
+    Group {
         id: "swap-buffers-3",
         label: "Three swap chain buffers (Experimental!)",
         about: "VIbe_SWAP_BUFFERS=3: the window's swap chain gets three buffers instead of two, the PC side of the \
@@ -795,6 +805,8 @@ mod tests {
         // the tested base since 8 December 2026; the structure builder of
         // VIbe play's table is not.
         assert_eq!(find(&s, "VIbe_RT_NATIVE"), Some("1"));
+        assert_eq!(find(&s, "VIbe_TITLE_MENU"), Some("1"));
+        assert_eq!(find(&base(&root, Base::Play), "VIbe_TITLE_MENU"), Some("1"));
         assert_eq!(find(&s, "VIbe_BVH_BUILDER"), None);
         assert_eq!(find(&base(&root, Base::Play), "VIbe_BVH_BUILDER"), Some("1"));
     }

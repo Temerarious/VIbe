@@ -706,6 +706,19 @@ fn run_rows(ui: &mut egui::Ui, t: &Theme, o: &mut LaunchOptions, root: Option<&P
     });
     c |= option_row(ui, t, "Stop after", "0: when the game window is closed.", |ui| ui.add(egui::DragValue::new(&mut o.seconds).range(0..=7200).suffix(" s")).changed());
     c |= option_row(ui, t, "Scripted presses", "Use the title's scripted presses (set under Details).", |ui| toggle(ui, &mut o.use_keys, "").changed());
+    c |= option_row(
+        ui,
+        t,
+        "Nsight (Experimental!)",
+        "Starts the run under NVIDIA Nsight Graphics (installed from NVIDIA). GPU trace: F11 in the game traces the card's \
+         work for 0.7 s with the top-level metrics and shader profiler, again at each press. Frame capture: F11 captures one \
+         whole frame (several GB). Into the data folder's nsight folder. Slower while on; F11 must not be bound in the \
+         title's keybinds.",
+        |ui| {
+            use crate::nsight::Mode;
+            stepper(ui, t, "nsight", &mut o.nsight, &[Mode::Off, Mode::Trace, Mode::Capture].map(|m| (m, m.label())))
+        },
+    );
     let diag = o.build == Build::Diag;
     c |= option_row(ui, t, "Save captured frames", "Diagnostics build only.", |ui| ui.add_enabled_ui(diag, |ui| toggle(ui, &mut o.capture, "").changed()).inner);
     if diag && o.capture {

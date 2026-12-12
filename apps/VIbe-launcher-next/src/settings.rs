@@ -423,6 +423,9 @@ pub struct LaunchOptions {
     pub capture_targets: bool,
     /// Use the title's scripted presses (`VIbe_KEYS`).
     pub use_keys: bool,
+    /// Start the run under Nsight Graphics, F11 taking a GPU trace or a
+    /// frame capture (`crate::nsight`). Experimental, off by default.
+    pub nsight: crate::nsight::Mode,
     /// Test groups ticked (see `switches::GROUPS`).
     pub groups: BTreeSet<String>,
     /// Extra switches, one `NAME=VALUE` a line.
@@ -457,6 +460,7 @@ impl Default for LaunchOptions {
             capture_world: false,
             capture_targets: false,
             use_keys: false,
+            nsight: crate::nsight::Mode::Off,
             groups: BTreeSet::new(),
             custom: String::new(),
             input_profile: String::new(),

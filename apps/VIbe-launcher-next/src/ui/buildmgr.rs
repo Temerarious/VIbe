@@ -489,8 +489,13 @@ impl App {
                 });
                 self.versions_row(ui, t, project, url);
                 let choice = self.s.builds.get(project.id).cloned().unwrap_or_default();
-                let (mut fetch, mut build) = (false, false);
+                let (mut fetch, mut build, mut update) = (false, false, false);
                 ui.horizontal(|ui| {
+                    if fetched && !project.build.is_empty() {
+                        update = action(ui, t, Some(Icon::Download), "Update and build", egui::vec2(210.0, 38.0), t.good)
+                            .on_hover_text("In one go: its newest source at the version chosen above, then its build as its creators give it")
+                            .clicked();
+                    }
                     fetch = action(ui, t, Some(Icon::Download), if fetched { "Download again" } else { "Download its source" }, egui::vec2(220.0, 38.0), t.panel_hi).clicked();
                     if !project.build.is_empty() {
                         build = action_enabled(ui, t, Some(Icon::Build), "Build", egui::vec2(140.0, 38.0), t.panel_hi, fetched).on_hover_text(project.build.join("\n")).clicked();
@@ -516,6 +521,14 @@ impl App {
                         }
                         false
                     });
+                }
+                if update {
+                    self.add_to_launcher(r);
+                    if let Some(p) = &mut self.outside.pending {
+                        p.what = format!("Update {}", project.name);
+                        p.intro = "It downloads its newest source with git (at the version chosen), then builds it as its creators say:";
+                        p.adds = None;
+                    }
                 }
                 if fetch {
                     self.outside_fetch(project, url, &dir, fetched, &choice.version);

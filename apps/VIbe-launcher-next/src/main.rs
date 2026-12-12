@@ -50,6 +50,8 @@ mod mods;
 #[cfg(windows)]
 mod news;
 #[cfg(windows)]
+mod nsight;
+#[cfg(windows)]
 mod profiles;
 #[cfg(windows)]
 mod settings;

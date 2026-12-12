@@ -66,22 +66,50 @@ impl App {
             match rx.try_recv() {
                 Ok(Ok(mut m)) => {
                     m.about = std::mem::take(&mut self.mods.fetching_about);
-                    self.mods.note = format!(
-                        "Got {}{}. It is off until turned on.",
-                        m.name,
-                        if m.checked { ", and it matches its release's SHA-256" } else { " (its release gives no SHA-256 to check it by)" }
-                    );
-                    self.s.mods.entry(key.clone()).or_default().list.push(m);
-                    self.mods.getting = false;
+                    let checked = if m.checked { ", and it matches its release's SHA-256" } else { " (no SHA-256 was given to check it by)" };
+                    let dir = mods::folder(self.s.data_root.as_deref(), &name);
+                    let entry = self.s.mods.entry(key.clone()).or_default();
+                    match self.mods.updating.take().and_then(|f| entry.list.iter().position(|o| o.folder == f)) {
+                        // An update: the new folder takes the old one's place,
+                        // on or off as it was, and is placed again.
+                        Some(n) => {
+                            let target = entry.target.trim().to_owned();
+                            let old = &mut entry.list[n];
+                            m.enabled = old.enabled;
+                            if m.about.is_empty() {
+                                m.about = old.about.clone();
+                            }
+                            mods::remove(old, &dir, (!target.is_empty()).then(|| Path::new(&target)));
+                            entry.list[n] = m;
+                            let placed = if target.is_empty() {
+                                String::new()
+                            } else {
+                                match mods::apply(&mut entry.list, &dir, Path::new(&target)) {
+                                    Ok(said) => format!(" {said}."),
+                                    Err(e) => format!(" Not placed: {e}."),
+                                }
+                            };
+                            self.mods.note = format!("Updated {}{checked}.{placed}", entry.list[n].name);
+                        }
+                        None => {
+                            self.mods.note = format!("Got {}{checked}. It is off until turned on.", m.name);
+                            entry.list.push(m);
+                            self.mods.getting = false;
+                        }
+                    }
                     self.mods.work_rx = None;
                     self.dirty = true;
                 }
                 Ok(Err((why, page))) => {
+                    self.mods.updating = None;
                     self.mods.note = format!("Not fetched: {why}.");
                     open_page(&page);
                     self.mods.work_rx = None;
                 }
-                Err(TryRecvError::Disconnected) => self.mods.work_rx = None,
+                Err(TryRecvError::Disconnected) => {
+                    self.mods.work_rx = None;
+                    self.mods.updating = None;
+                }
                 Err(TryRecvError::Empty) => ctx.request_repaint_after(Duration::from_millis(200)),
             }
         }
@@ -164,6 +192,7 @@ impl App {
             ui.label(egui::RichText::new(format!("No mods for {title} yet: add a file, or see the Store.")).color(t.weak));
         }
         let mut gone = None;
+        let mut update: Option<(String, String, String)> = None;
         egui::ScrollArea::vertical().id_salt("mods-installed").show(ui, |ui| {
             for (n, m) in entry.list.iter_mut().enumerate() {
                 card(t).show(ui, |ui| {
@@ -193,6 +222,13 @@ impl App {
                             if !m.from.is_empty() && action(ui, t, None, "Page", egui::vec2(80.0, 36.0), t.panel_hi).on_hover_text(&m.from).clicked() {
                                 open_page(&m.from);
                             }
+                            if let Some(repo) = mods::repo_of(m)
+                                && action_enabled(ui, t, Some(Icon::Download), "Update", egui::vec2(110.0, 36.0), t.good, !busy)
+                                    .on_hover_text("Fetches its newest release (or its source, when it has no release file) and puts it in place of this one")
+                                    .clicked()
+                            {
+                                update = Some((repo, m.folder.clone(), m.about.clone()));
+                            }
                             changed |= toggle(ui, &mut m.enabled, "").changed();
                         });
                     });
@@ -200,6 +236,18 @@ impl App {
                 ui.add_space(6.0);
             }
         });
+        if let Some((repo, folder, about)) = update {
+            let (tx, rx) = channel();
+            self.mods.work_rx = Some(rx);
+            self.mods.updating = Some(folder);
+            self.mods.note = "Updating…".into();
+            self.mods.fetching_about = about;
+            let taken = entry.list.clone();
+            let dir = dir.to_path_buf();
+            std::thread::spawn(move || {
+                let _ = tx.send(mods::get(&repo, &dir, &taken));
+            });
+        }
         if let Some(n) = gone {
             let target = entry.target.trim().to_owned();
             mods::remove(&mut entry.list[n], dir, (!target.is_empty()).then(|| Path::new(&target)));

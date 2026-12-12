@@ -15,7 +15,9 @@
 //! ([`FORGE`]): the repositories found there by "mod" and "trainer" are
 //! listed, and a mod is fetched from its repository's newest release (a zip,
 //! or its one program; never an .exe) and checked against the release's
-//! SHA256SUMS.txt when it has one. That build itself fetches no mods: it loads
+//! SHA256SUMS.txt when it has one. A repository with no release file is taken
+//! from its source: the default branch's archive, as it is (nothing to check
+//! it by). An installed mod updates the same way, in one click. That build itself fetches no mods: it loads
 //! what is in its mods folder, and that is where its community's come from.
 
 use std::path::{Path, PathBuf};
@@ -397,6 +399,32 @@ pub fn remove(m: &mut Mod, mods_dir: &Path, target: Option<&Path>) {
 /// the page to open instead.
 pub type Fetched = Result<Mod, (String, String)>;
 
+/// The forge repository (`owner/name`) a mod came from, if it came from one.
+pub fn repo_of(m: &Mod) -> Option<String> {
+    let repo = m.from.strip_prefix(&format!("{FORGE}/"))?.trim_end_matches('/');
+    plain_repo(repo).then(|| repo.to_owned())
+}
+
+/// A repository's default branch, from the forge's answer for it.
+pub fn default_branch(json: &str) -> Option<String> {
+    values(json, "default_branch").into_iter().next().filter(|b| !b.is_empty() && !b.contains(['/', '\\', '"', ' ']) && !b.starts_with('.'))
+}
+
+/// When a zip held one folder and nothing else, its contents brought up a level.
+fn lift_single_folder(dir: &Path) {
+    let Ok(rd) = std::fs::read_dir(dir) else { return };
+    let items: Vec<PathBuf> = rd.flatten().map(|e| e.path()).collect();
+    let [only] = items.as_slice() else { return };
+    if !only.is_dir() {
+        return;
+    }
+    let Ok(inner) = std::fs::read_dir(only) else { return };
+    for e in inner.flatten() {
+        let _ = std::fs::rename(e.path(), dir.join(e.file_name()));
+    }
+    let _ = std::fs::remove_dir(only);
+}
+
 /// Fetches the mod of the forge's repository `repo` from its newest release,
 /// checks it against the release's sums when it has them, and takes it in.
 pub fn get(repo: &str, mods_dir: &Path, taken: &[Mod]) -> Fetched {
@@ -406,8 +434,18 @@ pub fn get(repo: &str, mods_dir: &Path, taken: &[Mod]) -> Fetched {
         return Err(fail("not a repository's name".into()));
     }
     let json = fetch(&format!("{FORGE}/api/v1/repos/{repo}/releases?limit=5")).map_err(fail)?;
-    let (link, sums) = release_file(&json)
-        .ok_or_else(|| fail("its newest release has no zip or mod file to take: its releases are opened, add the file with Add a file".into()))?;
+    let Some((link, sums)) = release_file(&json) else {
+        // No release file: its source, as the default branch has it.
+        let about = fetch(&format!("{FORGE}/api/v1/repos/{repo}")).map_err(fail)?;
+        let branch = default_branch(&about).ok_or_else(|| fail("it has no release file, and its default branch was not given".into()))?;
+        let file = download(&format!("{FORGE}/{repo}/archive/{branch}.zip"), &mods_dir.join("_downloads")).map_err(fail)?;
+        let mut m = add_file(&file, mods_dir, &page, taken).map_err(fail)?;
+        let _ = std::fs::remove_file(&file);
+        lift_single_folder(&mods_dir.join(&m.folder));
+        m.name = title_of(repo.rsplit('/').next().unwrap_or(repo));
+        m.checked = false;
+        return Ok(m);
+    };
     let file = download(&link, &mods_dir.join("_downloads")).map_err(fail)?;
     let mut checked = false;
     if let Some(sums) = sums {
@@ -438,6 +476,9 @@ pub struct Manager {
     pub list: Option<ListRead>,
     pub list_rx: Option<Receiver<ListRead>>,
     pub work_rx: Option<Receiver<Fetched>>,
+    /// The folder of the installed mod the fetch under way updates, if it
+    /// is an update.
+    pub updating: Option<String>,
     pub note: String,
     /// The description of the mod being fetched, kept with it once it is.
     pub fetching_about: String,
@@ -446,6 +487,30 @@ pub struct Manager {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_mods_repository_and_branch_are_read() {
+        let m = Mod { from: format!("{FORGE}/someone/a-mod"), ..Default::default() };
+        assert_eq!(repo_of(&m).as_deref(), Some("someone/a-mod"));
+        assert_eq!(repo_of(&Mod::default()), None, "added from a file");
+        assert_eq!(repo_of(&Mod { from: "https://elsewhere.example/x/y".into(), ..Default::default() }), None);
+        assert_eq!(default_branch(r#"{"id":1,"default_branch":"main","name":"x"}"#).as_deref(), Some("main"));
+        assert_eq!(default_branch(r#"{"default_branch":"../x"}"#), None);
+        assert_eq!(default_branch(r#"{"default_branch":""}"#), None);
+    }
+
+    #[test]
+    fn a_zip_of_one_folder_is_brought_up_a_level() {
+        let dir = std::env::temp_dir().join(format!("vibe-mod-lift-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("a-mod-main").join("scripts")).unwrap();
+        std::fs::write(dir.join("a-mod-main").join("mod.asi"), b"x").unwrap();
+        lift_single_folder(&dir);
+        assert!(dir.join("mod.asi").is_file());
+        assert!(dir.join("scripts").is_dir());
+        assert!(!dir.join("a-mod-main").exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn the_forges_search_gives_mods_and_not_copies_of_builds() {

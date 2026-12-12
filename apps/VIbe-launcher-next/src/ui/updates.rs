@@ -2,9 +2,14 @@
 //! looked for as the launcher starts, beside the news, and offered in a
 //! band at the top of the window; shown and taken in Settings, Updates.
 //!
-//! * The launcher updates from its own repository's releases.
+//! * The launcher updates from its own repository's releases, or from its
+//!   source when the repository has commits newer than the build it is.
 //! * The layer updates from VIbe's repository: through git (pull, then a
-//!   release build) when the VIbe folder is a clone, else from its releases.
+//!   release build) when the VIbe folder is a clone, else from its releases
+//!   or its source the same way.
+//!
+//! An update from source is one click: the commit's source is downloaded as
+//! an archive, built with the PC's Rust, and put in place.
 
 use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
@@ -12,11 +17,13 @@ use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use eframe::egui;
 
 use super::*;
-use crate::release::{self, Lookup, Part, Release, Version};
+use crate::release::{self, Lookup, Part, Release, SourceLook, Version};
 use crate::theme::Theme;
 
 /// What a look at a part's latest release brought back.
 type Answer = Result<Option<Release>, String>;
+/// What a look at a part's source brought back.
+type SourceAnswer = Result<SourceLook, String>;
 
 /// What an update under way says, then how it ended: for the launcher, the
 /// new program to start.
@@ -32,6 +39,10 @@ pub(super) struct UpdateState {
     launcher: Option<Lookup>,
     layer: Option<Lookup>,
     asking: Vec<(Part, Receiver<Answer>)>,
+    /// What the last look at each part's source found, and the looks under way.
+    launcher_src: Option<SourceAnswer>,
+    layer_src: Option<SourceAnswer>,
+    asking_src: Vec<(Part, Receiver<SourceAnswer>)>,
     /// An update under way, and its last words.
     work: Option<(Part, Receiver<Step>)>,
     said: Option<(Part, String)>,
@@ -59,12 +70,26 @@ impl App {
                 continue;
             }
             let (tx, rx) = channel();
-            let ctx = ctx.clone();
+            let ctx1 = ctx.clone();
             std::thread::spawn(move || {
                 let _ = tx.send(release::latest(part));
-                ctx.request_repaint();
+                ctx1.request_repaint();
             });
             self.updates.asking.push((part, rx));
+            if self.updates.asking_src.iter().any(|(p, _)| *p == part) {
+                continue;
+            }
+            let base = match part {
+                Part::Launcher => Some(release::LAUNCHER_COMMIT.to_owned()).filter(|c| !c.is_empty()),
+                Part::Layer => self.s.root().and_then(|r| release::layer_commit(&r)),
+            };
+            let (tx, rx) = channel();
+            let ctx1 = ctx.clone();
+            std::thread::spawn(move || {
+                let _ = tx.send(release::source_look(part, base.as_deref()));
+                ctx1.request_repaint();
+            });
+            self.updates.asking_src.push((part, rx));
         }
         if asked {
             self.updates.offer_closed = false;
@@ -99,6 +124,22 @@ impl App {
             match part {
                 Part::Launcher => self.updates.launcher = Some(lookup),
                 Part::Layer => self.updates.layer = Some(lookup),
+            }
+        }
+        let mut done_src = Vec::new();
+        for (k, (part, rx)) in self.updates.asking_src.iter().enumerate() {
+            match rx.try_recv() {
+                Ok(r) => done_src.push((k, *part, Some(r))),
+                Err(TryRecvError::Disconnected) => done_src.push((k, *part, None)),
+                Err(TryRecvError::Empty) => {}
+            }
+        }
+        for (k, part, r) in done_src.into_iter().rev() {
+            self.updates.asking_src.remove(k);
+            let Some(r) = r else { continue };
+            match part {
+                Part::Launcher => self.updates.launcher_src = Some(r),
+                Part::Layer => self.updates.layer_src = Some(r),
             }
         }
         let Some((part, rx)) = &self.updates.work else { return };
@@ -164,8 +205,8 @@ impl App {
             return Some("An update is under way.".into());
         }
         match part {
-            Part::Launcher if release::built_from_sources() => {
-                Some("This launcher was built from its sources: build it anew to update it.".into())
+            Part::Launcher if release::built_from_sources() && self.updates.launcher.as_ref().and_then(Lookup::newer).is_some() => {
+                Some("This launcher was built from its sources: update it from source (Settings, Updates), not from a release.".into())
             }
             Part::Launcher => None,
             Part::Layer if jobs::GAME.load(std::sync::atomic::Ordering::Relaxed) => Some("Close the game first.".into()),
@@ -175,11 +216,54 @@ impl App {
         }
     }
 
+    fn source(&self, part: Part) -> Option<&SourceLook> {
+        match part {
+            Part::Launcher => self.updates.launcher_src.as_ref()?.as_ref().ok(),
+            Part::Layer => self.updates.layer_src.as_ref()?.as_ref().ok(),
+        }
+    }
+
+    /// Why a part cannot be updated from its source now, if it cannot.
+    fn source_blocked(&self, part: Part) -> Option<String> {
+        if self.updates.work.is_some() {
+            return Some("An update is under way.".into());
+        }
+        if self.programs.as_ref().is_some_and(|p| p.cargo.is_none()) {
+            return Some(format!("Building from source needs Rust: get it from {} (the Downloads tab lists it).", update::RUST_PAGE));
+        }
+        if self.programs.is_none() {
+            return Some("Still looking for Rust on this PC.".into());
+        }
+        match part {
+            Part::Launcher => None,
+            Part::Layer if self.layer_is_clone() => Some("This VIbe folder is a git clone: it updates through git.".into()),
+            Part::Layer => self.update_blocked(Part::Layer),
+        }
+    }
+
+    /// Whether a part's update is to come from its source: no newer release,
+    /// and newer commits.
+    fn updates_from_source(&self, part: Part) -> bool {
+        let release = match part {
+            Part::Launcher => self.updates.launcher.as_ref(),
+            Part::Layer => self.updates.layer.as_ref(),
+        };
+        let release_newer = release.and_then(Lookup::newer).is_some() && !(part == Part::Launcher && release::built_from_sources());
+        !release_newer && self.source(part).and_then(SourceLook::ahead).is_some()
+    }
+
     /// What is offered for a part, in a few words: none when it is up to date.
     fn offer(&self, part: Part) -> Option<String> {
         match part {
+            Part::Launcher if self.updates_from_source(Part::Launcher) => {
+                let n = self.source(Part::Launcher)?.ahead()?;
+                Some(format!("Launcher: {n} new commit{} on GitHub, built from source", if n == 1 { "" } else { "s" }))
+            }
             Part::Launcher => {
                 let r = self.updates.launcher.as_ref()?.newer()?;
+                if release::built_from_sources() {
+                    return None;
+                }
                 Some(format!("Launcher {} (this is {})", r.version, release::LAUNCHER_VERSION))
             }
             Part::Layer if self.layer_is_clone() => match &self.check {
@@ -188,6 +272,10 @@ impl App {
                 }
                 _ => None,
             },
+            Part::Layer if self.updates_from_source(Part::Layer) => {
+                let n = self.source(Part::Layer)?.ahead()?;
+                Some(format!("Compatibility layer: {n} new commit{} on GitHub, built from source", if n == 1 { "" } else { "s" }))
+            }
             Part::Layer => match self.updates.layer.as_ref()? {
                 Lookup::Newer { latest, have } => Some(format!(
                     "Compatibility layer {} (this folder has {})",
@@ -202,6 +290,10 @@ impl App {
     /// Updates a part: the launcher from its release; the layer through git
     /// (a clone) or from its release.
     fn take(&mut self, ctx: &egui::Context, part: Part) {
+        if self.updates_from_source(part) {
+            self.take_source(ctx, part);
+            return;
+        }
         if let Some(why) = self.update_blocked(part) {
             self.message = why;
             return;
@@ -241,6 +333,113 @@ impl App {
         self.updates.said = Some((part, "Starting".into()));
         self.updates.work = Some((part, rx));
         self.updates.offer_closed = true;
+    }
+
+    /// Updates a part from its source's newest commit: downloaded, built with
+    /// the PC's Rust, and put in place; one job, its steps said as it goes.
+    fn take_source(&mut self, ctx: &egui::Context, part: Part) {
+        if let Some(why) = self.source_blocked(part) {
+            self.message = why;
+            return;
+        }
+        let Some(head) = self.source(part).map(|s| s.head().clone()) else {
+            self.message = "The source has not been looked at yet: Check for updates first.".into();
+            return;
+        };
+        let Some(cargo) = self.programs.as_ref().and_then(|p| p.cargo.as_ref()).map(|(c, _)| c.clone()) else { return };
+        let root = self.s.root();
+        let starting = format!("Starting: commit {} ({})", head.short(), head.title);
+        let (tx, rx) = channel();
+        let ctx2 = ctx.clone();
+        std::thread::spawn(move || {
+            let say = |s: String| {
+                let _ = tx.send(Step::Say(s));
+                ctx2.request_repaint();
+            };
+            let r = release::fetch_source(part, &head.sha, &say).and_then(|source| match part {
+                Part::Launcher => {
+                    let exe = release::build_launcher_source(&cargo, &source, &head.sha, &say)?;
+                    say("Putting the new launcher in place".into());
+                    release::put_launcher(&exe).map(Some)
+                }
+                Part::Layer => {
+                    let root = root.ok_or("no VIbe folder")?;
+                    release::put_layer_source(&cargo, &source, &root, &head.sha, &say).map(|()| None)
+                }
+            });
+            let _ = tx.send(Step::Done(r));
+            ctx2.request_repaint();
+        });
+        self.updates.said = Some((part, starting));
+        self.updates.work = Some((part, rx));
+        self.updates.offer_closed = true;
+    }
+
+    /// A part's source: the newest commit, what is new since this build, and
+    /// the button that builds it. The part to update, if pressed.
+    fn source_rows(&self, ui: &mut egui::Ui, t: &Theme, part: Part) -> Option<Part> {
+        let answer = match part {
+            Part::Launcher => self.updates.launcher_src.as_ref(),
+            Part::Layer => self.updates.layer_src.as_ref(),
+        };
+        ui.add_space(6.0);
+        ui.label(egui::RichText::new("From source").strong().color(t.text));
+        let look = match answer {
+            None => {
+                ui.label(egui::RichText::new("Not looked at yet.").color(t.weak));
+                return None;
+            }
+            Some(Err(e)) => {
+                ui.label(egui::RichText::new(format!("Could not look: {e}")).color(WARN));
+                return None;
+            }
+            Some(Ok(look)) => look,
+        };
+        let head = look.head();
+        let (text, color, label) = match look {
+            SourceLook::Same { .. } => (format!("Up to date with the newest commit, {} ({}).", head.short(), head.title), t.good, None),
+            SourceLook::Ahead { news, .. } => (
+                format!("{} new commit{} since this build; the newest is {} ({}).", news.len(), if news.len() == 1 { "" } else { "s" }, head.short(), head.title),
+                t.text,
+                Some("Update from source"),
+            ),
+            SourceLook::Unknown { .. } => (
+                format!("The commit this was built from is not known. The newest is {} ({}).", head.short(), head.title),
+                t.weak,
+                Some("Build the newest source"),
+            ),
+        };
+        ui.label(egui::RichText::new(text).color(color));
+        let mut pressed = None;
+        if let Some(label) = label {
+            let blocked = self.source_blocked(part);
+            let r = action_enabled(ui, t, Some(Icon::Download), label, egui::vec2(240.0, 38.0), if look.ahead().is_some() { t.good } else { t.panel_hi }, blocked.is_none());
+            let r = match &blocked {
+                Some(why) => r.on_disabled_hover_text(why),
+                None => r.on_hover_text(format!(
+                    "Downloads commit {} from {} over https, builds it with this PC's Rust ({}), and puts it in place. GitHub gives no SHA-256 for a source archive: the commit is what you get.",
+                    head.short(),
+                    part.repository(),
+                    match part {
+                        Part::Launcher => "cargo build --release --locked",
+                        Part::Layer => "cargo build --release --locked -p VIbe",
+                    }
+                )),
+            };
+            if r.clicked() {
+                pressed = Some(part);
+            }
+        }
+        if let SourceLook::Ahead { news, .. } = look
+            && !news.is_empty()
+        {
+            egui::CollapsingHeader::new(egui::RichText::new(format!("New commits ({})", news.len())).color(t.text)).id_salt(("src-commits", part.label())).show(ui, |ui| {
+                for c in news.iter().take(30) {
+                    ui.label(egui::RichText::new(format!("{} {}", c.short(), c.title)).monospace().small().color(t.weak));
+                }
+            });
+        }
+        pressed
     }
 
     /// The band across the top of the window offering what the looks at
@@ -305,11 +504,13 @@ impl App {
             ui,
             t,
             "Updates",
-            "The launcher and the compatibility layer update apart: either can be updated without the other. Every download is \
-             checked against the SHA-256 its release lists before it is used.",
+            "The launcher and the compatibility layer update apart: either can be updated without the other. A release's download \
+             is checked against the SHA-256 it lists before it is used; newer commits than the last release are built from their \
+             source with this PC's Rust, in one click.",
         );
         ui.add_space(6.0);
         let mut take = None;
+        let mut take_src = None;
         let mut check = false;
         // The launcher.
         card(t).show(ui, |ui| {
@@ -323,6 +524,9 @@ impl App {
             });
             ui.label(egui::RichText::new(format!("From {}'s releases.", Part::Launcher.repository())).color(t.weak));
             take = take.or(self.part_rows(ui, t, Part::Launcher, self.updates.launcher.clone()));
+            if let Some(p) = self.source_rows(ui, t, Part::Launcher) {
+                take_src = Some(p);
+            }
         });
         ui.add_space(10.0);
         // The layer.
@@ -369,11 +573,14 @@ impl App {
             } else {
                 ui.label(egui::RichText::new(format!("From {}'s releases.", Part::Layer.repository())).color(t.weak));
                 take = take.or(self.part_rows(ui, t, Part::Layer, self.updates.layer.clone()));
+                if let Some(p) = self.source_rows(ui, t, Part::Layer) {
+                    take_src = Some(p);
+                }
             }
         });
         ui.add_space(10.0);
         ui.horizontal(|ui| {
-            let looking = !self.updates.asking.is_empty() || self.looking.is_some();
+            let looking = !self.updates.asking.is_empty() || !self.updates.asking_src.is_empty() || self.looking.is_some();
             check = action_enabled(ui, t, Some(Icon::Refresh), "Check for updates", egui::vec2(200.0, 38.0), t.panel_hi, !looking).clicked();
             if looking {
                 ui.spinner();
@@ -386,6 +593,9 @@ impl App {
         });
         if let Some(p) = take {
             self.take(ui.ctx(), p);
+        }
+        if let Some(p) = take_src {
+            self.take_source(ui.ctx(), p);
         }
         if check {
             self.check_updates(ui.ctx(), true);

@@ -180,7 +180,8 @@ pub enum Work {
     /// `VIbe warm <program>` with `VIbe play`'s options: every pipeline earlier
     /// runs wrote down, made ahead.
     Pipelines { exe: PathBuf, args: Vec<String>, env: BTreeMap<String, String> },
-    Run { exe: PathBuf, program: PathBuf, console: String, env: BTreeMap<String, String>, seconds: u32 },
+    /// `nsight`: started under Nsight Graphics instead (`crate::nsight`).
+    Run { exe: PathBuf, program: PathBuf, console: String, env: BTreeMap<String, String>, seconds: u32, nsight: Option<crate::nsight::Run> },
     /// Another `VIbe` command, its output in the log and the output window.
     Tool { exe: PathBuf, args: Vec<String>, env: BTreeMap<String, String>, log: String },
     Copy { files: Vec<(PathBuf, PathBuf)> },
@@ -458,7 +459,9 @@ impl Ctx<'_> {
                 timed_out = over && !self.stop.load(Ordering::Relaxed);
                 closing = Some(Instant::now());
                 if graceful {
-                    let _ = command(Path::new("taskkill")).args(["/PID", &p.child.id().to_string()]).status();
+                    // The game's own process: under Nsight not the child.
+                    let pid = Some(GAME_PID.load(Ordering::SeqCst)).filter(|&g| g != 0 && GAME.load(Ordering::SeqCst)).unwrap_or(p.child.id());
+                    let _ = command(Path::new("taskkill")).args(["/PID", &pid.to_string()]).status();
                 } else {
                     let _ = p.child.kill();
                 }
@@ -466,6 +469,10 @@ impl Ctx<'_> {
             if closing.is_some_and(|c| c.elapsed() > CLOSE_GRACE) && !killed {
                 killed = true;
                 let _ = writeln!(log, "LAUNCHER: the game did not close within {} s; ended it", CLOSE_GRACE.as_secs());
+                let game = GAME_PID.load(Ordering::SeqCst);
+                if graceful && game != 0 && game != p.child.id() {
+                    let _ = command(Path::new("taskkill")).args(["/F", "/PID", &game.to_string()]).status();
+                }
                 let _ = p.child.kill();
             }
         }
@@ -493,11 +500,11 @@ impl Ctx<'_> {
                 }
                 self.pipelines(&exe, &args, &env)
             }
-            Work::Run { exe, program, console, env, seconds } => {
+            Work::Run { exe, program, console, env, seconds, nsight } => {
                 if !exe.is_file() {
                     return Err(format!("{} is missing: build it first", exe.display()));
                 }
-                self.game(&exe, &program, &console, &env, seconds)
+                self.game(&exe, &program, &console, &env, seconds, nsight.as_ref())
             }
             Work::Tool { exe, args, env, log } => {
                 if !exe.is_file() {
@@ -715,7 +722,7 @@ impl Ctx<'_> {
         if code == 0 { Ok(()) } else { Err(format!("VIbe warm failed (exit code {code}); see its log")) }
     }
 
-    fn game(&self, exe: &Path, program: &Path, console: &str, env: &BTreeMap<String, String>, seconds: u32) -> Result<(), String> {
+    fn game(&self, exe: &Path, program: &Path, console: &str, env: &BTreeMap<String, String>, seconds: u32, nsight: Option<&crate::nsight::Run>) -> Result<(), String> {
         if GAME.swap(true, Ordering::SeqCst) {
             return Err("another game is running".into());
         }
@@ -736,18 +743,49 @@ impl Ctx<'_> {
             let _ = writeln!(log, "{n}={v}");
         }
         let mut c = vibe(exe, self.root, env);
-        c.arg("run").arg(program).arg("--execute").arg("--console").arg(console);
+        let args = ["run".to_owned(), program.display().to_string(), "--execute".to_owned(), "--console".to_owned(), console.to_owned()];
+        if let Some(n) = nsight {
+            // Nsight starts VIbe with the same switches: on its own process
+            // (inherited) and in its --env.
+            let mut nc = crate::nsight::command(n, exe, self.root, &args, env);
+            for (k, _) in std::env::vars_os() {
+                if let Some(k) = k.to_str()
+                    && k.starts_with("VIbe_")
+                    && !crate::switches::KEPT.contains(&k)
+                {
+                    nc.env_remove(k);
+                }
+            }
+            nc.current_dir(self.root).envs(env);
+            c = nc;
+            let _ = writeln!(log, "nsight: {} into {} ({}); F11 in the game takes it", n.mode.label(), n.out.display(), n.arch.unwrap_or("architecture not known"));
+            let _ = writeln!(log, "nsight: {}", n.ngfx.display());
+        } else {
+            c.args(&args);
+        }
         let limit = (seconds > 0).then(|| Duration::from_secs(u64::from(seconds)));
         let proc = spawn(c)?;
         lock(self.state).game = Some((Instant::now(), proc.child.id()));
         GAME_PID.store(proc.child.id(), Ordering::SeqCst);
+        // Under Nsight the game is a process of ngfx's: its id, once ngfx says it.
+        let game_pid = std::cell::Cell::new(0u32);
         let warnings = std::cell::Cell::new(0u32);
         let code = self.follow(
             proc,
             &mut log,
             true,
             limit,
-            |_, line| {
+            |ctx, line| {
+                if nsight.is_some()
+                    && game_pid.get() == 0
+                    && let Some(pid) = crate::nsight::launched_pid(line)
+                {
+                    game_pid.set(pid);
+                    GAME_PID.store(pid, Ordering::SeqCst);
+                    if let Some(g) = lock(ctx.state).game.as_mut() {
+                        g.1 = pid;
+                    }
+                }
                 if line.contains(" WARN ") || line.contains(" ERROR ") {
                     warnings.set(warnings.get() + 1);
                 }
@@ -777,10 +815,46 @@ impl Ctx<'_> {
                 return Err(e);
             }
         };
+        // Nsight can end before the game: the game is waited for, its code
+        // the run's.
+        let code = match (nsight, game_pid.get()) {
+            (Some(_), pid) if pid != 0 => {
+                let _ = writeln!(log, "nsight: ngfx ended with code {code}");
+                self.wait_game(pid, &mut log).unwrap_or(code)
+            }
+            _ => code,
+        };
         let _ = writeln!(log, "RUN EXIT CODE: {code}");
         self.set(|s| s.exit_code = Some(code));
         // A timed run ends by being closed, which is not a failure.
         if code == 0 || limit.is_some() { Ok(()) } else { Err(format!("the game ended with code {code:#x}; see its log")) }
+    }
+
+    /// A game left running after Nsight ended: waited for (asked to close,
+    /// then ended, when the job is stopped). Its exit code, if it could be read.
+    fn wait_game(&self, pid: u32, log: &mut std::fs::File) -> Option<i32> {
+        let mut closing: Option<Instant> = None;
+        let mut told = false;
+        loop {
+            match crate::nsight::exit_code(pid) {
+                Some(None) => {}
+                Some(Some(code)) => return Some(code),
+                None => return None,
+            }
+            if !told {
+                told = true;
+                let _ = writeln!(log, "nsight: the game runs on (pid {pid}); its further output is not in this log");
+            }
+            if self.stop.load(Ordering::Relaxed) && closing.is_none() {
+                closing = Some(Instant::now());
+                let _ = command(Path::new("taskkill")).args(["/PID", &pid.to_string()]).status();
+            }
+            if closing.is_some_and(|c| c.elapsed() > CLOSE_GRACE) {
+                let _ = command(Path::new("taskkill")).args(["/F", "/PID", &pid.to_string()]).status();
+                closing = Some(Instant::now());
+            }
+            std::thread::sleep(Duration::from_millis(250));
+        }
     }
 
     /// A title started by an outside build: one game at a time, its process

@@ -19,6 +19,7 @@ const SIZES: [usize; 7] = [16, 20, 24, 32, 48, 64, 256];
 fn main() {
     println!("cargo:rerun-if-changed=src/art.rs");
     println!("cargo:rerun-if-changed=build.rs");
+    commit();
     let windows = std::env::var("CARGO_CFG_TARGET_OS").is_ok_and(|v| v == "windows");
     let msvc = std::env::var("CARGO_CFG_TARGET_ENV").is_ok_and(|v| v == "msvc");
     if !(windows && msvc) {
@@ -28,6 +29,36 @@ fn main() {
     let out = PathBuf::from(std::env::var("OUT_DIR").expect("cargo sets OUT_DIR")).join("VIbe-launcher-icon.res");
     std::fs::write(&out, resource_file(&pictures)).expect("write the resource file");
     println!("cargo:rustc-link-arg-bins={}", out.display());
+}
+
+/// The commit the launcher is built from, for its updates from source
+/// (`VIBE_LAUNCHER_COMMIT` in the program; empty when not known): the one a
+/// source update builds (`VIBE_LAUNCHER_COMMIT`), the release workflow's
+/// (`GITHUB_SHA`), else the one checked out, when this folder is the
+/// launcher's own clone (not VIbe's, whose commits are another repository's).
+fn commit() {
+    println!("cargo:rerun-if-env-changed=VIBE_LAUNCHER_COMMIT");
+    println!("cargo:rerun-if-env-changed=GITHUB_SHA");
+    let full = |s: &str| {
+        let s = s.trim().to_lowercase();
+        (s.len() == 40 && s.chars().all(|c| c.is_ascii_hexdigit())).then_some(s)
+    };
+    let dir = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap_or_default());
+    let from_git = || {
+        if !dir.join(".git").exists() {
+            return None;
+        }
+        println!("cargo:rerun-if-changed=.git/HEAD");
+        let out = std::process::Command::new("git").args(["rev-parse", "HEAD"]).current_dir(&dir).output().ok()?;
+        full(&String::from_utf8_lossy(&out.stdout))
+    };
+    let commit = std::env::var("VIBE_LAUNCHER_COMMIT")
+        .ok()
+        .and_then(|s| full(&s))
+        .or_else(|| std::env::var("GITHUB_SHA").ok().and_then(|s| full(&s)))
+        .or_else(from_git)
+        .unwrap_or_default();
+    println!("cargo:rustc-env=VIBE_LAUNCHER_COMMIT={commit}");
 }
 
 /// One icon picture as an icon file holds it: a bitmap header (twice the

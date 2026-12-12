@@ -822,10 +822,28 @@ impl App {
         if o.warm != WarmWhen::Never {
             steps.push(("Shader cache warm-up".to_owned(), self.warm_work(&root, idx, o.build, o.warm == WarmWhen::Always)));
         }
+        // Under Nsight Graphics (Experimental!): its ngfx.exe must be installed.
+        let nsight = if o.nsight == crate::nsight::Mode::Off {
+            None
+        } else {
+            let Some(ngfx) = crate::nsight::find_ngfx() else {
+                self.message = "Nsight is on in the run options, but Nsight Graphics was not found under \
+                                Program Files\\NVIDIA Corporation: install it from NVIDIA, or turn Nsight off."
+                    .into();
+                return;
+            };
+            let out = crate::nsight::out_dir(self.s.data_root.as_deref(), o.nsight, &stamp);
+            if let Err(e) = std::fs::create_dir_all(&out) {
+                self.message = format!("The Nsight folder {} could not be made: {e}", out.display());
+                return;
+            }
+            Some(crate::nsight::Run { mode: o.nsight, ngfx, arch: crate::nsight::architecture(), out })
+        };
+        let nsight_note = nsight.as_ref().map(|n| format!("{} under Nsight: press F11 in the game; it goes to {}", n.mode.label(), n.out.display()));
         let picture = if o.console == Console::ModelS { "its own size" } else { o.picture.arg() };
         steps.push((
             format!("{} ({}, {picture}, {})", t.name, o.console.label(), o.window.label()),
-            Work::Run { exe: o.build.exe(&root), program, console: o.console.arg().into(), env, seconds: o.seconds },
+            Work::Run { exe: o.build.exe(&root), program, console: o.console.arg().into(), env, seconds: o.seconds, nsight },
         ));
         self.start(Plan { title: format!("Run: {}", t.name), root: root.clone(), steps, capture_dir });
         let (nvidia, found) = switches::nvidia_dir(&o, Some(&root));
@@ -836,6 +854,8 @@ impl App {
                 nvidia.display()
             )
         } else if let Some(note) = dlssg_note {
+            note
+        } else if let Some(note) = nsight_note {
             note
         } else if switches::base(&root, o.base).is_empty() {
             format!(
