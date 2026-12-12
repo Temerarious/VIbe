@@ -72,6 +72,12 @@ pub use windows::{
     BindReport, LoadedImage, MissingImport, WithTitleDlls, load, load_title_dll, load_title_dlls,
 };
 
+/// A build's key: the BLAKE3 hash of the hex of its executable's BLAKE3 hash
+/// (lower case). The offsets' tables name builds by key.
+pub fn build_key(blake3_hex: &str) -> String {
+    blake3::hash(blake3_hex.trim().to_ascii_lowercase().as_bytes()).to_hex().to_string()
+}
+
 /// `DLL_PROCESS_ATTACH`, for TLS callbacks.
 pub const DLL_PROCESS_ATTACH: u32 = 1;
 /// `DLL_PROCESS_DETACH`.

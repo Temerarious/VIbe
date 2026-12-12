@@ -16,6 +16,7 @@ use VIbe_formats::texture::{Dimension, Swizzle, Texture, TextureDesc};
 use VIbe_hle::streamline::Mode;
 use VIbe_loader::PreparedImage;
 
+/// The retail build's key (`VIbe_loader::build_key`).
 const RETAIL_BUILD: &str = "780e12cd9cd4766451cac342d9a53686d829c702f78d60c1a563fd79626e1da1";
 pub(super) const WIDTH: u32 = 2560;
 pub(super) const HEIGHT: u32 = 1440;
@@ -29,8 +30,8 @@ const UI_VIEWPORT_LOAD: u32 = 0x0580_48d4;
 /// or at 1920x1080 with `render_1080p`. Returns the scene's size.
 pub(super) fn prepare(image: &mut PreparedImage, render_1080p: bool) -> Result<(u32, u32)> {
     ensure!(
-        image.original_hash.to_hex().as_str() == RETAIL_BUILD,
-        "1440p output is only known for the retail build {RETAIL_BUILD}"
+        VIbe_loader::build_key(image.original_hash.to_hex().as_str()) == RETAIL_BUILD,
+        "1440p output is only known for the retail build"
     );
 
     let mode = field::<16>(image, SDR_MODE)?;
@@ -109,8 +110,8 @@ const UPSCALER_SCALE: u32 = 0x0615_d95c;
 /// with the 1440p one.
 pub(super) fn prepare_upscaler(image: &mut PreparedImage, mode: Mode) -> Result<()> {
     ensure!(
-        image.original_hash.to_hex().as_str() == RETAIL_BUILD,
-        "the upscaler path is only known for the retail build {RETAIL_BUILD}"
+        VIbe_loader::build_key(image.original_hash.to_hex().as_str()) == RETAIL_BUILD,
+        "the upscaler path is only known for the retail build"
     );
     ensure!(*field::<8>(image, RENDERER_SELECTION)? == STOCK_RENDERER_SELECTION, "unexpected renderer selection");
     ensure!(*field::<14>(image, UPSCALER_SIZING)? == STOCK_UPSCALER_SIZING, "unexpected upscaler render size selection");

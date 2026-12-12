@@ -20,7 +20,7 @@
 //! labels are our own. Every site's bytes are compared before anything is
 //! written: another build is left alone and said so.
 
-/// The build the offsets are for (BLAKE3 of the executable).
+/// The build the offsets are for: its key ([`crate::build_key`]).
 pub const BUILD: &str = crate::title_settings::BUILD;
 
 /// The tab registration's Display call: `lea rdx,[rsp+44h]; mov rcx,rsi;
@@ -394,7 +394,7 @@ pub unsafe fn start(base: usize, size: usize, hash: &str) -> Result<bool, String
     if !asked() {
         return Ok(false);
     }
-    if !hash.eq_ignore_ascii_case(BUILD) {
+    if crate::build_key(hash) != BUILD {
         return Err("no offsets of the title's menu for this build".into());
     }
     // SAFETY: by the caller's contract.

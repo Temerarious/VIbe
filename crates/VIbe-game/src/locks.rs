@@ -25,8 +25,8 @@ pub struct Function {
 /// The lock and the unlock of one build.
 #[derive(Debug, Clone, Copy)]
 pub struct LockHooks {
-    /// BLAKE3 of the original executable, hex.
-    pub blake3: &'static str,
+    /// The build's key ([`crate::build_key`]).
+    pub key: &'static str,
     /// `memory_lock(record) -> byte`: points the record at the memory
     /// (non-zero when it did). The ring buffers' lock for writing sets the
     /// record and jumps here, so this one sees both.
@@ -51,7 +51,7 @@ pub const MODE_DISCARD: u8 = 4;
 pub const MODE_NO_OVERWRITE: u8 = 5;
 
 const HOOKS: &[LockHooks] = &[LockHooks {
-    blake3: "780e12cd9cd4766451cac342d9a53686d829c702f78d60c1a563fd79626e1da1",
+    key: "780e12cd9cd4766451cac342d9a53686d829c702f78d60c1a563fd79626e1da1",
     lock: Function {
         rva: 0x512_1690,
         // Three pushes.
@@ -68,15 +68,15 @@ const HOOKS: &[LockHooks] = &[LockHooks {
 
 /// The lock hooks of the build with this BLAKE3 hash, if we have them.
 pub fn lock_hooks(blake3_hex: &str) -> Option<&'static LockHooks> {
-    HOOKS.iter().find(|h| h.blake3.eq_ignore_ascii_case(blake3_hex))
+    let key = crate::build_key(blake3_hex);
+    HOOKS.iter().find(|h| h.key == key)
 }
 
 #[cfg(test)]
 mod tests {
     #[test]
     fn the_retail_build_has_them_and_another_does_not() {
-        let retail = crate::KNOWN_BUILDS[0].blake3;
-        let hooks = super::lock_hooks(retail).expect("the retail build's");
+        let hooks = super::HOOKS.iter().find(|h| h.key == crate::KNOWN_BUILDS[0].key).expect("the retail build's");
         assert!(hooks.lock.entry.len() >= 5 && hooks.unlock.entry.len() >= 5);
         assert!(super::lock_hooks(&"0".repeat(64)).is_none());
     }

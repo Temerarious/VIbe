@@ -37,7 +37,7 @@
 
 use std::time::{Duration, Instant};
 
-/// The build the offsets are for: BLAKE3 of the executable, hex.
+/// The build the offsets are for: its key ([`crate::build_key`]).
 pub const BUILD: &str = "780e12cd9cd4766451cac342d9a53686d829c702f78d60c1a563fd79626e1da1";
 /// The pool's budget, in bytes (eight bytes).
 const POOL_BUDGET: usize = 0x9C3_E060;
@@ -84,7 +84,7 @@ pub fn lowered(pool: u64, categories: [u64; CATEGORIES], asked: u64) -> Option<(
 /// `base` is the start of the mapped image of that executable, which stays
 /// mapped while the title runs.
 pub unsafe fn start(base: usize, size: usize, hash: &str, asked: Option<u64>) -> Result<(), String> {
-    if !hash.eq_ignore_ascii_case(BUILD) {
+    if crate::build_key(hash) != BUILD {
         return Err("no offsets of the title's streaming budgets for this build".into());
     }
     let ends = [POOL_BUDGET + 8, POOL_USED + 8, CATEGORY_BUDGETS + CATEGORIES * 8];

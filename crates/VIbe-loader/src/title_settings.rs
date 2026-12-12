@@ -87,7 +87,7 @@ use std::collections::{BTreeMap, HashMap};
 #[cfg(windows)]
 use std::time::{Duration, Instant};
 
-/// The build the offsets are for: BLAKE3 of the executable, hex.
+/// The build the offsets are for: its key ([`crate::build_key`]).
 pub const BUILD: &str = "780e12cd9cd4766451cac342d9a53686d829c702f78d60c1a563fd79626e1da1";
 /// The descriptor table, RVAs.
 const DESCRIPTORS: (usize, usize) = (0x6C5_7400, 0x6C5_A400);
@@ -808,7 +808,7 @@ pub unsafe fn start(base: usize, size: usize, hash: &str) -> Result<Option<usize
         return Ok(None);
     }
     let count = pokes.len();
-    if !hash.eq_ignore_ascii_case(BUILD) {
+    if crate::build_key(hash) != BUILD {
         return Err("no offsets of the title's settings for this build".into());
     }
     if DATA.1 > size || SLOTS.1 > size || DESCRIPTORS.1 > size {

@@ -15,8 +15,8 @@ use crate::locks::Function;
 /// The statements of one build.
 #[derive(Debug, Clone, Copy)]
 pub struct HeapStatements {
-    /// BLAKE3 of the original executable, hex.
-    pub blake3: &'static str,
+    /// The build's key ([`crate::build_key`]).
+    pub key: &'static str,
     /// `write_back(address, len) -> u64`: `[address, address + len)` is
     /// final at the call. The frame heaps' write-back job calls it with
     /// what the CPU wrote of each.
@@ -87,7 +87,7 @@ pub struct HeapStatements {
 }
 
 const STATEMENTS: &[HeapStatements] = &[HeapStatements {
-    blake3: "780e12cd9cd4766451cac342d9a53686d829c702f78d60c1a563fd79626e1da1",
+    key: "780e12cd9cd4766451cac342d9a53686d829c702f78d60c1a563fd79626e1da1",
     // The last byte's address worked out from both arguments.
     write_back: Function { rva: 0x4E4_B670, entry: &[0x48, 0x8D, 0x44, 0x0A, 0xFF], rip_relative: &[] },
     // Three pushes.
@@ -130,15 +130,15 @@ const STATEMENTS: &[HeapStatements] = &[HeapStatements {
 /// The heap's statements of the build with this BLAKE3 hash, if we have
 /// them.
 pub fn heap_statements(blake3_hex: &str) -> Option<&'static HeapStatements> {
-    STATEMENTS.iter().find(|h| h.blake3.eq_ignore_ascii_case(blake3_hex))
+    let key = crate::build_key(blake3_hex);
+    STATEMENTS.iter().find(|h| h.key == key)
 }
 
 #[cfg(test)]
 mod tests {
     #[test]
     fn the_retail_build_has_them_and_another_does_not() {
-        let retail = crate::KNOWN_BUILDS[0].blake3;
-        let s = super::heap_statements(retail).expect("the retail build's");
+        let s = super::STATEMENTS.iter().find(|h| h.key == crate::KNOWN_BUILDS[0].key).expect("the retail build's");
         for f in [s.write_back, s.enqueue_lists, s.enqueue_batch, s.flip, s.place, s.buffer_create] {
             assert!(f.entry.len() >= 5);
         }
