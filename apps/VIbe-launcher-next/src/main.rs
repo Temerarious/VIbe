@@ -49,6 +49,9 @@ mod mods;
 /// The News page's feed: PortWatch VI's articles and buildwatch.online's builds.
 #[cfg(windows)]
 mod news;
+/// Addresses kept on this PC only (`%APPDATA%\VIbe\local.txt`).
+#[cfg(windows)]
+mod local;
 #[cfg(windows)]
 mod nsight;
 #[cfg(windows)]

@@ -1054,8 +1054,8 @@ impl App {
              newest release and is checked against the release's SHA-256 list when it has one.",
         ).weak());
         ui.horizontal(|ui| {
-            if ui.button("Open the forge").clicked() {
-                open_page(mods::FORGE);
+            if ui.add_enabled(mods::FORGE.is_set(), egui::Button::new("Open the forge")).clicked() {
+                open_page(&mods::FORGE.to_string());
             }
             if ui.add_enabled(self.mods.list_rx.is_none(), egui::Button::new("Read the list again")).clicked() {
                 self.mods.list = None;

@@ -26,6 +26,9 @@ mod builds;
 mod heap;
 #[cfg(windows)]
 mod mods;
+/// Addresses kept on this PC only (`%APPDATA%\VIbe\local.txt`).
+#[cfg(windows)]
+mod local;
 #[cfg(windows)]
 mod profiles;
 #[cfg(windows)]

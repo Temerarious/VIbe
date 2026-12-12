@@ -269,8 +269,8 @@ impl App {
             if action_enabled(ui, t, Some(Icon::Refresh), "Read again", egui::vec2(140.0, 34.0), t.panel_hi, self.mods.list_rx.is_none()).clicked() {
                 self.mods.list = None;
             }
-            if action(ui, t, None, "Open the forge", egui::vec2(150.0, 34.0), t.panel_hi).clicked() {
-                open_page(mods::FORGE);
+            if action_enabled(ui, t, None, "Open the forge", egui::vec2(150.0, 34.0), t.panel_hi, mods::FORGE.is_set()).clicked() {
+                open_page(&mods::FORGE.to_string());
             }
             ui.label(egui::RichText::new("Credit to the VTLE Project teams and the mods' authors.").small().color(t.weak));
         });

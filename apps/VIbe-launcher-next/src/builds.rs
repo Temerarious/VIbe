@@ -278,7 +278,30 @@ static CATALOG: [Project; 21] = [
 ];
 
 pub fn catalog() -> &'static [Project] {
-    &CATALOG
+    static FILLED: std::sync::OnceLock<Vec<Project>> = std::sync::OnceLock::new();
+    FILLED.get_or_init(|| CATALOG.iter().filter_map(filled).collect())
+}
+
+/// The names in the catalog filled in from this PC's own file ([`crate::local`]).
+const LOCAL: [&str; 4] = ["forge", "mandy-page", "mandy-author", "echidna-pkg"];
+
+/// A project with its `{name}`s filled in; none when the file lacks one.
+fn filled(p: &Project) -> Option<Project> {
+    let fill = |t: &'static str| crate::local::fill(t, &LOCAL);
+    let build: Option<Vec<&'static str>> = p.build.iter().map(|b| fill(b)).collect();
+    let build = build?;
+    let build: &'static [&'static str] = if build.iter().zip(p.build).all(|(a, b)| std::ptr::eq(*a, *b)) { p.build } else { Box::leak(build.into_boxed_slice()) };
+    Some(Project {
+        author: fill(p.author)?,
+        page: fill(p.page)?,
+        git: match p.git {
+            Some(g) => Some(fill(g)?),
+            None => None,
+        },
+        build,
+        run: fill(p.run)?,
+        ..*p
+    })
 }
 
 /// Whether a requirement is installed.
@@ -636,21 +659,22 @@ fn left_out(url: &str) -> bool {
 /// in the order the list had on 7 December 2026, with no places.
 pub fn ranked(list: Option<&[Listed]>) -> Vec<Ranked> {
     let mut out = Vec::new();
-    let mut known = vec![false; CATALOG.len()];
+    let catalog = catalog();
+    let mut known = vec![false; catalog.len()];
     for (n, l) in list.unwrap_or_default().iter().enumerate() {
         if left_out(&l.url) {
             continue;
         }
-        let at = CATALOG.iter().position(|p| same_link(p.page) == same_link(&l.url) || p.name.eq_ignore_ascii_case(&l.name));
+        let at = catalog.iter().position(|p| same_link(p.page) == same_link(&l.url) || p.name.eq_ignore_ascii_case(&l.name));
         if let Some(i) = at {
             if known[i] {
                 continue;
             }
             known[i] = true;
         }
-        out.push(Ranked { rank: Some(n + 1), project: at.map(|i| &CATALOG[i]), listed: Some(l.clone()) });
+        out.push(Ranked { rank: Some(n + 1), project: at.map(|i| &catalog[i]), listed: Some(l.clone()) });
     }
-    for (p, _) in CATALOG.iter().zip(&known).filter(|(_, k)| !**k) {
+    for (p, _) in catalog.iter().zip(&known).filter(|(_, k)| !**k) {
         out.push(Ranked { rank: None, project: Some(p), listed: None });
     }
     out
@@ -753,7 +777,7 @@ mod tests {
       "vendor": "nvidia",
       "os": "windows",
       "verified": true,
-      "url": "{forge}/TrustNo1/Darner",
+      "url": "https://forge.example/TrustNo1/Darner",
       "updated": "2026-12-07T18:53:00Z",
       "desc": "Good \"fps\" \u2013 stable",
       "metrics": { "updated": "never" }
@@ -797,7 +821,7 @@ mod tests {
     fn the_builds_follow_the_ranking_and_leave_one_line_out() {
         let l = |name: &str, url: &str| Listed { name: name.into(), url: url.into(), ..Default::default() };
         let list = vec![
-            l("Darner", "{forge}/TrustNo1/Darner"),
+            l("Darner", "https://forge.example/TrustNo1/Darner"),
             l("hyphen", "https://github.com/fxceless/victory-fork"),
             l("Brand new", "https://github.com/someone/new-project"),
             l("Whiplash", "#"),

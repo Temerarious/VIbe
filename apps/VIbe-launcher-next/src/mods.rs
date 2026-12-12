@@ -30,10 +30,34 @@ use serde::{Deserialize, Serialize};
 pub const WARNING: &str = "Mods are other people's files. VIbe can't verify them: a mod can be a program, and a program \
     can do anything on this PC. Take them only from authors you trust.";
 
-/// The forge a VTLE build's community keeps its mods on. This address, and
-/// the folder names below, are data: the VTLE builds' own, credited to the
-/// VTLE Project teams.
-pub const FORGE: &str = "{forge}";
+/// The forge a VTLE build's community keeps its mods on: its address is the
+/// `forge` line of this PC's own file ([`crate::local`]). Shown as that
+/// address (nothing when the file gives none). The folder names below are
+/// data: the VTLE builds' own, credited to the VTLE Project teams.
+pub const FORGE: Forge = Forge;
+
+/// See [`FORGE`].
+#[derive(Clone, Copy)]
+pub struct Forge;
+
+impl Forge {
+    /// Whether this PC's file gives the forge's address.
+    pub fn is_set(self) -> bool {
+        crate::local::get("forge").is_some()
+    }
+}
+
+impl std::fmt::Display for Forge {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(crate::local::get("forge").unwrap_or(""))
+    }
+}
+
+/// Why nothing is fetched without the forge's address.
+fn no_forge() -> String {
+    let file = crate::local::file().map_or_else(|| "local.txt".to_owned(), |f| f.display().to_string());
+    format!("no forge for mods is set: add a line forge=<its address> to {file}")
+}
 /// What its repositories are searched by.
 const SEARCHES: [&str; 3] = ["q=mod&topic=true&limit=50", "q=mod&limit=50", "q=trainer&limit=50"];
 
@@ -218,6 +242,9 @@ pub fn fetch(url: &str) -> Result<String, String> {
 
 /// The forge's mods, read now.
 pub fn fetch_list() -> Result<Vec<Listing>, String> {
+    if !FORGE.is_set() {
+        return Err(no_forge());
+    }
     let mut all: Vec<Listing> = Vec::new();
     let mut failed = None;
     for q in SEARCHES {
@@ -430,6 +457,10 @@ fn lift_single_folder(dir: &Path) {
 pub fn get(repo: &str, mods_dir: &Path, taken: &[Mod]) -> Fetched {
     let page = format!("{FORGE}/{repo}");
     let fail = |why: String| (why, format!("{page}/releases"));
+    if !FORGE.is_set() {
+        let file = crate::local::file().map(|f| f.display().to_string()).unwrap_or_default();
+        return Err((no_forge(), file));
+    }
     if !plain_repo(repo) {
         return Err(fail("not a repository's name".into()));
     }
@@ -522,13 +553,13 @@ mod tests {
         let all = parse_search(json);
         assert_eq!(all.len(), 2);
         assert_eq!(all[0], Listing { repo: "Draco/TrainerX-darner".into(), about: "A \"trainer\", as a mod".into() });
-        assert_eq!(all[1].page(), "{forge}/jack/mod-sdk");
+        assert_eq!(all[1].page(), "https://forge.example/jack/mod-sdk");
     }
 
     #[test]
     fn the_newest_releases_zip_is_taken_with_its_sums_and_never_an_exe() {
-        let new = "{forge}/a/b/releases/download/v2";
-        let old = "{forge}/a/b/releases/download/v1";
+        let new = "https://forge.example/a/b/releases/download/v2";
+        let old = "https://forge.example/a/b/releases/download/v1";
         let json = format!(
             r#"[{{"assets":[{{"name":"SHA256SUMS.txt","browser_download_url":"{new}/SHA256SUMS.txt"}},{{"browser_download_url":"{new}/m.exe"}},
             {{"browser_download_url":"{new}/m-2.zip"}}]}},{{"assets":[{{"browser_download_url":"{old}/m-1.zip"}}]}}]"#
