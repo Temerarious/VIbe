@@ -34,16 +34,52 @@
 //! one core.
 //!
 //! `VIbe_TITLE_POKE`, entries separated by commas, each
-//! `<where>[+<offset>]=<value>[:u8|:u16|:u32]` (u32 if not said):
+//! `<where>[+<offset>][@<address>]=<value>[:u8|:u16|:u32]` (u32 if not said):
 //!
 //! - `rva:<hex>`: a place in the image's data (+0x67E2000 to +0xABCE398,
 //!   never its code), written once, before the title runs;
-//! - `id:<name or hex id>`: each place the id is found in a cluster, plus the
-//!   offset; written when found and again every 250 ms while the id is
-//!   still there (the title may set its value again). Looked for every 10 s
-//!   for the first five minutes, then every minute.
+//! - `id:<name or hex id>`: each place the id is found in the title's store
+//!   of values, plus the offset; written when found and again every 250 ms
+//!   while the id is still there (the title may set its value again). Looked
+//!   for every 10 s for the first five minutes, then every minute.
+//!
+//! The store of values (found by the probe, 11 Dec): an array of eight-byte
+//! entries, a setting's id and then its value, every setting of the table in
+//! its order, made while the title loads and kept at one address. The ids
+//! are also in a list of ids alone and in a table of eight-byte ids, so a
+//! place is taken only where it has the store's shape ([`in_store`]): small
+//! numbers on both sides of the id, and another setting's id beside it. So
+//! `id:graphicsAsyncCompute+4=1` sets the value of async compute.
+//!
+//! A look through the title's memory takes about two minutes (some 50 GB).
+//! `@<address>` names where the probe found the id: that place is looked at
+//! every 250 ms, and taken the moment the id is there in the store's shape,
+//! so the value is set as soon as the store is made, if the title makes it
+//! at the same address each run. The full looks go on beside it.
 //!
 //! Each write is logged with the value it replaced.
+//!
+//! `VIbe_SETTINGS_WATCH=<setting>[,<setting>]` (two at most): the CPU's own
+//! watchpoints (debug registers, on every thread) on what the title does with
+//! a setting, to find where it keeps the values it uses. For each setting two
+//! are set: on its id in the descriptor table, from before the title runs (the
+//! code that builds the store, and anything that looks the setting up by
+//! it), and on its value in the store, once the store is found (whatever
+//! unpacks the value, writes another over it, or writes over the store when
+//! it is let go). Every read or write is logged once per place, as the
+//! instruction's RVA in the image and the RVAs of the image's callers on the
+//! stack, with a count.
+//!
+//! What the watch found (11 Dec): when the title loads its profile, it hands
+//! each setting's value to its settings manager (+0x324AF60 and its siblings),
+//! which writes it into the live table (+0x3248FB0: 32-byte entries, the id
+//! first, the value at +0x10) only if the setting's bit is set in the
+//! profile's flags (+0x3248DC0, words 200 to 235 of the profile's key and
+//! value store). A setting never changed in a menu has no bit, so its loaded
+//! value is passed over and the title keeps its own. `VIbe_SETTINGS_APPLY=1`
+//! makes that last test pass (the bounds and the profile's readiness are
+//! still checked): every value loaded is applied. With `VIbe_TITLE_POKE` on
+//! the store, the values set there are the ones that reach the title.
 
 use std::collections::BTreeSet;
 #[cfg(windows)]
@@ -60,6 +96,15 @@ const DESCRIPTORS: (usize, usize) = (0x6C5_7400, 0x6C5_A400);
 const SLOTS: (usize, usize) = (0x98D_5600, 0x98D_5700);
 /// The image's data and zero-filled data, RVAs: what `rva:` may write.
 const DATA: (usize, usize) = (0x67E_2000, 0xABC_E398);
+/// Where the title's store of values was made in every run looked at (11
+/// Dec: 0x10B58_45EC to 0x132D0_EE5C): looked through alone, once a second,
+/// for the first [`QUICK_FOR`], so a poke lands before the title applies the
+/// store (about a minute and a half in). A look through all memory takes
+/// about two minutes.
+#[cfg_attr(not(windows), allow(dead_code))]
+const STORE_BAND: (usize, usize) = (0x1_0000_0000, 0x1_4000_0000);
+#[cfg_attr(not(windows), allow(dead_code))]
+const QUICK_FOR: u64 = 240;
 /// When the probe reports, from its start.
 #[cfg_attr(not(windows), allow(dead_code))]
 const REPORT_AT: [u64; 5] = [20, 60, 120, 240, 480];
@@ -155,6 +200,21 @@ fn setting_named(what: &str) -> Option<Setting> {
     SETTINGS.iter().position(|(n, _)| n.eq_ignore_ascii_case(what)).map(|i| i as Setting)
 }
 
+/// The settings gate's last step (RVA, build [`BUILD`]): after `add rsp,
+/// 0x28`, a `jmp` to the test of the setting's bit in the profile's flags.
+#[cfg_attr(not(windows), allow(dead_code))]
+const GATE_TEST: usize = 0x324_8DF5;
+#[cfg_attr(not(windows), allow(dead_code))]
+const GATE_STOCK: [u8; 5] = [0xE9, 0x06, 0x82, 0x5A, 0xFF];
+/// `mov al, 1; ret`: the bit taken as set.
+#[cfg_attr(not(windows), allow(dead_code))]
+const GATE_PATCHED: [u8; 5] = [0xB0, 0x01, 0xC3, 0x90, 0x90];
+
+/// Whether every loaded value is to be applied (`VIbe_SETTINGS_APPLY=1`).
+pub fn apply_asked() -> bool {
+    std::env::var("VIbe_SETTINGS_APPLY").is_ok_and(|v| v.trim() == "1")
+}
+
 /// Whether the probe is asked for.
 pub fn probe_asked() -> bool {
     std::env::var("VIbe_SETTINGS_PROBE").is_ok_and(|v| v.trim() == "1")
@@ -190,6 +250,8 @@ pub enum Place {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Poke {
     pub place: Place,
+    /// Where the id was found before (`@`), looked at first.
+    pub near: Option<usize>,
     pub offset: isize,
     pub value: u32,
     pub width: Width,
@@ -215,6 +277,10 @@ pub fn parse_poke(entry: &str) -> Result<Poke, String> {
         None => (right, Width::U32),
     };
     let value = number(value).ok_or_else(|| format!("`{entry}`: `{value}` is not a number"))?;
+    let (left, near) = match left.split_once('@') {
+        Some((l, at)) => (l, Some(number(at).ok_or_else(|| format!("`{entry}`: `{at}` is not an address"))? as usize)),
+        None => (left, None),
+    };
     let max = match width {
         Width::U8 => 0xFF,
         Width::U16 => 0xFFFF,
@@ -239,13 +305,16 @@ pub fn parse_poke(entry: &str) -> Result<Poke, String> {
     } else {
         return Err(format!("`{entry}`: starts with neither `rva:` nor `id:`"));
     };
+    if near.is_some() && matches!(place, Place::Rva(_)) {
+        return Err(format!("`{entry}`: `@` is for `id:` places"));
+    }
     if let Place::Rva(rva) = place {
         let at = rva.checked_add_signed(offset).ok_or_else(|| format!("`{entry}`: outside the image"))?;
         if at < DATA.0 || at + width.bytes() > DATA.1 {
             return Err(format!("`{entry}`: +{at:#x} is not in the image's data (+{:#x} to +{:#x})", DATA.0, DATA.1));
         }
     }
-    Ok(Poke { place, offset, value: value as u32, width })
+    Ok(Poke { place, near, offset, value: value as u32, width })
 }
 
 /// `VIbe_TITLE_POKE`, parsed; entries that do not parse are logged and left out.
@@ -296,6 +365,18 @@ pub fn clusters(hits: &[(usize, Setting)]) -> Vec<Vec<(usize, Setting)>> {
     out
 }
 
+/// Whether an id lies in the store of values: `words` are the five dwords
+/// from 8 bytes before the id to 8 bytes after it. The value after the id
+/// and the one before it (the previous entry's) are small, and the entry
+/// before or after is another setting's.
+pub fn in_store(words: [u32; 5]) -> bool {
+    let small = |v: u32| v < 0x100;
+    setting_of(words[2]).is_some()
+        && small(words[1])
+        && small(words[3])
+        && (setting_of(words[0]).is_some() || setting_of(words[4]).is_some())
+}
+
 /// Dwords that differ between `old` and `new` (same length, starting at
 /// RVA `at`): (RVA, old, new).
 pub fn changed_dwords(old: &[u8], new: &[u8], at: usize) -> Vec<(usize, u32, u32)> {
@@ -331,6 +412,77 @@ fn descriptor_near(stock: &[u8], rva: usize) -> Option<(&'static str, usize)> {
 #[cfg_attr(not(windows), allow(dead_code))]
 fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect::<Vec<_>>().chunks(4).map(|c| c.concat()).collect::<Vec<_>>().join(" ")
+}
+
+// ---------------------------------------------------------------- watching
+
+/// Where each setting's id lies in the descriptor table (RVAs, build
+/// [`BUILD`]), for `VIbe_SETTINGS_WATCH`.
+pub const DESCRIPTOR_IDS: &[(&str, usize)] = &[
+    ("graphicsWaterQuality", 0x6C5_9C30),
+    ("graphicsAsyncCompute", 0x6C5_9C44),
+    ("graphicsTextureQuality", 0x6C5_9BE0),
+    ("graphicsDirectionalShadowQuality", 0x6C5_99C8),
+    ("graphicsLocalShadowQuality", 0x6C5_9AC8),
+    ("graphicsVolumetricQuality", 0x6C5_9C08),
+    ("graphicsReflectionQuality", 0x6C5_9B40),
+    ("graphicsParticleQuality", 0x6C5_9B18),
+    ("graphicsTerrainQuality", 0x6C5_A028),
+    ("graphicsTessellationQuality", 0x6C5_9BB8),
+    ("graphicsLightQuality", 0x6C5_9AA0),
+    ("graphicsHairQuality", 0x6C5_9A78),
+    ("graphicsOutputAdapter", 0x6C5_A264),
+    ("graphicsSyncVsync", 0x6C5_A304),
+    ("graphicsWaterLighting", 0x6C5_A110),
+    ("graphicsVolumetricLighting", 0x6C5_A0D0),
+    ("graphicsReflectionMirrorQuality", 0x6C5_9AF0),
+    ("graphicsSubsurfaceScatterQuality", 0x6C5_9B68),
+];
+
+/// The settings `text` names to watch (`VIbe_SETTINGS_WATCH`): two at most,
+/// each one with a place in [`DESCRIPTOR_IDS`].
+pub fn parse_watch(text: &str) -> Result<Vec<(Setting, usize)>, String> {
+    let mut out = Vec::new();
+    for name in text.split(',').map(str::trim).filter(|n| !n.is_empty()) {
+        let setting = setting_named(name).ok_or_else(|| format!("`{name}` is not one of the settings named here"))?;
+        let rva = DESCRIPTOR_IDS
+            .iter()
+            .find(|(n, _)| n.eq_ignore_ascii_case(name))
+            .map(|&(_, rva)| rva)
+            .ok_or_else(|| format!("`{name}`: its place in the descriptor table is not known"))?;
+        if out.iter().any(|&(s, _)| s == setting) {
+            continue;
+        }
+        out.push((setting, rva));
+    }
+    if out.len() > 2 {
+        return Err(format!("{} settings named; two at most (the CPU has four watchpoints, two for each)", out.len()));
+    }
+    Ok(out)
+}
+
+/// `VIbe_SETTINGS_WATCH`, read; a bad value is logged and nothing is watched.
+pub fn asked_watch() -> Vec<(Setting, usize)> {
+    let Ok(text) = std::env::var("VIbe_SETTINGS_WATCH") else { return Vec::new() };
+    parse_watch(&text).unwrap_or_else(|why| {
+        tracing::warn!("title settings: VIbe_SETTINGS_WATCH left out: {why}");
+        Vec::new()
+    })
+}
+
+/// The bits of Dr7 that watch four bytes for reads and writes in each slot
+/// of `on` (bit i: slot i), and the mask of the bits it owns.
+pub fn dr7(on: u8) -> (u64, u64) {
+    let mut bits = 0u64;
+    let mut mask = 0u64;
+    for i in 0..4 {
+        mask |= (0b11u64 << (2 * i)) | (0b1111u64 << (16 + 4 * i));
+        if on & (1 << i) != 0 {
+            // Local enable; RW = 11 (reads and writes); LEN = 11 (four bytes).
+            bits |= (1 << (2 * i)) | (0b11 << (16 + 4 * i)) | (0b11 << (18 + 4 * i));
+        }
+    }
+    (bits, mask)
 }
 
 // ---------------------------------------------------------------- running
@@ -389,10 +541,153 @@ mod memory {
 }
 
 #[cfg(windows)]
+mod hw {
+    //! The CPU's watchpoints: four slots, set on every thread of the process
+    //! but the one that sets them, and a handler that keeps each hit.
+    use std::collections::HashMap;
+    use std::sync::Mutex;
+    use std::sync::atomic::{AtomicU8, AtomicU32, AtomicU64, AtomicUsize, Ordering::Relaxed};
+
+    use windows_sys::Win32::Foundation::{CloseHandle, EXCEPTION_SINGLE_STEP};
+    use windows_sys::Win32::System::Diagnostics::Debug::{
+        AddVectoredExceptionHandler, CONTEXT, CONTEXT_DEBUG_REGISTERS_AMD64, EXCEPTION_CONTINUE_EXECUTION,
+        EXCEPTION_CONTINUE_SEARCH, EXCEPTION_POINTERS, GetThreadContext, RtlCaptureStackBackTrace, SetThreadContext,
+    };
+    use windows_sys::Win32::System::Threading::{
+        OpenThread, ResumeThread, SuspendThread, THREAD_GET_CONTEXT, THREAD_SET_CONTEXT, THREAD_SUSPEND_RESUME,
+    };
+
+    /// Frames kept of each hit's stack.
+    pub const FRAMES: usize = 20;
+    /// Hits kept between two reports; past it they are counted only.
+    const KEPT: usize = 1 << 16;
+    /// Past this many hits the watch stops (a value read every frame).
+    const MOST: u64 = 5_000_000;
+
+    static ADDRESS: [AtomicUsize; 4] = [const { AtomicUsize::new(0) }; 4];
+    static ON: AtomicU8 = AtomicU8::new(0);
+    static GENERATION: AtomicU32 = AtomicU32::new(1);
+    static COUNT: AtomicU64 = AtomicU64::new(0);
+
+    pub struct Hit {
+        pub slots: u8,
+        pub rip: u64,
+        pub frames: [u64; FRAMES],
+    }
+
+    static HITS: Mutex<Vec<Hit>> = Mutex::new(Vec::new());
+
+    #[repr(C, align(16))]
+    struct Aligned(CONTEXT);
+
+    /// Slot `slot` watches four bytes at `at` (`None`: off).
+    pub fn set(slot: usize, at: Option<usize>) {
+        ADDRESS[slot].store(at.unwrap_or(0), Relaxed);
+        match at {
+            Some(_) => ON.fetch_or(1 << slot, Relaxed),
+            None => ON.fetch_and(!(1 << slot), Relaxed),
+        };
+        GENERATION.fetch_add(1, Relaxed);
+    }
+
+    pub fn count() -> u64 {
+        COUNT.load(Relaxed)
+    }
+
+    /// The handler, ahead of the others, and the room for hits.
+    pub fn install() {
+        HITS.lock().unwrap_or_else(|e| e.into_inner()).reserve_exact(KEPT);
+        // SAFETY: a handler that touches only the context it is given and
+        // memory reserved above.
+        unsafe { AddVectoredExceptionHandler(1, Some(on_step)) };
+    }
+
+    /// The hits kept since the last call.
+    pub fn take() -> Vec<Hit> {
+        let mut hits = HITS.lock().unwrap_or_else(|e| e.into_inner());
+        hits.drain(..).collect()
+    }
+
+    fn sync(c: &mut CONTEXT) {
+        let (bits, mask) = super::dr7(ON.load(Relaxed));
+        c.Dr0 = ADDRESS[0].load(Relaxed) as u64;
+        c.Dr1 = ADDRESS[1].load(Relaxed) as u64;
+        c.Dr2 = ADDRESS[2].load(Relaxed) as u64;
+        c.Dr3 = ADDRESS[3].load(Relaxed) as u64;
+        c.Dr7 = (c.Dr7 & !mask) | bits;
+    }
+
+    unsafe extern "system" fn on_step(info: *mut EXCEPTION_POINTERS) -> i32 {
+        // SAFETY: the system passes the exception being dispatched.
+        let (record, context) = unsafe { (&*(*info).ExceptionRecord, &mut *(*info).ContextRecord) };
+        if record.ExceptionCode != EXCEPTION_SINGLE_STEP || context.Dr6 & 0xF == 0 {
+            return EXCEPTION_CONTINUE_SEARCH;
+        }
+        // A watchpoint: ours (nothing else here sets them). Its slots, and the
+        // thread's registers brought up to date (a slot let go stops here).
+        let slots = (context.Dr6 & 0xF) as u8;
+        context.Dr6 = 0;
+        if COUNT.fetch_add(1, Relaxed) >= MOST {
+            ON.store(0, Relaxed);
+            GENERATION.fetch_add(1, Relaxed);
+        }
+        sync(context);
+        let mut frames = [std::ptr::null_mut(); FRAMES];
+        // SAFETY: fills the array given, of that length.
+        let n = unsafe { RtlCaptureStackBackTrace(0, FRAMES as u32, frames.as_mut_ptr(), std::ptr::null_mut()) } as usize;
+        if let Ok(mut hits) = HITS.try_lock()
+            && hits.len() < hits.capacity()
+        {
+            let mut kept = [0u64; FRAMES];
+            for (k, f) in kept.iter_mut().zip(&frames[..n]) {
+                *k = *f as u64;
+            }
+            hits.push(Hit { slots, rip: context.Rip, frames: kept });
+        }
+        EXCEPTION_CONTINUE_EXECUTION
+    }
+
+    /// Brings every other thread's watchpoints up to date: those set for an
+    /// older generation, and threads not seen before.
+    pub fn apply(done: &mut HashMap<u32, u32>) {
+        let generation = GENERATION.load(Relaxed);
+        let threads = crate::stacks::other_threads();
+        done.retain(|id, _| threads.contains(id));
+        for id in threads {
+            if done.get(&id) == Some(&generation) {
+                continue;
+            }
+            // SAFETY: opens a thread of our own process.
+            let thread = unsafe { OpenThread(THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT | THREAD_SET_CONTEXT, 0, id) };
+            if thread.is_null() {
+                continue;
+            }
+            // SAFETY: a thread of this process, not this one; suspended only
+            // while its debug registers are read and set (nothing allocated).
+            unsafe {
+                if SuspendThread(thread) != u32::MAX {
+                    let mut context = Aligned(std::mem::zeroed());
+                    context.0.ContextFlags = CONTEXT_DEBUG_REGISTERS_AMD64;
+                    if GetThreadContext(thread, &mut context.0) != 0 {
+                        sync(&mut context.0);
+                        context.0.ContextFlags = CONTEXT_DEBUG_REGISTERS_AMD64;
+                        if SetThreadContext(thread, &context.0) != 0 {
+                            done.insert(id, generation);
+                        }
+                    }
+                    ResumeThread(thread);
+                }
+                CloseHandle(thread);
+            }
+        }
+    }
+}
+
+#[cfg(windows)]
 /// The settings' ids in the process's memory, but for `skip` (our own
 /// copies: (start, length)) and the title's image (its descriptors are
 /// reported apart); and how many bytes were looked through.
-fn scan(image: (usize, usize), skip: &[(usize, usize)]) -> (Vec<(usize, Setting)>, usize) {
+fn scan(image: (usize, usize), skip: &[(usize, usize)], window: Option<(usize, usize)>) -> (Vec<(usize, Setting)>, usize) {
     const CHUNK: usize = 4 << 20;
     let mut buf = vec![0u8; CHUNK];
     let mut hits = Vec::new();
@@ -403,8 +698,14 @@ fn scan(image: (usize, usize), skip: &[(usize, usize)]) -> (Vec<(usize, Setting)
         if overlaps(start, size, image) {
             continue;
         }
-        let mut at = start;
-        let end = start + size;
+        let (mut at, mut end) = (start, start + size);
+        if let Some((lo, hi)) = window {
+            at = at.max(lo);
+            end = end.min(hi);
+            if at >= end {
+                continue;
+            }
+        }
         while at < end {
             let len = CHUNK.min(end - at);
             if overlaps(at, len, ours) || skip.iter().any(|&s| overlaps(at, len, s)) {
@@ -458,6 +759,35 @@ unsafe fn write(at: usize, poke: &Poke) -> u32 {
     }
 }
 
+/// Writes `new` over `stock` at `at`, in code, if the bytes there are
+/// `stock`.
+///
+/// # Safety
+///
+/// `at` is mapped code of the title's image that no thread runs yet.
+#[cfg(windows)]
+unsafe fn patch_code(at: usize, stock: &[u8], new: &[u8]) -> Result<(), String> {
+    use windows_sys::Win32::System::Diagnostics::Debug::FlushInstructionCache;
+    use windows_sys::Win32::System::Memory::{PAGE_EXECUTE_READWRITE, VirtualProtect};
+    use windows_sys::Win32::System::Threading::GetCurrentProcess;
+    // SAFETY (caller): mapped code.
+    let now = unsafe { std::slice::from_raw_parts(at as *const u8, stock.len()) };
+    if now != stock {
+        return Err(format!("the bytes at the gate are not the stock ones ({now:02x?})"));
+    }
+    let mut old = 0u32;
+    // SAFETY: our own process's mapped image; the protection is put back.
+    unsafe {
+        if VirtualProtect(at as *const _, new.len(), PAGE_EXECUTE_READWRITE, &mut old) == 0 {
+            return Err("the code could not be made writable".into());
+        }
+        std::ptr::copy_nonoverlapping(new.as_ptr(), at as *mut u8, new.len());
+        VirtualProtect(at as *const _, new.len(), old, &mut old);
+        FlushInstructionCache(GetCurrentProcess(), at as *const _, new.len());
+    }
+    Ok(())
+}
+
 /// Starts the probe and the pokes asked for, for the title mapped at `base`
 /// (`size` bytes) from the executable whose BLAKE3 is `hash` (hex): the
 /// `rva:` pokes are written now, the rest on a thread. `Ok(None)`: nothing
@@ -472,7 +802,9 @@ unsafe fn write(at: usize, poke: &Poke) -> u32 {
 pub unsafe fn start(base: usize, size: usize, hash: &str) -> Result<Option<usize>, String> {
     let probe = probe_asked();
     let pokes = asked_pokes();
-    if !probe && pokes.is_empty() {
+    let watch = asked_watch();
+    let apply = apply_asked();
+    if !probe && pokes.is_empty() && watch.is_empty() && !apply {
         return Ok(None);
     }
     let count = pokes.len();
@@ -481,6 +813,16 @@ pub unsafe fn start(base: usize, size: usize, hash: &str) -> Result<Option<usize
     }
     if DATA.1 > size || SLOTS.1 > size || DESCRIPTORS.1 > size {
         return Err("the image is smaller than the settings' offsets".into());
+    }
+    if apply {
+        // SAFETY: the image's code, mapped and checked against its stock
+        // bytes; nothing of the title runs yet.
+        match unsafe { patch_code(base + GATE_TEST, &GATE_STOCK, &GATE_PATCHED) } {
+            Ok(()) => tracing::info!(
+                "title settings: every loaded setting value is applied (VIbe_SETTINGS_APPLY=1: the profile's flag of each taken as set)"
+            ),
+            Err(why) => tracing::warn!("title settings: VIbe_SETTINGS_APPLY left out: {why}"),
+        }
     }
     for poke in pokes.iter().filter(|p| matches!(p.place, Place::Rva(_))) {
         let Place::Rva(rva) = poke.place else { continue };
@@ -497,15 +839,25 @@ pub unsafe fn start(base: usize, size: usize, hash: &str) -> Result<Option<usize
     // SAFETY: the image's data, mapped; read before the title runs, so stock.
     let stock = unsafe { std::slice::from_raw_parts((base + DESCRIPTORS.0) as *const u8, DESCRIPTORS.1 - DESCRIPTORS.0) }.to_vec();
     let id_pokes: Vec<Poke> = pokes.into_iter().filter(|p| matches!(p.place, Place::Id(_))).collect();
+    if !watch.is_empty() {
+        hw::install();
+        for (k, &(setting, rva)) in watch.iter().enumerate() {
+            hw::set(2 * k, Some(base + rva));
+            tracing::info!(
+                "title settings: watching {} (VIbe_SETTINGS_WATCH): its id in the descriptor table (+{rva:#x}) from the start, its value in the store once found",
+                name_of(setting)
+            );
+        }
+    }
     std::thread::Builder::new()
         .name("title settings".into())
-        .spawn(move || run(base, size, stock, probe, id_pokes))
+        .spawn(move || run(base, size, stock, probe, id_pokes, watch))
         .map(|_| Some(count))
         .map_err(|e| e.to_string())
 }
 
 #[cfg(windows)]
-fn run(base: usize, size: usize, stock: Vec<u8>, probe: bool, pokes: Vec<Poke>) {
+fn run(base: usize, size: usize, stock: Vec<u8>, probe: bool, pokes: Vec<Poke>, watch: Vec<(Setting, usize)>) {
     memory::lowest_priority();
     let began = Instant::now();
     let slots = |base: usize| -> Vec<u8> {
@@ -515,22 +867,65 @@ fn run(base: usize, size: usize, stock: Vec<u8>, probe: bool, pokes: Vec<Poke>) 
     let mut last_slots = slots(base);
     let mut reports = REPORT_AT.iter().copied().peekable();
     let mut next_look = Duration::from_secs(5);
+    let mut next_quick = Duration::from_secs(1);
     // Where the poked ids were found: (address of the id, poke).
     let mut targets: HashMap<usize, Poke> = HashMap::new();
     let mut reported_targets: BTreeSet<usize> = BTreeSet::new();
+    // The watch: threads brought up to date, the store's place of each
+    // watched value, and what was hit, by place.
+    let mut watched_threads = HashMap::new();
+    let mut watched_store: Vec<Option<usize>> = vec![None; watch.len()];
+    let mut seen: HashMap<(u8, u64, Vec<u64>), u64> = HashMap::new();
+    let mut last_watch_report = Instant::now();
     loop {
         let now = began.elapsed();
+        if !watch.is_empty() {
+            hw::apply(&mut watched_threads);
+            watch_report(base, size, &watch, &mut seen, &mut last_watch_report);
+        }
         let report = probe && reports.peek().is_some_and(|&s| now >= Duration::from_secs(s));
-        let look = !pokes.is_empty() && now >= next_look;
-        if report || look {
-            let (hits, scanned) = scan((base, size), &[(stock.as_ptr() as usize, stock.len())]);
+        let wanted = !pokes.is_empty() || watched_store.iter().any(Option::is_none);
+        // The first minutes: the band the store is made in, once a second;
+        // then all memory, every so often.
+        let early = now < Duration::from_secs(QUICK_FOR);
+        let quick = wanted && early && now >= next_quick;
+        let look = wanted && !early && now >= next_look;
+        if report || look || quick {
+            let window = if report || look { None } else { Some(STORE_BAND) };
+            let (hits, scanned) = scan((base, size), &[(stock.as_ptr() as usize, stock.len())], window);
             let found = clusters(&hits);
-            if look {
-                next_look = now + if now < Duration::from_secs(300) { Duration::from_secs(10) } else { Duration::from_secs(60) };
+            if quick {
+                next_quick = now + Duration::from_secs(1);
+            }
+            if look || quick {
+                if look {
+                    next_look = now + if now < Duration::from_secs(300) { Duration::from_secs(10) } else { Duration::from_secs(60) };
+                }
                 for run in &found {
                     for &(at, id) in run {
+                        let mut near = [0u8; 20];
+                        let shaped = at >= 8
+                            && memory::read(at - 8, &mut near) == 20
+                            && in_store(std::array::from_fn(|i| {
+                                u32::from_le_bytes([near[i * 4], near[i * 4 + 1], near[i * 4 + 2], near[i * 4 + 3]])
+                            }));
+                        if !shaped {
+                            continue;
+                        }
                         for poke in pokes.iter().filter(|p| p.place == Place::Id(id)) {
                             targets.insert(at, *poke);
+                        }
+                        for (k, &(setting, _)) in watch.iter().enumerate() {
+                            if setting == id && watched_store[k] != Some(at) {
+                                watched_store[k] = Some(at);
+                                hw::set(2 * k + 1, Some(at + 4));
+                                tracing::info!(
+                                    "title settings: watching {}'s value in the store at {:#x}, {:.1} s in",
+                                    name_of(setting),
+                                    at + 4,
+                                    began.elapsed().as_secs_f32()
+                                );
+                            }
                         }
                     }
                 }
@@ -538,6 +933,37 @@ fn run(base: usize, size: usize, stock: Vec<u8>, probe: bool, pokes: Vec<Poke>) 
             if report {
                 let s = reports.next().unwrap_or_default();
                 report_now(base, s, &stock, &mut last_slots, &hits, &found, scanned);
+            }
+        }
+        // Places named with `@`: taken the moment the store is there.
+        for poke in &pokes {
+            let Some(at) = poke.near else { continue };
+            if targets.contains_key(&at) || at < 8 {
+                continue;
+            }
+            let mut near = [0u8; 20];
+            if memory::read(at - 8, &mut near) != 20 {
+                continue;
+            }
+            let words: [u32; 5] =
+                std::array::from_fn(|i| u32::from_le_bytes([near[i * 4], near[i * 4 + 1], near[i * 4 + 2], near[i * 4 + 3]]));
+            if setting_of(words[2]).map(Place::Id) == Some(poke.place) && in_store(words) {
+                tracing::info!("title settings: the store is at {at:#x} as named (VIbe_TITLE_POKE @), {:.1} s in", began.elapsed().as_secs_f32());
+                targets.insert(at, *poke);
+            }
+        }
+        // A watched store's id gone: its slot let go (looked for again).
+        for (k, place) in watched_store.iter_mut().enumerate() {
+            let Some(at) = *place else { continue };
+            let mut id = [0u8; 4];
+            if memory::read(at, &mut id) != 4 || setting_of(u32::from_le_bytes(id)) != Some(watch[k].0) {
+                tracing::info!(
+                    "title settings: {}'s id at {at:#x} is gone, {:.1} s in; its value is no longer watched there",
+                    name_of(watch[k].0),
+                    began.elapsed().as_secs_f32()
+                );
+                hw::set(2 * k + 1, None);
+                *place = None;
             }
         }
         // The pokes: again while their id is still where it was.
@@ -570,11 +996,59 @@ fn run(base: usize, size: usize, stock: Vec<u8>, probe: bool, pokes: Vec<Poke>) 
             }
             true
         });
-        if pokes.is_empty() && (!probe || reports.peek().is_none()) {
+        if pokes.is_empty() && watch.is_empty() && (!probe || reports.peek().is_none()) {
+            // (`VIbe_SETTINGS_APPLY` alone needs no thread: its patch is made.)
             tracing::info!("title settings: the probe is done");
             return;
         }
-        std::thread::sleep(Duration::from_millis(250));
+        // New threads get the watchpoints soon after they start.
+        let tick = if !watch.is_empty() && began.elapsed() < Duration::from_secs(120) { 20 } else { 250 };
+        std::thread::sleep(Duration::from_millis(tick));
+    }
+}
+
+/// What the watchpoints caught since the last call: each place (slot, the
+/// instruction, the image's callers) logged the first time, and a count of
+/// the busiest places every 30 s.
+#[cfg(windows)]
+fn watch_report(
+    base: usize,
+    size: usize,
+    watch: &[(Setting, usize)],
+    seen: &mut HashMap<(u8, u64, Vec<u64>), u64>,
+    last: &mut Instant,
+) {
+    let rva = |a: u64| -> Option<u64> { (a as usize).checked_sub(base).filter(|&r| r < size).map(|r| r as u64) };
+    let what = |slots: u8| -> String {
+        (0..4)
+            .filter(|i| slots & (1 << i) != 0)
+            .filter_map(|i| {
+                let (setting, _) = watch.get(i / 2)?;
+                Some(format!("{} {}", name_of(*setting), if i % 2 == 0 { "id in the table" } else { "value in the store" }))
+            })
+            .collect::<Vec<_>>()
+            .join(" + ")
+    };
+    for hit in hw::take() {
+        let callers: Vec<u64> = hit.frames.iter().filter_map(|&f| rva(f)).take(8).collect();
+        let key = (hit.slots, hit.rip, callers);
+        let first = !seen.contains_key(&key);
+        *seen.entry(key.clone()).or_insert(0) += 1;
+        if first && seen.len() <= 400 {
+            let at = rva(hit.rip).map_or(format!("{:#x} (not the title's image)", hit.rip), |r| format!("+{r:#x}"));
+            let callers = key.2.iter().map(|r| format!("+{r:#x}")).collect::<Vec<_>>().join(" < ");
+            tracing::info!("title settings watch: {} touched at {at}, called from {callers}", what(hit.slots));
+        }
+    }
+    if last.elapsed() >= Duration::from_secs(30) && !seen.is_empty() {
+        *last = Instant::now();
+        let mut places: Vec<_> = seen.iter().collect();
+        places.sort_by(|a, b| b.1.cmp(a.1));
+        tracing::info!("title settings watch: {} hits in all, {} places; the most:", hw::count(), places.len());
+        for ((slots, rip, _), n) in places.iter().take(12) {
+            let at = rva(*rip).map_or(format!("{rip:#x}"), |r| format!("+{r:#x}"));
+            tracing::info!("title settings watch:   {n:>8} {} at {at}", what(*slots));
+        }
     }
 }
 
@@ -659,17 +1133,21 @@ mod tests {
     fn pokes_parse() {
         assert_eq!(
             parse_poke("id:graphicsAsyncCompute+4=0").unwrap(),
-            Poke { place: Place::Id(setting_named("graphicsAsyncCompute").unwrap()), offset: 4, value: 0, width: Width::U32 }
+            Poke { place: Place::Id(setting_named("graphicsAsyncCompute").unwrap()), near: None, offset: 4, value: 0, width: Width::U32 }
         );
         assert_eq!(
             parse_poke(" id:0xd921a108-0x8=1:u8 ").unwrap(),
-            Poke { place: Place::Id(setting_named("graphicsAsyncCompute").unwrap()), offset: -8, value: 1, width: Width::U8 }
+            Poke { place: Place::Id(setting_named("graphicsAsyncCompute").unwrap()), near: None, offset: -8, value: 1, width: Width::U8 }
         );
         assert_eq!(
             parse_poke("rva:6c59c48=0").unwrap(),
-            Poke { place: Place::Rva(0x6C5_9C48), offset: 0, value: 0, width: Width::U32 }
+            Poke { place: Place::Rva(0x6C5_9C48), near: None, offset: 0, value: 0, width: Width::U32 }
         );
         assert_eq!(parse_poke("rva:0x98d56cc+1=2:u8").unwrap().offset, 1);
+        let p = parse_poke("id:graphicsAsyncCompute+4@0x132d0f8f4=1").unwrap();
+        assert_eq!((p.near, p.offset, p.value), (Some(0x1_32D0_F8F4), 4, 1));
+        assert!(parse_poke("rva:6c59c48@0x1000=0").is_err(), "@ is for ids");
+        assert!(parse_poke("id:graphicsAsyncCompute@nowhere=1").is_err());
     }
 
     #[test]
@@ -725,6 +1203,60 @@ mod tests {
         }
         assert_eq!(setting_of(0), None);
         assert!(SETTINGS.len() <= usize::from(Setting::MAX));
+    }
+
+    /// The three shapes the probe saw around async compute's id (11 Dec): only
+    /// the store of values is taken.
+    #[test]
+    fn only_the_store_of_values_is_poked() {
+        let water = 0x58B0_108C;
+        let async_compute = 0xD921_A108;
+        // The store: water 3, async compute 0, an id not named here, 3.
+        assert!(in_store([water, 3, async_compute, 0, 0xBB6B_B541]));
+        // The list of ids alone.
+        assert!(!in_store([0x355F_3065, water, async_compute, 0xBB6B_B541, 0x13E1_389A]));
+        // The table of eight-byte ids: the entry before is (water, 4).
+        assert!(!in_store([4, 0, async_compute, 0, 0]));
+        assert!(!in_store([0, 0, async_compute, 0, 4]));
+        // Not an id at all.
+        assert!(!in_store([water, 3, 0x1234_5678, 0, water]));
+    }
+
+    #[test]
+    fn watched_settings_are_named_and_placed() {
+        for &(name, rva) in DESCRIPTOR_IDS {
+            assert!(setting_named(name).is_some(), "{name}");
+            assert!((DESCRIPTORS.0..DESCRIPTORS.1).contains(&rva), "{name}");
+            assert_eq!(rva % 4, 0, "{name}");
+        }
+        let w = parse_watch("graphicsWaterQuality, graphicsAsyncCompute").unwrap();
+        assert_eq!(w.len(), 2);
+        assert_eq!(w[0].1, 0x6C5_9C30);
+        assert!(parse_watch("graphicsWaterQuality,graphicsAsyncCompute,graphicsHairQuality").is_err());
+        assert!(parse_watch("rtDirectionalShadows").is_err(), "no known place in the table");
+        assert!(parse_watch("noSuchSetting").is_err());
+        assert_eq!(parse_watch("graphicsWaterQuality,graphicsWaterQuality").unwrap().len(), 1);
+    }
+
+    #[test]
+    fn dr7_watches_four_bytes_for_reads_and_writes() {
+        let (bits, mask) = dr7(0b0101);
+        assert_eq!(bits & 0xFF, 0b0001_0001, "slots 0 and 2 locally on");
+        assert_eq!(bits >> 16 & 0xF, 0xF, "slot 0: reads and writes, four bytes");
+        assert_eq!(bits >> 20 & 0xF, 0, "slot 1 off");
+        assert_eq!(bits >> 24 & 0xF, 0xF, "slot 2 on");
+        assert_eq!(mask, 0xFFFF_00FF);
+        assert_eq!(dr7(0).0, 0);
+    }
+
+    #[test]
+    fn the_gate_patch_is_the_same_length_and_returns_true() {
+        assert_eq!(GATE_STOCK.len(), GATE_PATCHED.len());
+        assert_eq!(GATE_STOCK[0], 0xE9, "a jmp rel32");
+        // jmp from the gate to the flag test at +0x27F1000.
+        let rel = i32::from_le_bytes([GATE_STOCK[1], GATE_STOCK[2], GATE_STOCK[3], GATE_STOCK[4]]);
+        assert_eq!((GATE_TEST as i64 + 5 + i64::from(rel)) as usize, 0x27F_1000);
+        assert_eq!(&GATE_PATCHED[..3], &[0xB0, 0x01, 0xC3], "mov al, 1; ret");
     }
 
     #[test]
