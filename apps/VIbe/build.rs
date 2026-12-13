@@ -37,7 +37,7 @@ fn main() {
         println!("cargo:rustc-link-arg-bins=/EXPORT:D3D12SDKVersion,DATA");
         println!("cargo:rustc-link-arg-bins=/EXPORT:D3D12SDKPath,DATA");
         // The phone screen for native mods (`src/phone.rs`).
-        for name in ["VIbe_phone_give", "VIbe_phone_hold", "VIbe_phone_painted"] {
+        for name in ["VIbe_phone_give", "VIbe_phone_hold", "VIbe_phone_painted", "VIbe_phone_view_ask", "VIbe_phone_view_read"] {
             println!("cargo:rustc-link-arg-bins=/EXPORT:{name}");
         }
     }

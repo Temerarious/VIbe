@@ -15415,6 +15415,8 @@ impl Host {
         frame: u64,
     ) -> Option<bool> {
         let _zone = VIbe_tracy::zone!("present: copy and Present");
+        // A part of the picture for a mod's phone screen, if one is asked for.
+        crate::phone::view_at_present(self, shown);
         let texture = &shown.texture;
         // SAFETY: a live resource.
         let desc = unsafe { texture.GetDesc() };
