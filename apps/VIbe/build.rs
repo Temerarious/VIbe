@@ -36,6 +36,10 @@ fn main() {
     if std::env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc") {
         println!("cargo:rustc-link-arg-bins=/EXPORT:D3D12SDKVersion,DATA");
         println!("cargo:rustc-link-arg-bins=/EXPORT:D3D12SDKPath,DATA");
+        // The phone screen for native mods (`src/phone.rs`).
+        for name in ["VIbe_phone_give", "VIbe_phone_hold", "VIbe_phone_painted"] {
+            println!("cargo:rustc-link-arg-bins=/EXPORT:{name}");
+        }
     }
     replacements();
     build_id();
