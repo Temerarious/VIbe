@@ -1,0 +1,81 @@
+name: Release
+
+# Builds VIbe.exe, the launcher and VIbe-Setup.exe from this repository's
+# source and publishes them as a GitHub release with SHA256SUMS.txt and a build
+# provenance attestation: when a version tag (v1.0.0, ...) is pushed, or when
+# it is run by hand from the Actions tab (Run workflow), which tags the commit
+# it builds with the launcher's version.
+# Nothing is built anywhere else: anyone can read this file, the build log and
+# the source the tag points at, and check the files against both:
+#
+#   gh attestation verify VIbe-Setup.exe --repo Temerarious/VIbe
+
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  id-token: write
+  attestations: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: windows-2025
+    timeout-minutes: 180
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      # A pushed tag must match the launcher's version; run by hand, the
+      # release is tagged with it.
+      - name: The release's tag
+        run: |
+          $version = (Get-Content -Raw launcher/package.json | ConvertFrom-Json).version
+          if ('${{ github.ref_type }}' -eq 'tag' -and "v$version" -cne '${{ github.ref_name }}') {
+            throw "Tag ${{ github.ref_name }} does not match the launcher's version v$version."
+          }
+          "TAG=v$version" >> $env:GITHUB_ENV
+
+      # The version and components pinned in rust-toolchain.toml.
+      - run: rustup toolchain install
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Install pnpm and NSIS
+        run: |
+          npm install --global pnpm@11.21.0
+          choco install nsis --yes --no-progress
+
+      # Refuses a dirty checkout, checks every version agrees, and checks both
+      # programs carry this run's build ID before packaging them.
+      - name: Build VIbe, the launcher and VIbe-Setup.exe
+        run: .\scripts\build-release.ps1 -TargetDir "$env:GITHUB_WORKSPACE\target"
+
+      - uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: |
+            dist/VIbe-Setup.exe
+            dist/vibe-win64.zip
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create $env:TAG `
+            dist/VIbe-Setup.exe dist/vibe-win64.zip dist/SHA256SUMS.txt `
+            --repo '${{ github.repository }}' `
+            --target '${{ github.sha }}' `
+            --title "VIbe $env:TAG" `
+            --notes-file RELEASE_NOTES.md

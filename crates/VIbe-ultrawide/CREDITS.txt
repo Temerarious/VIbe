@@ -1,0 +1,6 @@
+Ultrawide support
+=================
+
+VIbe's ultrawide support (launcher: Graphics > Ultrawide, or VIbe_ULTRAWIDE=1)
+is The VTLE Project Umbrella's ultrawide mod (v0.1.9), built into VIbe.exe from its
+source. All credit for the mod goes to The VTLE Project Umbrella.
