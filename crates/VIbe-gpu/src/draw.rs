@@ -3120,6 +3120,12 @@ impl State {
         kept_unk.reuse();
     }
 
+    /// At the close of `list`: a mod's picture goes over the phone screen if
+    /// the title's last drawing was into it (`crate::phone`).
+    pub(crate) fn paint_phone(&self, list: &HostList) {
+        crate::phone::paint_bound(list, &self.targets);
+    }
+
     /// Flushes buffered COM holds into `list`'s deferred holds under one lock
     /// before `list` is checked for `untouched()` or closed.
     pub(crate) fn flush_kept(&mut self, list: &HostList) {
@@ -3486,6 +3492,9 @@ impl State {
         };
         #[cfg(feature = "diagnostics")]
         CELLS_READ.with(|c| c.set((0, 0, 0)));
+        // The targets bound until now are done with: a mod's picture goes
+        // over the phone screen's (`crate::phone`).
+        crate::phone::paint_bound(list, &self.targets);
         self.targets_noted = None;
         self.targets.clear();
         let mut rtvs = std::mem::take(&mut self.scratch.rtvs);

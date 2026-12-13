@@ -364,6 +364,20 @@ fn merged(pads: &[Option<PadState>]) -> PadState {
 
 /// A pad with the keyboard's stand-in state on top: its buttons added, and
 /// a trigger or stick the keys drive taking the keys' value while held.
+/// The phone's buttons, kept from the title while a mod shows its screen
+/// on the phone (`VIbe_gpu::phone`): the d-pad, A, B and the left stick, and
+/// the keys that move through the phone (arrows, WASD, Enter, Space,
+/// Backspace). The mod reads them from the host itself.
+fn phone_kept(pad: PadState, keys: Vec<KeyState>, captured: bool) -> (PadState, Vec<KeyState>) {
+    if !captured {
+        return (pad, keys);
+    }
+    const KEYS: [u8; 11] = [0x25, 0x26, 0x27, 0x28, b'W', b'A', b'S', b'D', 0x0D, 0x20, 0x08];
+    let pad = PadState { buttons: pad.buttons & !(UP | DOWN | LEFT | RIGHT | A | B), left_x: 0.0, left_y: 0.0, ..pad };
+    let keys = keys.into_iter().filter(|k| !KEYS.contains(&k.virtual_key)).collect();
+    (pad, keys)
+}
+
 fn with_keys(pad: PadState, keys: &PadState) -> PadState {
     let or = |pad: f32, key: f32| if key != 0.0 { key } else { pad };
     PadState {
@@ -1681,7 +1695,8 @@ impl State {
             note_input(LastInput::KeyboardMouse);
         }
         let typed = self.taps.poll(typed, retain_taps, now);
-        self.update(devices, PAD, Some(Value::Pad(with_keys(pad, &typed))), now, &mut events);
+        let (pad, keys) = phone_kept(with_keys(pad, &typed), keys, VIbe_gpu::phone::captured());
+        self.update(devices, PAD, Some(Value::Pad(pad)), now, &mut events);
         self.update(devices, KEYBOARD, Some(Value::Keys(keys)), now, &mut events);
         events
     }
@@ -2581,7 +2596,21 @@ pub(super) fn extended_scan_code(vk: u8, raw_scan: u32) -> u32 {
 
 #[cfg(test)]
 mod extended_scan_tests {
-    use super::extended_scan_code;
+    use super::{A, B, KeyState, MENU, PadState, UP, X, extended_scan_code, phone_kept};
+
+    #[test]
+    fn the_phone_keeps_its_buttons_from_the_title_only_while_captured() {
+        let pad = PadState { buttons: A | B | UP | X | MENU, left_x: 0.5, right_x: 0.25, ..PadState::default() };
+        let key = |vk: u8| KeyState { virtual_key: vk, ..KeyState::default() };
+        let keys = vec![key(0x26), key(b'W'), key(b'E'), key(0x1B)];
+        let (open, kept) = phone_kept(pad, keys.clone(), false);
+        assert_eq!((open, kept.len()), (pad, 4));
+        let (pad, keys) = phone_kept(pad, keys, true);
+        assert_eq!(pad.buttons, X | MENU);
+        assert_eq!((pad.left_x, pad.right_x), (0.0, 0.25));
+        let left: Vec<u8> = keys.iter().map(|k| k.virtual_key).collect();
+        assert_eq!(left, [b'E', 0x1B]);
+    }
 
     #[test]
     fn extended_scan_code_flags_arrows_and_nav_keys() {

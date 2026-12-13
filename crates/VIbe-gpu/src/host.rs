@@ -13189,6 +13189,15 @@ impl HostList {
         Some((buffer, offset, gpu, data))
     }
 
+    /// As [`Self::scratch_view`], with the bytes placed at a multiple of
+    /// `align` in their buffer (a texture copy's footprint wants 512).
+    #[allow(clippy::type_complexity)]
+    pub(crate) fn scratch_placed(&self, len: u64, align: u64) -> Option<(windows::core::InterfaceRef<'_, ID3D12Resource>, u64, u64, *mut u8)> {
+        let (place, gpu, data) = self.scratch_at(len, true, align)?;
+        let (buffer, offset) = place?;
+        Some((buffer, offset, gpu, data))
+    }
+
     /// Compact 16-byte aligned scratch allocation for raw `u32` table lists
     /// read through a whole-chunk `ByteAddressBuffer` SRV (`State::place`).
     /// Cuts scratch consumption for small 1–16 word table lists by up to 16×,
