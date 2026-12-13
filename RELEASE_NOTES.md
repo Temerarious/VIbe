@@ -1,5 +1,8 @@
-VIbe 1.0.0, the first public release.
+VIbe 1.0.1
 
+- Fixes a crash on the first frame in 1.0.0 (0xC0000409): the start-up mark's place had no slot in the overlay's cache.
+
+Files:
 - **VIbe-Setup.exe**: installs VIbe and its launcher (per user, no administrator rights).
 - **vibe-win64.zip**: the same programs, portable.
 - **SHA256SUMS.txt**: checksums of both.

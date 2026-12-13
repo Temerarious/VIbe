@@ -133,7 +133,7 @@ struct Slot {
     panel: Mutex<Option<(u64, Content)>>,
 }
 
-static SLOTS: [Slot; 4] = [const { Slot { shown: AtomicBool::new(false), panel: Mutex::new(None) } }; 4];
+static SLOTS: [Slot; PLACES.len()] = [const { Slot { shown: AtomicBool::new(false), panel: Mutex::new(None) } }; PLACES.len()];
 /// Whether any panel shows: the one thing the present reads while none does.
 static SHOWN: AtomicBool = AtomicBool::new(false);
 /// Held while a place's flag and [`SHOWN`] change together, so that one
@@ -886,7 +886,8 @@ mod copy {
         ((dpi as f32 / 96.0 * AT_96_DPI * stretch * asked * steps).round() / steps).clamp(0.5, 4.0)
     }
 
-    static DRAWN: [Mutex<Option<Drawn>>; 3] = [const { Mutex::new(None) }; 3];
+    // One for each place, indexed by `Place as usize`.
+    static DRAWN: [Mutex<Option<Drawn>>; PLACES.len()] = [const { Mutex::new(None) }; PLACES.len()];
 
     fn texel(format: DXGI_FORMAT) -> Option<Texel> {
         Some(match format {
@@ -1215,6 +1216,13 @@ mod theme_tests {
             assert_eq!(slider_column(&panel, output, [u, 0.0], true), Some(column));
         }
         assert_eq!(slider_column(&panel, (800, 600), [0.5; 2], true), None);
+    }
+
+    #[test]
+    fn every_place_has_a_slot() {
+        for place in PLACES {
+            assert!((place as usize) < SLOTS.len() && (place as usize) < PLACES.len(), "{place:?}");
+        }
     }
 
     #[test]
