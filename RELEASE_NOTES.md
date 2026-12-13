@@ -1,6 +1,7 @@
-VIbe 1.0.2
+VIbe 1.0.3
 
-- The pipeline warm manifest is now tied to the source of the shader translator and of the host's pipeline descriptions, not to the whole VIbe.exe. An update that changes only the overlay or the launcher keeps the manifest from the run before, so the startup does not prepare every pipeline again. (The first run of 1.0.2 builds a new manifest.)
+- Mods can draw on the in-game phone's own screen. A native mod hands VIbe a picture of the phone's screen (VIbe.exe exports `VIbe_phone_give`, `VIbe_phone_hold` and `VIbe_phone_painted`); while it holds it, VIbe puts it on the phone in the player's hand and keeps the phone's buttons (d-pad, A, B, left stick, arrows, WASD, Enter, Space, Backspace) from the game, so the mod's app can be used without moving the phone underneath. VIbe Together 0.2.0 opens on the phone this way.
+- Mod Store: a mod's button reads Installed while it is current and Update when a newer release is out; mods placed by hand are recognised as installed.
 
 Files:
 - **VIbe-Setup.exe**: installs VIbe and its launcher (per user, no administrator rights).
