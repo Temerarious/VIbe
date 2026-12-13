@@ -14,6 +14,7 @@ pub mod recommend;
 pub mod runtimes;
 pub mod save_import;
 pub mod settings;
+pub mod store;
 pub mod title;
 pub mod updater;
 mod events;

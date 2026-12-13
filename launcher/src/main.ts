@@ -1,6 +1,9 @@
 import { runtimePlan, vendor } from './runtimePlan'
 import { updateFrameMetrics } from './frameMetrics'
-import { renderMods, type ModChange, type ModList } from './mods'
+import {
+  renderMods, renderModsTabs, renderStore, renderStoreInstalled, storeProgressText,
+  type ModChange, type ModList, type ModsView, type StoreProgress, type StoreView,
+} from './mods'
 import { ShaderStats } from './shaderStats'
 import './mods.css'
 import { invoke } from '@tauri-apps/api/core'
@@ -104,7 +107,7 @@ import { PerfHistory, drawGraphs, graphsHtml, parseUsage } from './perfGraphs'
 // their own (`tab`), shown under the other page's tab row (`navTab`).
 const TABS: { id: Tab; label: string; icon: string }[] = [
   { id: 'Play', label: 'Library', icon: vibeIcons.library },
-  { id: 'Mods', label: 'Mods', icon: vibeIcons.mods },
+  { id: 'Mods', label: 'Mod Manager', icon: vibeIcons.mods },
   { id: 'Runtimes', label: 'Download manager', icon: vibeIcons.downloads },
   { id: 'Setup', label: 'Setup', icon: vibeIcons.setup },
   { id: 'Settings', label: 'Settings', icon: vibeIcons.settings },
@@ -343,7 +346,62 @@ let modsBusy = false
 let modsRequest = 0
 
 function modsLocked(): boolean {
-  return modsBusy || isBusyProcess() || stopping || runtimeBusy || updateInstalling
+  return modsBusy || storeBusy !== null || isBusyProcess() || stopping || runtimeBusy || updateInstalling
+}
+
+// The Mod Manager's two tabs: what is installed, and the Mod Store.
+let modsView: ModsView = 'installed'
+let store: StoreView | undefined
+let storeLoading = false
+let storeBusy: string | null = null
+let storeProgress: StoreProgress | undefined
+let storeLogo = ''
+let storeRequest = 0
+
+async function refreshStore(refresh = false): Promise<void> {
+  const id = ++storeRequest
+  storeLoading = true
+  if (tab === 'Mods' && modsView === 'store') renderPane()
+  try {
+    const next = await invoke<StoreView>('store_view', { config, refresh })
+    if (id !== storeRequest) return
+    store = next
+  } catch (error) {
+    if (id === storeRequest && tab === 'Mods') setNotice(error, true)
+  } finally {
+    if (id === storeRequest) {
+      storeLoading = false
+      if (tab === 'Mods') renderPane()
+    }
+  }
+}
+
+async function storeChange(command: 'store_install' | 'store_remove', id: string): Promise<void> {
+  if (modsLocked()) { renderPane(); return }
+  storeBusy = id
+  storeProgress = undefined
+  const focusId = document.activeElement?.id
+  if (tab === 'Mods') renderPane()
+  try {
+    const message = await invoke<string>(command, { config, id })
+    setNotice(message)
+  } catch (error) {
+    setNotice(error, true)
+  } finally {
+    storeBusy = null
+    storeProgress = undefined
+    await Promise.all([refreshStore(false), refreshMods()])
+    if (tab === 'Mods' && focusId && document.activeElement === document.body) el(focusId)?.focus({ preventScroll: true })
+  }
+}
+
+function renderModManager(): string {
+  const locked = modsLocked()
+  const body = modsView === 'store'
+    ? renderStore(store, storeLogo, storeBusy, storeProgress, locked, storeLoading)
+    : renderMods(mods, config.paths.modsDir, config.launch.disableNativeMods, locked) +
+      renderStoreInstalled(store, storeBusy, storeProgress, locked)
+  return `<div class="mods-page">${renderModsTabs(modsView, store)}${body}</div>`
 }
 
 async function refreshMods(): Promise<void> {
@@ -3139,7 +3197,7 @@ function renderPane(): void {
       drawSettingsTabContent()
       break
     case 'Mods':
-      replaceContent(pane, renderMods(mods, config.paths.modsDir, config.launch.disableNativeMods, modsLocked()))
+      replaceContent(pane, renderModManager())
       break
     case 'Runtimes':
       replaceContent(pane, `<div class="tabs-row">${downloadsTabsRow()}</div>` + (downloadsView === 'updates' ? renderUpdates() : renderRuntimes()))
@@ -3965,7 +4023,10 @@ function selectTab(next: Tab, focus = false): void {
     if (tab === 'Settings' || tab === 'Play') void refreshSettings()
     if (tab === 'Runtimes' && !runtimeBusy) void refreshRuntimes()
     if (tab === 'Setup') void refreshSetup()
-    if (tab === 'Mods') void refreshMods()
+    if (tab === 'Mods') {
+      void refreshMods()
+      void refreshStore(false)
+    }
   }
   if (focus) el('tab-' + next)?.focus()
 }
@@ -3978,6 +4039,19 @@ async function runAction(name: string, triggerBtn?: HTMLButtonElement): Promise<
   switch (name) {
     case 'mods-refresh':
       await refreshMods()
+      break
+    case 'store-refresh':
+      await refreshStore(true)
+      break
+    case 'store-install':
+    case 'store-remove':
+      if (triggerBtn?.dataset.storeId) await storeChange(name === 'store-install' ? 'store_install' : 'store_remove', triggerBtn.dataset.storeId)
+      break
+    case 'store-page':
+      if (triggerBtn?.dataset.storeId) await invoke('store_open_page', { id: triggerBtn.dataset.storeId })
+      break
+    case 'store-catalog':
+      await invoke('store_open_catalog')
       break
     case 'mods-open':
       await invoke('open_mods_folder', { config, kind: triggerBtn?.dataset.folder })
@@ -4510,6 +4584,12 @@ function wireEvents(): void {
         selectTab('Settings')
         if (button.dataset.focusPath) focusPath(button.dataset.focusPath)
         else el('category-' + settingsTab)?.focus()
+      } else if (button.dataset.modsView) {
+        capturingBind = null
+        modsView = button.dataset.modsView as ModsView
+        renderPane()
+        if (modsView === 'store' && !store && !storeLoading) void refreshStore(false)
+        el('mods-view-' + modsView)?.focus()
       } else if (button.dataset.downloadsView) {
         capturingBind = null
         downloadsView = button.dataset.downloadsView as DownloadsView
@@ -5062,6 +5142,10 @@ function showLogo(): void {
   void logoSource.then(src => {
     const img = document.getElementById('wordmark-logo') as HTMLImageElement | null
     if (img && img.src !== src) img.src = src
+    if (storeLogo !== src) {
+      storeLogo = src
+      if (tab === 'Mods' && modsView === 'store') renderPane()
+    }
   }).catch(() => undefined)
 }
 
@@ -5128,6 +5212,11 @@ async function main(): Promise<void> {
       runtimeProgress = payload
       updateTopbarLiveChip()
       if (tab === 'Runtimes') drawRuntimeProgress()
+    }),
+    listen<StoreProgress>('store-progress', ({ payload }) => {
+      storeProgress = payload
+      const line = el('store-progress')
+      if (line) line.textContent = storeProgressText(payload)
     }),
     listen<UpdateProgress>('update-progress', ({ payload }) => {
       updateProgress = payload

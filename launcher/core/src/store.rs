@@ -1,0 +1,1663 @@
+//! The Mod Store: mods published as GitHub releases (or, for a mod without
+//! releases, a branch of its repository), listed in a catalog the user keeps
+//! beside the launcher's settings (`mod-store/catalog.json`). The store
+//! downloads a mod and puts each file where that mod's loader looks for it:
+//! the `mods` folder beside VIbe.exe (native mods and the ASI host there),
+//! or VISE's plugin and script folders.
+//!
+//! Every file the store places is recorded, with its SHA-256, in
+//! `vibe-mod-store.json` beside VIbe.exe. An update replaces exactly those
+//! files, and removing a mod takes back only the files still as the store left
+//! them. Settings files a mod's user may have edited are never overwritten.
+
+use std::{
+    collections::{BTreeMap, HashMap},
+    fs::{self, File},
+    io::{self, Read, Seek, Write},
+    path::{Path, PathBuf},
+    time::{Duration, SystemTime, UNIX_EPOCH},
+};
+
+use anyhow::{Context, Result, bail, ensure};
+use reqwest::{
+    StatusCode,
+    blocking::{Client, Response},
+    header,
+};
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+
+use crate::{AppHandle, Emitter, config::Config, mods};
+
+const CATALOG_SCHEMA: &str = "vibe.mod-store.v1";
+const MANIFEST_SCHEMA: &str = "vibe.mod-store-installed.v1";
+const MANIFEST: &str = "vibe-mod-store.json";
+const STAGING: &str = ".vibe-store-tmp";
+/// How long a release lookup is reused before the store asks GitHub again.
+const FRESH_SECS: u64 = 3600;
+const MAX_ASSET: u64 = 1 << 30;
+const MAX_ENTRY: u64 = 512 << 20;
+const MAX_TOTAL: u64 = 2 << 30;
+const MAX_ENTRIES: usize = 20_000;
+/// Files a mod's user edits: kept when present, never overwritten.
+const SETTINGS: &[&str] = &[
+    "*.ini", "*.cfg", "*.json", "*.toml", "*.yaml", "*.yml", "*.txt", "*.tsv", "*.csv", "*.log",
+];
+
+// ---------------------------------------------------------------------------
+// The catalog
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Catalog {
+    schema: String,
+    #[serde(default)]
+    components: Vec<Entry>,
+    #[serde(default)]
+    mods: Vec<Entry>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Entry {
+    id: String,
+    name: String,
+    #[serde(default)]
+    author: String,
+    /// `owner/name` on GitHub.
+    repo: String,
+    #[serde(default)]
+    summary: String,
+    /// Loaders this mod needs: `vise`, `vicehook`.
+    #[serde(default)]
+    needs: Vec<String>,
+    /// For a loader itself: which of the needs it meets.
+    #[serde(default)]
+    provides: Option<String>,
+    /// A mod without releases: the files of this branch.
+    #[serde(default)]
+    branch: Option<String>,
+    /// Release asset names to download (`*` wildcards). Default: the zip.
+    #[serde(default)]
+    assets: Vec<String>,
+    /// A file whose folder in the download is the mod's root.
+    #[serde(default)]
+    root: Option<String>,
+    /// Where each file goes. Without rules the layout is worked out.
+    #[serde(default)]
+    place: Vec<Place>,
+    /// Where loose plugin files go: `plugins` or `mods`.
+    #[serde(default)]
+    target: Option<String>,
+    /// More settings files (beside `SETTINGS`) to keep.
+    #[serde(default)]
+    keep: Vec<String>,
+    /// Files other mods also ship (an ASI host): placed only when missing or
+    /// listed in `replace`, and kept while another mod has them.
+    #[serde(default)]
+    shared: Vec<String>,
+    #[serde(default)]
+    replace: Vec<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+struct Place {
+    from: String,
+    to: String,
+}
+
+fn valid_repo(repo: &str) -> bool {
+    let mut parts = repo.split('/');
+    let ok = |s: Option<&str>| {
+        s.is_some_and(|s| {
+            !s.is_empty()
+                && !s.starts_with('.')
+                && s.chars()
+                    .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+        })
+    };
+    ok(parts.next()) && ok(parts.next()) && parts.next().is_none()
+}
+
+fn valid_branch(branch: &str) -> bool {
+    !branch.is_empty()
+        && !branch.contains("..")
+        && !branch.starts_with(['/', '-'])
+        && branch
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | '/'))
+}
+
+fn valid_id(id: &str) -> bool {
+    !id.is_empty()
+        && id.len() <= 64
+        && id
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+}
+
+pub fn catalog_path(base: &Path) -> PathBuf {
+    base.join("mod-store").join("catalog.json")
+}
+
+fn load_catalog(base: &Path) -> Result<Option<Catalog>> {
+    let path = catalog_path(base);
+    let bytes = match fs::read(&path) {
+        Ok(bytes) => bytes,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(e).with_context(|| format!("Reading {}", path.display())),
+    };
+    let text = std::str::from_utf8(&bytes).context("The store catalog is not UTF-8")?;
+    let catalog: Catalog = serde_json::from_str(text.trim_start_matches('\u{feff}'))
+        .with_context(|| format!("Reading {}", path.display()))?;
+    ensure!(
+        catalog.schema == CATALOG_SCHEMA,
+        "The store catalog is not a {CATALOG_SCHEMA} file"
+    );
+    let mut seen = HashMap::new();
+    for entry in catalog.components.iter().chain(&catalog.mods) {
+        ensure!(valid_id(&entry.id), "Invalid store id: {}", entry.id);
+        ensure!(
+            seen.insert(entry.id.clone(), ()).is_none(),
+            "The store lists {} twice",
+            entry.id
+        );
+        ensure!(valid_repo(&entry.repo), "Invalid repository for {}", entry.id);
+        if let Some(branch) = &entry.branch {
+            ensure!(valid_branch(branch), "Invalid branch for {}", entry.id);
+        }
+        for need in &entry.needs {
+            ensure!(
+                catalog
+                    .components
+                    .iter()
+                    .any(|c| c.provides.as_deref() == Some(need)),
+                "{} needs {need}, which the store does not list",
+                entry.id
+            );
+        }
+        for rule in &entry.place {
+            root_of(&rule.to)?;
+        }
+    }
+    Ok(Some(catalog))
+}
+
+impl Catalog {
+    fn find(&self, id: &str) -> Result<&Entry> {
+        self.components
+            .iter()
+            .chain(&self.mods)
+            .find(|e| e.id == id)
+            .context("The store no longer lists this mod. Refresh the store.")
+    }
+}
+
+// ---------------------------------------------------------------------------
+// GitHub
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Release {
+    version: String,
+    #[serde(default)]
+    published: String,
+    #[serde(default)]
+    notes: String,
+    assets: Vec<Asset>,
+    #[serde(default)]
+    etag: Option<String>,
+    #[serde(default)]
+    fetched: u64,
+    /// What the lookup was for (a branch, or releases), so a catalog change
+    /// is not answered from the old lookup.
+    #[serde(default)]
+    key: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct Asset {
+    name: String,
+    url: String,
+    #[serde(default)]
+    size: u64,
+}
+
+fn now() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs())
+}
+
+fn allowed_url(url: &reqwest::Url) -> bool {
+    url.scheme() == "https"
+        && url.port().is_none()
+        && url.host_str().is_some_and(|host| {
+            matches!(
+                host,
+                "api.github.com"
+                    | "github.com"
+                    | "codeload.github.com"
+                    | "objects.githubusercontent.com"
+                    | "release-assets.githubusercontent.com"
+            )
+        })
+}
+
+fn client(timeout: Duration) -> Result<Client> {
+    Client::builder()
+        .user_agent(concat!("VIbe-launcher/", env!("CARGO_PKG_VERSION")))
+        .connect_timeout(Duration::from_secs(20))
+        .timeout(timeout)
+        .redirect(reqwest::redirect::Policy::custom(|attempt| {
+            if attempt.previous().len() > 8 || !allowed_url(attempt.url()) {
+                attempt.stop()
+            } else {
+                attempt.follow()
+            }
+        }))
+        .build()
+        .context("Preparing the download")
+}
+
+fn get(client: &Client, url: &str, etag: Option<&str>) -> Result<Response> {
+    let parsed = reqwest::Url::parse(url).context("Invalid download address")?;
+    ensure!(allowed_url(&parsed), "The store only downloads from GitHub");
+    let mut request = client
+        .get(parsed)
+        .header(header::ACCEPT, "application/vnd.github+json")
+        .header("X-GitHub-Api-Version", "2022-11-28");
+    if let Some(etag) = etag {
+        request = request.header(header::IF_NONE_MATCH, etag);
+    }
+    let response = request.send().context("Reaching GitHub")?;
+    ensure!(
+        allowed_url(response.url()),
+        "GitHub sent the download somewhere else"
+    );
+    let status = response.status();
+    if status == StatusCode::FORBIDDEN || status == StatusCode::TOO_MANY_REQUESTS {
+        let left = response
+            .headers()
+            .get("x-ratelimit-remaining")
+            .and_then(|v| v.to_str().ok());
+        if left == Some("0") || status == StatusCode::TOO_MANY_REQUESTS {
+            bail!("GitHub's hourly limit for this PC is used up. Try again later.");
+        }
+    }
+    if status == StatusCode::NOT_FOUND {
+        bail!("GitHub has no such release or repository");
+    }
+    Ok(response)
+}
+
+fn json(response: Response) -> Result<serde_json::Value> {
+    let status = response.status();
+    ensure!(status.is_success(), "GitHub answered {status}");
+    let mut bytes = Vec::new();
+    response
+        .take(8 << 20)
+        .read_to_end(&mut bytes)
+        .context("Reading GitHub's answer")?;
+    serde_json::from_slice(&bytes).context("Reading GitHub's answer")
+}
+
+fn excerpt(text: &str) -> String {
+    let text = text.trim();
+    let mut out: String = text.chars().take(600).collect();
+    if out.len() < text.len() {
+        out.push('…');
+    }
+    out
+}
+
+fn lookup_key(entry: &Entry) -> String {
+    match &entry.branch {
+        Some(branch) => format!("{}@{branch}", entry.repo),
+        None => format!("{}@releases", entry.repo),
+    }
+}
+
+fn fetch_release(client: &Client, entry: &Entry, cached: Option<&Release>) -> Result<Release> {
+    let key = lookup_key(entry);
+    let cached = cached.filter(|c| c.key == key);
+    let etag = cached.and_then(|c| c.etag.as_deref());
+    let url = match &entry.branch {
+        Some(branch) => format!("https://api.github.com/repos/{}/commits/{branch}", entry.repo),
+        None => format!("https://api.github.com/repos/{}/releases/latest", entry.repo),
+    };
+    let response = get(client, &url, etag)?;
+    if response.status() == StatusCode::NOT_MODIFIED
+        && let Some(cached) = cached
+    {
+        let mut release = cached.clone();
+        release.fetched = now();
+        return Ok(release);
+    }
+    let etag = response
+        .headers()
+        .get(header::ETAG)
+        .and_then(|v| v.to_str().ok())
+        .map(str::to_owned);
+    let value = json(response)?;
+    let release = if let Some(branch) = &entry.branch {
+        let sha = value["sha"].as_str().context("GitHub gave no commit")?;
+        ensure!(
+            sha.len() == 40 && sha.chars().all(|c| c.is_ascii_hexdigit()),
+            "GitHub gave an invalid commit"
+        );
+        let name = entry.repo.rsplit('/').next().unwrap_or("mod");
+        Release {
+            version: sha[..7].to_owned(),
+            published: value["commit"]["committer"]["date"]
+                .as_str()
+                .unwrap_or_default()
+                .to_owned(),
+            notes: excerpt(value["commit"]["message"].as_str().unwrap_or_default()),
+            assets: vec![Asset {
+                name: format!("{name}-{branch}.zip").replace('/', "-"),
+                url: format!("https://codeload.github.com/{}/zip/{sha}", entry.repo),
+                size: 0,
+            }],
+            etag,
+            fetched: now(),
+            key,
+        }
+    } else {
+        let assets = value["assets"]
+            .as_array()
+            .map(|list| {
+                list.iter()
+                    .filter_map(|a| {
+                        Some(Asset {
+                            name: a["name"].as_str()?.to_owned(),
+                            url: a["browser_download_url"].as_str()?.to_owned(),
+                            size: a["size"].as_u64().unwrap_or(0),
+                        })
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        Release {
+            version: value["tag_name"]
+                .as_str()
+                .context("GitHub gave no release tag")?
+                .to_owned(),
+            published: value["published_at"].as_str().unwrap_or_default().to_owned(),
+            notes: excerpt(value["body"].as_str().unwrap_or_default()),
+            assets,
+            etag,
+            fetched: now(),
+            key,
+        }
+    };
+    Ok(release)
+}
+
+fn cache_path(base: &Path) -> PathBuf {
+    base.join("mod-store").join("releases.json")
+}
+
+fn load_cache(base: &Path) -> HashMap<String, Release> {
+    fs::read(cache_path(base))
+        .ok()
+        .and_then(|b| serde_json::from_slice(&b).ok())
+        .unwrap_or_default()
+}
+
+fn save_cache(base: &Path, cache: &HashMap<String, Release>) -> Result<()> {
+    let path = cache_path(base);
+    fs::create_dir_all(path.parent().unwrap())?;
+    write_atomic(&path, &serde_json::to_vec_pretty(cache)?)
+}
+
+fn write_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
+    let dir = path.parent().context("Missing folder")?;
+    let mut temp = tempfile::NamedTempFile::new_in(dir)?;
+    temp.write_all(bytes)?;
+    temp.as_file().sync_all()?;
+    temp.persist(path)
+        .map_err(|e| e.error)
+        .with_context(|| format!("Saving {}", path.display()))?;
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------
+// What is installed
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Default, Serialize, Deserialize)]
+struct Manifest {
+    schema: String,
+    #[serde(default)]
+    items: BTreeMap<String, Installed>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Installed {
+    name: String,
+    version: String,
+    installed: u64,
+    files: Vec<Record>,
+}
+
+/// One file, relative to VIbe.exe's folder (`/`-separated). `sha256` is what
+/// the store wrote; none for a file it found there and left alone.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct Record {
+    path: String,
+    #[serde(default)]
+    sha256: Option<String>,
+}
+
+fn load_manifest(runner: &Path) -> Result<Manifest> {
+    let path = runner.join(MANIFEST);
+    let Some(meta) = mods::metadata(&path)? else {
+        return Ok(Manifest {
+            schema: MANIFEST_SCHEMA.into(),
+            items: BTreeMap::new(),
+        });
+    };
+    ensure!(meta.is_file() && meta.len() < 16 << 20, "Invalid {MANIFEST}");
+    let manifest: Manifest = serde_json::from_slice(&fs::read(&path)?)
+        .with_context(|| format!("Reading {}", path.display()))?;
+    ensure!(
+        manifest.schema == MANIFEST_SCHEMA,
+        "Unexpected format in {MANIFEST}"
+    );
+    Ok(manifest)
+}
+
+fn save_manifest(runner: &Path, manifest: &Manifest) -> Result<()> {
+    write_atomic(&runner.join(MANIFEST), &serde_json::to_vec_pretty(manifest)?)
+}
+
+// ---------------------------------------------------------------------------
+// The store's view
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StoreView {
+    pub catalog: PathBuf,
+    pub found: bool,
+    pub ready: bool,
+    pub components: Vec<ItemView>,
+    pub mods: Vec<ItemView>,
+    pub warnings: Vec<String>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ItemView {
+    pub id: String,
+    pub name: String,
+    pub author: String,
+    pub summary: String,
+    pub repo: String,
+    pub needs: Vec<String>,
+    pub provides: Option<String>,
+    /// The version the store installed.
+    pub installed: Option<String>,
+    pub latest: Option<String>,
+    pub published: Option<String>,
+    pub notes: Option<String>,
+    pub update: bool,
+    /// A loader found beside VIbe.exe, however it got there.
+    pub present: bool,
+    /// Needs not met yet.
+    pub missing: Vec<String>,
+}
+
+fn present(config: &Config, provides: &str) -> bool {
+    match provides {
+        "vise" => mods::vise_root(config).ok().flatten().is_some(),
+        "vicehook" => mods::runner(config).is_ok_and(|dir| {
+            fs::read_dir(dir.join("mods")).is_ok_and(|list| {
+                list.flatten().any(|e| {
+                    e.file_name()
+                        .to_str()
+                        .is_some_and(|n| n.eq_ignore_ascii_case(mods::ASI_HOST))
+                })
+            })
+        }),
+        _ => false,
+    }
+}
+
+pub fn view(base: &Path, config: &Config, refresh: bool) -> Result<StoreView> {
+    let catalog_file = catalog_path(base);
+    let Some(catalog) = load_catalog(base)? else {
+        return Ok(StoreView {
+            catalog: catalog_file,
+            found: false,
+            ready: false,
+            components: Vec::new(),
+            mods: Vec::new(),
+            warnings: Vec::new(),
+        });
+    };
+    let mut warnings = Vec::new();
+    let runner = mods::runner(config).ok().map(Path::to_owned);
+    let manifest = match &runner {
+        Some(dir) => load_manifest(dir).unwrap_or_else(|e| {
+            warnings.push(format!("{e:#}"));
+            Manifest::default()
+        }),
+        None => Manifest::default(),
+    };
+    let mut cache = load_cache(base);
+    let entries: Vec<&Entry> = catalog.components.iter().chain(&catalog.mods).collect();
+    let stale: Vec<&Entry> = entries
+        .iter()
+        .copied()
+        .filter(|e| {
+            refresh
+                || cache
+                    .get(&e.id)
+                    .is_none_or(|c| c.key != lookup_key(e) || now().saturating_sub(c.fetched) > FRESH_SECS)
+        })
+        .collect();
+    if !stale.is_empty() {
+        let client = client(Duration::from_secs(30))?;
+        let mut limited = false;
+        for entry in stale {
+            if limited {
+                break;
+            }
+            match fetch_release(&client, entry, cache.get(&entry.id)) {
+                Ok(release) => {
+                    cache.insert(entry.id.clone(), release);
+                }
+                Err(e) => {
+                    let text = format!("{e:#}");
+                    limited = text.contains("hourly limit");
+                    warnings.push(format!("{}: {text}", entry.name));
+                }
+            }
+        }
+        if let Err(e) = save_cache(base, &cache) {
+            warnings.push(format!("{e:#}"));
+        }
+    }
+    let item = |entry: &Entry| {
+        let release = cache.get(&entry.id).filter(|r| r.key == lookup_key(entry));
+        let installed = manifest.items.get(&entry.id).map(|i| i.version.clone());
+        let missing = entry
+            .needs
+            .iter()
+            .filter(|need| !present(config, need))
+            .cloned()
+            .collect();
+        ItemView {
+            id: entry.id.clone(),
+            name: entry.name.clone(),
+            author: entry.author.clone(),
+            summary: entry.summary.clone(),
+            repo: entry.repo.clone(),
+            needs: entry.needs.clone(),
+            provides: entry.provides.clone(),
+            update: matches!((&installed, release), (Some(have), Some(r)) if *have != r.version),
+            installed,
+            latest: release.map(|r| r.version.clone()),
+            published: release.map(|r| r.published.clone()).filter(|s| !s.is_empty()),
+            notes: release.map(|r| r.notes.clone()).filter(|s| !s.is_empty()),
+            present: entry.provides.as_deref().is_some_and(|p| present(config, p)),
+            missing,
+        }
+    };
+    Ok(StoreView {
+        catalog: catalog_file,
+        found: true,
+        ready: runner.is_some(),
+        components: catalog.components.iter().map(item).collect(),
+        mods: catalog.mods.iter().map(item).collect(),
+        warnings,
+    })
+}
+
+pub fn page(base: &Path, id: &str) -> Result<String> {
+    let catalog = load_catalog(base)?.context("No store catalog")?;
+    Ok(format!("https://github.com/{}", catalog.find(id)?.repo))
+}
+
+// ---------------------------------------------------------------------------
+// Where files go
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Root {
+    Runner,
+    Mods,
+    Plugins,
+    Scripts,
+}
+
+/// `plugins`, `mods/menu`, ... → the root and the folders under it.
+fn root_of(to: &str) -> Result<(Root, Vec<String>)> {
+    let mut parts = to.split('/').filter(|s| !s.is_empty());
+    let root = match parts.next() {
+        Some("runner") => Root::Runner,
+        Some("mods") => Root::Mods,
+        Some("plugins") => Root::Plugins,
+        Some("scripts") => Root::Scripts,
+        _ => bail!("Unknown store folder: {to}"),
+    };
+    let rest: Vec<String> = parts.map(str::to_owned).collect();
+    for part in &rest {
+        ensure!(
+            mods::safe_name(part) && part != "." && part != "..",
+            "Invalid store folder: {to}"
+        );
+    }
+    Ok((root, rest))
+}
+
+struct Roots {
+    runner: PathBuf,
+    plugins: PathBuf,
+    scripts: PathBuf,
+}
+
+impl Roots {
+    fn new(config: &Config) -> Result<Self> {
+        let runner = mods::runner(config)?.to_owned();
+        let (plugins, scripts) = match mods::vise_root(config)? {
+            Some(dir) => {
+                let settings = mods::vise_config(dir)?;
+                (settings.plugins, settings.scripts)
+            }
+            None => (runner.join("plugins"), runner.join("scripts")),
+        };
+        for dir in [&plugins, &scripts] {
+            ensure!(
+                dir.starts_with(&runner),
+                "VISE's folders must be inside VIbe.exe's folder"
+            );
+        }
+        Ok(Self {
+            runner,
+            plugins,
+            scripts,
+        })
+    }
+
+    fn dir(&self, root: Root) -> PathBuf {
+        match root {
+            Root::Runner => self.runner.clone(),
+            Root::Mods => self.runner.join("mods"),
+            Root::Plugins => self.plugins.clone(),
+            Root::Scripts => self.scripts.clone(),
+        }
+    }
+}
+
+fn lower(s: &str) -> String {
+    s.to_ascii_lowercase()
+}
+
+/// `*` and `?` within one name, `**` for any folders. No case.
+fn glob(pattern: &str, path: &str) -> bool {
+    fn name(p: &[u8], s: &[u8]) -> bool {
+        match (p.first(), s.first()) {
+            (None, None) => true,
+            (Some(b'*'), _) => name(&p[1..], s) || (!s.is_empty() && name(p, &s[1..])),
+            (Some(b'?'), Some(_)) => name(&p[1..], &s[1..]),
+            (Some(a), Some(b)) => a.eq_ignore_ascii_case(b) && name(&p[1..], &s[1..]),
+            _ => false,
+        }
+    }
+    fn parts(p: &[&str], s: &[&str]) -> bool {
+        match p.first() {
+            None => s.is_empty(),
+            Some(&"**") => parts(&p[1..], s) || (!s.is_empty() && parts(p, &s[1..])),
+            Some(first) => {
+                !s.is_empty() && name(first.as_bytes(), s[0].as_bytes()) && parts(&p[1..], &s[1..])
+            }
+        }
+    }
+    let p: Vec<&str> = pattern.split('/').filter(|s| !s.is_empty()).collect();
+    let s: Vec<&str> = path.split('/').filter(|s| !s.is_empty()).collect();
+    parts(&p, &s)
+}
+
+/// One file from a download and where it goes.
+#[derive(Debug, Clone)]
+struct Planned {
+    source: Source,
+    from: String,
+    root: Root,
+    rel: Vec<String>,
+}
+
+#[derive(Debug, Clone, Copy)]
+enum Source {
+    Zip { asset: usize, index: usize },
+    Loose { asset: usize },
+}
+
+/// Files in a download that are for people, installers or other systems.
+fn skipped_top_file(name: &str) -> bool {
+    let n = lower(name);
+    [
+        "readme", "license", "licence", "changelog", "credits", "notice", "install", "copying",
+        "sha256sums", "checksums",
+    ]
+    .iter()
+    .any(|p| n.starts_with(p))
+        || [
+            ".md", ".pdf", ".html", ".htm", ".url", ".bat", ".cmd", ".ps1", ".sh", ".exe", ".sha256",
+            ".sig", ".png", ".jpg", ".jpeg", ".gif", ".webp",
+        ]
+        .iter()
+        .any(|ext| n.ends_with(ext))
+}
+
+fn skipped_top_dir(name: &str) -> bool {
+    matches!(
+        lower(name).as_str(),
+        "docs"
+            | "doc"
+            | "source"
+            | "src"
+            | "sdk"
+            | "include"
+            | "assets"
+            | "screenshots"
+            | "images"
+            | ".github"
+            | "linux"
+            | "mac"
+            | "macos"
+            | "tools"
+            | "build"
+    )
+}
+
+fn junk(path: &str) -> bool {
+    path.split('/').any(|p| {
+        let p = lower(p);
+        p == "__macosx" || p == ".ds_store" || p == "thumbs.db" || p == "desktop.ini" || p == ".git"
+    })
+}
+
+/// Works out where each file of a download goes. `paths` are the download's
+/// files (`/`-separated); the answer pairs each placed file with its folder.
+fn layout(entry: &Entry, paths: &[String]) -> Result<Vec<(usize, Root, Vec<String>)>> {
+    let mut files: Vec<(usize, Vec<String>)> = paths
+        .iter()
+        .enumerate()
+        .filter(|(_, p)| !junk(p))
+        .map(|(i, p)| (i, p.split('/').filter(|s| !s.is_empty()).map(str::to_owned).collect()))
+        .collect();
+    if let Some(marker) = &entry.root {
+        let at = files
+            .iter()
+            .find(|(_, parts)| parts.last().is_some_and(|n| n.eq_ignore_ascii_case(marker)))
+            .map(|(_, parts)| parts[..parts.len() - 1].to_vec())
+            .with_context(|| format!("The download has no {marker}"))?;
+        files.retain(|(_, parts)| parts.len() > at.len() && parts[..at.len()] == at[..]);
+        for (_, parts) in &mut files {
+            parts.drain(..at.len());
+        }
+    } else {
+        // Strip folders that hold everything (`Mod-1.2/`), but not the ones
+        // that say where files go.
+        for _ in 0..3 {
+            let Some(first) = files.first().and_then(|(_, p)| (p.len() > 1).then(|| p[0].clone()))
+            else {
+                break;
+            };
+            let keep = matches!(lower(&first).as_str(), "bin" | "plugins" | "scripts" | "mods");
+            if keep || !files.iter().all(|(_, p)| p.len() > 1 && p[0] == first) {
+                break;
+            }
+            for (_, parts) in &mut files {
+                parts.remove(0);
+            }
+        }
+    }
+    let mut out = Vec::new();
+    if !entry.place.is_empty() {
+        for (index, parts) in &files {
+            let path = parts.join("/");
+            let Some(rule) = entry.place.iter().find(|r| glob(&r.from, &path)) else {
+                continue;
+            };
+            let (root, mut rel) = root_of(&rule.to)?;
+            let pattern: Vec<&str> = rule.from.split('/').filter(|s| !s.is_empty()).collect();
+            if pattern.last() == Some(&"**") && !pattern[..pattern.len() - 1].contains(&"**") {
+                rel.extend(parts[pattern.len() - 1..].iter().cloned());
+            } else {
+                rel.push(parts.last().cloned().unwrap_or_default());
+            }
+            out.push((*index, root, rel));
+        }
+        return Ok(out);
+    }
+    let has = |dir: &str| files.iter().any(|(_, p)| p.len() > 1 && p[0].eq_ignore_ascii_case(dir));
+    let fallback = match entry.target.as_deref() {
+        Some("mods") => Root::Mods,
+        Some("plugins") => Root::Plugins,
+        Some(other) => bail!("Unknown target {other} for {}", entry.id),
+        None if entry.needs.iter().any(|n| n == "vise") => Root::Plugins,
+        None => Root::Mods,
+    };
+    // A folder laid out like VIbe.exe's (`bin/plugins/...`), a `mods` folder,
+    // or VISE's `plugins` and `scripts`: those say where their files go.
+    let (base, bin) = if has("bin") {
+        (1, true)
+    } else {
+        (0, false)
+    };
+    let mods_only = !bin && has("mods");
+    let vise_dirs = bin || has("plugins") || has("scripts");
+    for (index, parts) in &files {
+        if bin && !parts[0].eq_ignore_ascii_case("bin") {
+            continue;
+        }
+        let parts = &parts[base..];
+        let Some(first) = parts.first() else { continue };
+        let top = parts.len() == 1;
+        let to = match lower(first).as_str() {
+            "plugins" if !top && (vise_dirs || bin) => Some((Root::Plugins, &parts[1..])),
+            "scripts" if !top && (vise_dirs || bin) => Some((Root::Scripts, &parts[1..])),
+            "mods" if !top && (mods_only || bin) => Some((Root::Mods, &parts[1..])),
+            _ if mods_only => None,
+            _ if vise_dirs => {
+                // Beside the VISE folders, only loose settings go to VIbe.exe's folder.
+                (top && glob("*.ini", first)).then_some((Root::Runner, parts))
+            }
+            _ if top && skipped_top_file(first) => None,
+            _ if !top && skipped_top_dir(first) => None,
+            _ if top && glob("*.luau", first) => Some((Root::Scripts, parts)),
+            _ => Some((fallback, parts)),
+        };
+        if let Some((root, rel)) = to {
+            out.push((*index, root, rel.to_vec()));
+        }
+    }
+    Ok(out)
+}
+
+fn is_setting(entry: &Entry, name: &str) -> bool {
+    SETTINGS
+        .iter()
+        .map(|s| s.to_string())
+        .chain(entry.keep.iter().cloned())
+        .any(|p| glob(&p, name))
+}
+
+fn listed(list: &[String], name: &str) -> bool {
+    list.iter().any(|n| n.eq_ignore_ascii_case(name))
+}
+
+fn shared(entry: &Entry, name: &str) -> bool {
+    listed(&entry.shared, name) || name.eq_ignore_ascii_case(mods::ASI_HOST)
+}
+
+/// Check a destination: inside VIbe.exe's folder, plain names, no runtime
+/// files where the layer loads them, nothing that is a link.
+fn check_target(entry: &Entry, roots: &Roots, root: Root, rel: &[String]) -> Result<PathBuf> {
+    ensure!(!rel.is_empty(), "Empty file name in the download");
+    for part in rel {
+        ensure!(
+            mods::safe_name(part) && part != "." && part != "..",
+            "Unsafe file name in the download: {}",
+            rel.join("/")
+        );
+    }
+    let name = rel.last().unwrap();
+    let base = roots.dir(root);
+    let path = rel.iter().fold(base.clone(), |p, part| p.join(part));
+    let parent = path.parent().unwrap();
+    // Where the layer or Windows loads every DLL: VIbe.exe's folder and the mods root.
+    let loads_all = parent == roots.runner || parent == roots.runner.join("mods");
+    let vise_core = entry.provides.as_deref() == Some("vise")
+        && parent == roots.runner
+        && (name.eq_ignore_ascii_case("vise_core.dll") || name.eq_ignore_ascii_case("xinput1_4.dll"));
+    if loads_all && !vise_core {
+        ensure!(
+            !mods::runtime_file(name),
+            "{} would replace or add a runtime file ({name}); the store refuses it",
+            entry.name
+        );
+    }
+    let first = path
+        .strip_prefix(&roots.runner)
+        .ok()
+        .and_then(|p| p.components().next())
+        .and_then(|c| c.as_os_str().to_str())
+        .context("A file would leave VIbe.exe's folder")?;
+    ensure!(
+        !mods::runtime_folder(first) && !first.eq_ignore_ascii_case(STAGING),
+        "{} would write into VIbe's {first} folder; the store refuses it",
+        entry.name
+    );
+    ensure!(
+        !lower(name).ends_with(".disabled") && !lower(name).ends_with(".off"),
+        "Unexpected parked file in the download: {name}"
+    );
+    // Every folder on the way must be a real folder (or not there yet).
+    let mut dir = parent.to_owned();
+    while !mods::check_dir(&dir)? {
+        dir = dir.parent().context("Missing folder")?.to_owned();
+    }
+    if let Some(meta) = mods::metadata(&path)? {
+        ensure!(meta.is_file(), "{} is a folder", path.display());
+    }
+    Ok(path)
+}
+
+/// The places a placed file can be after the user switched it off in the
+/// Installed tab: `name.disabled`, `name.off`, or VISE's `.disabled` folder.
+fn forms(path: &Path) -> [PathBuf; 4] {
+    let name = path.file_name().unwrap().to_string_lossy();
+    let dir = path.parent().unwrap();
+    [
+        path.to_owned(),
+        dir.join(format!("{name}.disabled")),
+        dir.join(format!("{name}.off")),
+        dir.join(".disabled").join(&*name),
+    ]
+}
+
+fn existing(path: &Path) -> Result<Option<PathBuf>> {
+    for form in forms(path) {
+        if let Some(meta) = mods::metadata(&form)? {
+            ensure!(meta.is_file(), "{} is a folder", form.display());
+            return Ok(Some(form));
+        }
+    }
+    Ok(None)
+}
+
+fn hash_file(path: &Path) -> Result<String> {
+    let mut file = File::open(path).with_context(|| format!("Reading {}", path.display()))?;
+    let mut hasher = Sha256::new();
+    io::copy(&mut file, &mut hasher)?;
+    Ok(format!("{:x}", hasher.finalize()))
+}
+
+fn rel_string(roots: &Roots, path: &Path) -> String {
+    path.strip_prefix(&roots.runner)
+        .unwrap_or(path)
+        .components()
+        .map(|c| c.as_os_str().to_string_lossy())
+        .collect::<Vec<_>>()
+        .join("/")
+}
+
+fn progress(app: &AppHandle, id: &str, stage: &str, bytes: u64, total: u64) {
+    let _ = app.emit(
+        "store-progress",
+        serde_json::json!({ "id": id, "stage": stage, "bytes": bytes, "total": total }),
+    );
+}
+
+fn choose_assets<'a>(entry: &Entry, release: &'a Release) -> Result<Vec<(usize, &'a Asset)>> {
+    if entry.branch.is_some() {
+        return Ok(release.assets.iter().enumerate().collect());
+    }
+    let unwanted = |name: &str| {
+        let n = lower(name);
+        n.ends_with(".sha256")
+            || n.ends_with(".sig")
+            || n.ends_with(".pdb")
+            || n.starts_with("sha256sums")
+            || n.contains("source")
+            || n.contains("-src")
+            || n.contains("linux")
+            || n.ends_with(".tar.gz")
+    };
+    let picked: Vec<(usize, &Asset)> = if entry.assets.is_empty() {
+        let zips: Vec<_> = release
+            .assets
+            .iter()
+            .enumerate()
+            .filter(|(_, a)| glob("*.zip", &a.name) && !unwanted(&a.name))
+            .collect();
+        if zips.is_empty() {
+            release
+                .assets
+                .iter()
+                .enumerate()
+                .filter(|(_, a)| ["*.asi", "*.dll", "*.luau"].iter().any(|p| glob(p, &a.name)))
+                .collect()
+        } else {
+            zips.into_iter().take(1).collect()
+        }
+    } else {
+        release
+            .assets
+            .iter()
+            .enumerate()
+            .filter(|(_, a)| entry.assets.iter().any(|p| glob(p, &a.name)) && !unwanted(&a.name))
+            .collect()
+    };
+    ensure!(
+        !picked.is_empty(),
+        "{} {} has no download the store can use",
+        entry.name,
+        release.version
+    );
+    Ok(picked)
+}
+
+fn fetch_asset(
+    app: &AppHandle,
+    client: &Client,
+    entry: &Entry,
+    asset: &Asset,
+    into: &Path,
+) -> Result<File> {
+    ensure!(asset.size <= MAX_ASSET, "{} is too large", asset.name);
+    let mut response = get(client, &asset.url, None)?;
+    ensure!(
+        response.status().is_success(),
+        "GitHub answered {} for {}",
+        response.status(),
+        asset.name
+    );
+    let total = response.content_length().unwrap_or(asset.size);
+    let mut file = tempfile::tempfile_in(into).context("Preparing the download")?;
+    let mut buffer = vec![0; 1 << 16];
+    let mut done = 0_u64;
+    loop {
+        let read = response.read(&mut buffer).context("Downloading")?;
+        if read == 0 {
+            break;
+        }
+        done += read as u64;
+        ensure!(done <= MAX_ASSET, "{} is too large", asset.name);
+        file.write_all(&buffer[..read])?;
+        progress(app, &entry.id, "download", done, total);
+    }
+    file.rewind()?;
+    Ok(file)
+}
+
+struct Download {
+    zips: HashMap<usize, zip::ZipArchive<File>>,
+    loose: HashMap<usize, File>,
+}
+
+fn is_symlink(file: &zip::read::ZipFile<'_, File>) -> bool {
+    file.unix_mode().is_some_and(|m| m & 0o170000 == 0o120000)
+}
+
+impl Download {
+    /// Every file in the download, `/`-separated, and where it comes from.
+    fn files(&mut self, names: &HashMap<usize, String>) -> Result<(Vec<String>, Vec<Source>)> {
+        let (mut paths, mut sources) = (Vec::new(), Vec::new());
+        let mut keys: Vec<_> = self.zips.keys().copied().collect();
+        keys.sort();
+        for asset in keys {
+            let archive = self.zips.get_mut(&asset).unwrap();
+            ensure!(archive.len() <= MAX_ENTRIES, "The download holds too many files");
+            for index in 0..archive.len() {
+                let file = archive.by_index(index)?;
+                if file.is_dir() || is_symlink(&file) {
+                    continue;
+                }
+                let Some(path) = file.enclosed_name() else {
+                    bail!("The download has an unsafe path: {}", file.name());
+                };
+                let path = path
+                    .components()
+                    .map(|c| c.as_os_str().to_string_lossy())
+                    .collect::<Vec<_>>()
+                    .join("/");
+                paths.push(path);
+                sources.push(Source::Zip { asset, index });
+            }
+        }
+        let mut loose: Vec<_> = self.loose.keys().copied().collect();
+        loose.sort();
+        for asset in loose {
+            paths.push(names[&asset].clone());
+            sources.push(Source::Loose { asset });
+        }
+        Ok((paths, sources))
+    }
+
+    fn extract(&mut self, source: Source, to: &Path, total: &mut u64) -> Result<()> {
+        let mut out = File::create(to).with_context(|| format!("Writing {}", to.display()))?;
+        let copied = match source {
+            Source::Zip { asset, index } => {
+                let archive = self.zips.get_mut(&asset).unwrap();
+                let file = archive.by_index(index)?;
+                ensure!(file.size() <= MAX_ENTRY, "{} is too large", file.name());
+                io::copy(&mut file.take(MAX_ENTRY + 1), &mut out)?
+            }
+            Source::Loose { asset } => {
+                let file = self.loose.get_mut(&asset).unwrap();
+                file.rewind()?;
+                io::copy(&mut file.take(MAX_ENTRY + 1), &mut out)?
+            }
+        };
+        ensure!(copied <= MAX_ENTRY, "A file in the download is too large");
+        *total += copied;
+        ensure!(*total <= MAX_TOTAL, "The download unpacks too large");
+        out.sync_all()?;
+        Ok(())
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Install, update, remove
+// ---------------------------------------------------------------------------
+
+/// Installs (or updates) one store item. Returns what was done, for the page.
+pub fn install(app: &AppHandle, base: &Path, config: &Config, id: &str) -> Result<String> {
+    let catalog = load_catalog(base)?.context("No store catalog")?;
+    let entry = catalog.find(id)?.clone();
+    let roots = Roots::new(config)?;
+    for need in &entry.needs {
+        if !present(config, need) {
+            let loader = catalog
+                .components
+                .iter()
+                .find(|c| c.provides.as_deref() == Some(need))
+                .map_or(need.as_str(), |c| c.name.as_str());
+            bail!("{} needs {loader}. Install {loader} first.", entry.name);
+        }
+    }
+    let client = client(Duration::from_secs(600))?;
+    progress(app, id, "check", 0, 0);
+    let mut cache = load_cache(base);
+    let release = fetch_release(&client, &entry, cache.get(id))?;
+    cache.insert(id.to_owned(), release.clone());
+    let _ = save_cache(base, &cache);
+
+    let staging = roots.runner.join(STAGING);
+    if mods::metadata(&staging)?.is_some() {
+        fs::remove_dir_all(&staging).context("Clearing an earlier download")?;
+    }
+    fs::create_dir(&staging).context("Preparing the download")?;
+    let result = install_from(app, &client, &entry, &release, &roots, &staging, &catalog);
+    let _ = fs::remove_dir_all(&staging);
+    result
+}
+
+fn install_from(
+    app: &AppHandle,
+    client: &Client,
+    entry: &Entry,
+    release: &Release,
+    roots: &Roots,
+    staging: &Path,
+    catalog: &Catalog,
+) -> Result<String> {
+    let mut download = Download {
+        zips: HashMap::new(),
+        loose: HashMap::new(),
+    };
+    let mut names = HashMap::new();
+    for (index, asset) in choose_assets(entry, release)? {
+        let file = fetch_asset(app, client, entry, asset, staging)?;
+        names.insert(index, asset.name.clone());
+        if glob("*.zip", &asset.name) {
+            download
+                .zips
+                .insert(index, zip::ZipArchive::new(file).context("Opening the download")?);
+        } else {
+            ensure!(
+                mods::safe_name(&asset.name),
+                "Unsafe download name: {}",
+                asset.name
+            );
+            download.loose.insert(index, file);
+        }
+    }
+    let (paths, sources) = download.files(&names)?;
+    let planned: Vec<Planned> = layout(entry, &paths)?
+        .into_iter()
+        .map(|(i, root, rel)| Planned {
+            source: sources[i],
+            from: paths[i].clone(),
+            root,
+            rel,
+        })
+        .collect();
+    ensure!(
+        !planned.is_empty(),
+        "Nothing in {} {} goes into VIbe's folders",
+        entry.name,
+        release.version
+    );
+
+    let mut manifest = load_manifest(&roots.runner)?;
+    let previous = manifest.items.get(&entry.id).cloned();
+    let ours: HashMap<String, Option<String>> = previous
+        .iter()
+        .flat_map(|i| &i.files)
+        .map(|r| (lower(&r.path), r.sha256.clone()))
+        .collect();
+    let owners: HashMap<String, &str> = manifest
+        .items
+        .iter()
+        .filter(|(other, _)| **other != entry.id)
+        .flat_map(|(other, item)| item.files.iter().map(move |r| (lower(&r.path), other.as_str())))
+        .collect();
+
+    // Check every file before writing any.
+    let mut seen = HashMap::new();
+    let mut steps = Vec::new();
+    for item in &planned {
+        let path = check_target(entry, roots, item.root, &item.rel)?;
+        let rel = rel_string(roots, &path);
+        ensure!(
+            seen.insert(lower(&rel), ()).is_none(),
+            "{} has two files for {rel}",
+            entry.name
+        );
+        let name = item.rel.last().unwrap().clone();
+        let found = existing(&path)?;
+        let mine = ours.get(&lower(&rel));
+        if let (Some(owner), false) = (owners.get(&lower(&rel)), shared(entry, &name)) {
+            let other = catalog.find(owner).map_or(*owner, |e| e.name.as_str());
+            bail!("{rel} belongs to {other}. Remove {other} first.");
+        }
+        // Keep what the user (or another mod) has there, where it matters.
+        let keep = match &found {
+            None => false,
+            Some(found) if is_setting(entry, &name) || shared(entry, &name) => {
+                let unchanged = matches!(mine, Some(Some(hash)) if hash_file(found)? == *hash);
+                !unchanged && !(shared(entry, &name) && listed(&entry.replace, &name))
+            }
+            Some(_) => false,
+        };
+        steps.push((item, path, rel, found, keep));
+    }
+
+    // Unpack beside the targets, then swap them in.
+    let mut total = 0;
+    let mut records = Vec::new();
+    progress(app, &entry.id, "install", 0, steps.len() as u64);
+    for (n, (item, path, rel, found, keep)) in steps.iter().enumerate() {
+        if *keep {
+            records.push(Record {
+                path: rel.clone(),
+                sha256: None,
+            });
+            continue;
+        }
+        let temp = staging.join(format!("{n}.part"));
+        download
+            .extract(item.source, &temp, &mut total)
+            .with_context(|| format!("Unpacking {}", item.from))?;
+        let hash = hash_file(&temp)?;
+        // A file the user switched off stays off.
+        let target = match found {
+            Some(found) if found != path => found.clone(),
+            _ => path.clone(),
+        };
+        if let Some(found) = found {
+            fs::remove_file(found).with_context(|| {
+                format!("Replacing {}. Close the game and try again.", found.display())
+            })?;
+        }
+        mods::create_dir(target.parent().unwrap())?;
+        fs::rename(&temp, &target).with_context(|| format!("Placing {}", target.display()))?;
+        records.push(Record {
+            path: rel.clone(),
+            sha256: Some(hash),
+        });
+        progress(app, &entry.id, "install", n as u64 + 1, steps.len() as u64);
+    }
+
+    // Files the old version had and this one has not.
+    let mut leftovers = 0;
+    if let Some(previous) = &previous {
+        for record in &previous.files {
+            if seen.contains_key(&lower(&record.path)) {
+                continue;
+            }
+            if !take_back(roots, &manifest, &entry.id, record)? {
+                leftovers += 1;
+            }
+        }
+    }
+    manifest.items.insert(
+        entry.id.clone(),
+        Installed {
+            name: entry.name.clone(),
+            version: release.version.clone(),
+            installed: now(),
+            files: records,
+        },
+    );
+    save_manifest(&roots.runner, &manifest)?;
+    let verb = match &previous {
+        Some(p) if p.version != release.version => "Updated",
+        Some(_) => "Reinstalled",
+        None => "Installed",
+    };
+    let mut message = format!("{verb} {} {}.", entry.name, release.version);
+    if leftovers > 0 {
+        message.push_str(&format!(" {leftovers} changed file(s) of the old version were kept."));
+    }
+    Ok(message)
+}
+
+/// Deletes one recorded file if it is still as the store left it and no
+/// other installed item has it. False when it was kept.
+fn take_back(roots: &Roots, manifest: &Manifest, id: &str, record: &Record) -> Result<bool> {
+    let Some(hash) = &record.sha256 else {
+        return Ok(true);
+    };
+    let others = manifest.items.iter().any(|(other, item)| {
+        other != id
+            && item
+                .files
+                .iter()
+                .any(|r| r.path.eq_ignore_ascii_case(&record.path))
+    });
+    if others {
+        return Ok(true);
+    }
+    let parts: Vec<&str> = record.path.split('/').collect();
+    ensure!(
+        parts.iter().all(|p| mods::safe_name(p) && *p != ".."),
+        "Invalid path in {MANIFEST}"
+    );
+    let path = parts.iter().fold(roots.runner.clone(), |p, part| p.join(part));
+    let Some(found) = existing(&path)? else {
+        return Ok(true);
+    };
+    if hash_file(&found)? != *hash {
+        return Ok(false);
+    }
+    fs::remove_file(&found)
+        .with_context(|| format!("Removing {}. Close the game and try again.", found.display()))?;
+    prune(roots, found.parent().unwrap());
+    Ok(true)
+}
+
+/// Removes folders a mod's files left empty, up to (not including) the roots.
+fn prune(roots: &Roots, mut dir: &Path) {
+    let stops = [
+        roots.runner.clone(),
+        roots.runner.join("mods"),
+        roots.plugins.clone(),
+        roots.scripts.clone(),
+    ];
+    while dir.starts_with(&roots.runner) && !stops.iter().any(|s| s == dir) {
+        if fs::remove_dir(dir).is_err() {
+            break;
+        }
+        let Some(parent) = dir.parent() else { break };
+        dir = parent;
+    }
+}
+
+pub fn remove(base: &Path, config: &Config, id: &str) -> Result<String> {
+    let roots = Roots::new(config)?;
+    let mut manifest = load_manifest(&roots.runner)?;
+    let item = manifest
+        .items
+        .get(id)
+        .cloned()
+        .context("The store did not install this mod")?;
+    if let Some(catalog) = load_catalog(base)?
+        && let Ok(entry) = catalog.find(id)
+        && let Some(provides) = &entry.provides
+    {
+        let users: Vec<&str> = catalog
+            .mods
+            .iter()
+            .filter(|m| manifest.items.contains_key(&m.id) && m.needs.contains(provides))
+            .map(|m| m.name.as_str())
+            .collect();
+        ensure!(
+            users.is_empty(),
+            "{} is needed by {}. Remove those first.",
+            entry.name,
+            users.join(", ")
+        );
+    }
+    let mut kept = 0;
+    for record in &item.files {
+        if !take_back(&roots, &manifest, id, record)? {
+            kept += 1;
+        }
+    }
+    manifest.items.remove(id);
+    save_manifest(&roots.runner, &manifest)?;
+    let mut message = format!("Removed {}.", item.name);
+    if kept > 0 {
+        message.push_str(&format!(" {kept} changed file(s) were kept."));
+    }
+    Ok(message)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn entry(json: &str) -> Entry {
+        serde_json::from_str(json).unwrap()
+    }
+
+    fn paths(list: &[&str]) -> Vec<String> {
+        list.iter().map(|s| s.to_string()).collect()
+    }
+
+    fn placed(e: &Entry, list: &[&str]) -> Vec<String> {
+        let p = paths(list);
+        layout(e, &p)
+            .unwrap()
+            .into_iter()
+            .map(|(_, root, rel)| format!("{root:?}:{}", rel.join("/")))
+            .collect()
+    }
+
+    #[test]
+    fn globs_match_names_and_folders() {
+        assert!(glob("*.zip", "Mod-1.0.ZIP"));
+        assert!(glob("bin/**", "bin/plugins/a.asi"));
+        assert!(glob("**/ViceHook.dll", "bin/vicehook.dll"));
+        assert!(glob("**/ViceHook.dll", "ViceHook.dll"));
+        assert!(!glob("*.zip", "a/b.zip"));
+        assert!(glob("Overlay-*-win64.zip", "Overlay-v1.2.0-win64.zip"));
+    }
+
+    #[test]
+    fn a_bin_folder_maps_onto_vibes_folder() {
+        let e = entry(r#"{"id":"a","name":"A","repo":"o/r","needs":["vise"]}"#);
+        assert_eq!(
+            placed(
+                &e,
+                &[
+                    "install.bat",
+                    "README.md",
+                    "bin/scripts/Fly.luau",
+                    "bin/plugins/Fly.asi",
+                    "bin/plugins/Fly/Fly.ini"
+                ]
+            ),
+            ["Scripts:Fly.luau", "Plugins:Fly.asi", "Plugins:Fly/Fly.ini"]
+        );
+    }
+
+    #[test]
+    fn a_mods_folder_goes_to_mods_and_nothing_else() {
+        let e = entry(r#"{"id":"a","name":"A","repo":"o/r","needs":["vicehook"]}"#);
+        assert_eq!(
+            placed(
+                &e,
+                &["Mod-v1/README.md", "Mod-v1/mods/Mod.asi", "Mod-v1/mods/Mod/data.json", "Mod-v1/src/x.rs"]
+            ),
+            ["Mods:Mod.asi", "Mods:Mod/data.json"]
+        );
+    }
+
+    #[test]
+    fn plugins_folders_take_only_vise_files_and_loose_settings() {
+        let e = entry(r#"{"id":"a","name":"A","repo":"o/r","needs":["vise"]}"#);
+        assert_eq!(
+            placed(
+                &e,
+                &["plugins/m.asi", "plugins/m_core/m.dll", "assets/a.png", "source/x.cpp", "m.ini", "README.md"]
+            ),
+            ["Plugins:m.asi", "Plugins:m_core/m.dll", "Runner:m.ini"]
+        );
+    }
+
+    #[test]
+    fn loose_files_go_to_the_mods_loader() {
+        let vise = entry(r#"{"id":"a","name":"A","repo":"o/r","needs":["vise"]}"#);
+        assert_eq!(
+            placed(&vise, &["Overlay-v1/Overlay.asi", "Overlay-v1/README.md", "Overlay-v1/LICENSE"]),
+            ["Plugins:Overlay.asi"]
+        );
+        let native = entry(r#"{"id":"a","name":"A","repo":"o/r"}"#);
+        assert_eq!(
+            placed(&native, &["Route.dll", "route.ini", "README.txt"]),
+            ["Mods:Route.dll", "Mods:route.ini"]
+        );
+    }
+
+    #[test]
+    fn place_rules_choose_the_folder() {
+        let e = entry(
+            r#"{"id":"a","name":"A","repo":"o/r","place":[
+            {"from":"menu_core.dll","to":"mods/menu"},{"from":"*.dll","to":"mods"}]}"#,
+        );
+        assert_eq!(
+            placed(&e, &["menu.dll", "menu_core.dll"]),
+            ["Mods:menu.dll", "Mods:menu/menu_core.dll"]
+        );
+        let branch = entry(
+            r#"{"id":"a","name":"A","repo":"o/r","place":[{"from":"mod/*.asi","to":"plugins"}]}"#,
+        );
+        assert_eq!(
+            placed(&branch, &["Repo-abc/mod/lead.asi", "Repo-abc/mod/winmm.dll", "Repo-abc/Install.cmd"]),
+            ["Plugins:lead.asi"]
+        );
+    }
+
+    #[test]
+    fn a_root_marker_picks_the_folder() {
+        let e = entry(
+            r#"{"id":"v","name":"VISE","repo":"o/r","provides":"vise","root":"vise_core.dll","place":[
+            {"from":"vise_core.dll","to":"runner"},{"from":"xinput1_4.dll","to":"runner"},
+            {"from":"plugins/**","to":"plugins"}]}"#,
+        );
+        assert_eq!(
+            placed(
+                &e,
+                &["Bundle/Install-VISE.cmd", "Bundle/bin/vise_core.dll", "Bundle/bin/xinput1_4.dll", "Bundle/bin/plugins/vise-menu.asi"]
+            ),
+            ["Runner:vise_core.dll", "Runner:xinput1_4.dll", "Plugins:vise-menu.asi"]
+        );
+    }
+
+    struct Fixture {
+        _temp: tempfile::TempDir,
+        roots: Roots,
+    }
+
+    fn fixture() -> Fixture {
+        let temp = tempfile::tempdir().unwrap();
+        let runner = temp.path().join("app");
+        fs::create_dir_all(runner.join("mods")).unwrap();
+        Fixture {
+            roots: Roots {
+                plugins: runner.join("plugins"),
+                scripts: runner.join("scripts"),
+                runner,
+            },
+            _temp: temp,
+        }
+    }
+
+    #[test]
+    fn runtime_files_and_folders_are_refused() {
+        let f = fixture();
+        let e = entry(r#"{"id":"a","name":"A","repo":"o/r"}"#);
+        let target = |root, rel: &[&str]| {
+            check_target(&e, &f.roots, root, &rel.iter().map(|s| s.to_string()).collect::<Vec<_>>())
+        };
+        assert!(target(Root::Mods, &["Route.dll"]).is_ok());
+        assert!(target(Root::Mods, &["helper.exe"]).is_err());
+        assert!(target(Root::Runner, &["xinput1_4.dll"]).is_err());
+        assert!(target(Root::Runner, &["D3D12", "D3D12Core.dll"]).is_err());
+        assert!(target(Root::Plugins, &["Companion", "Companion.exe"]).is_ok());
+        assert!(target(Root::Mods, &["..", "x.dll"]).is_err());
+        let vise = entry(r#"{"id":"v","name":"VISE","repo":"o/r","provides":"vise"}"#);
+        assert!(check_target(&vise, &f.roots, Root::Runner, &["xinput1_4.dll".into()]).is_ok());
+    }
+
+    #[test]
+    fn take_back_keeps_changed_files_and_prunes_empty_folders() {
+        let f = fixture();
+        let dir = f.roots.runner.join("mods").join("Mod");
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("a.asi"), b"one").unwrap();
+        fs::write(f.roots.runner.join("mods").join("b.ini"), b"edited").unwrap();
+        let record = |path: &str, body: &[u8]| Record {
+            path: path.into(),
+            sha256: Some(format!("{:x}", Sha256::digest(body))),
+        };
+        let manifest = Manifest::default();
+        assert!(take_back(&f.roots, &manifest, "m", &record("mods/Mod/a.asi", b"one")).unwrap());
+        assert!(!dir.exists(), "the empty folder goes too");
+        assert!(f.roots.runner.join("mods").exists(), "the mods folder stays");
+        assert!(!take_back(&f.roots, &manifest, "m", &record("mods/b.ini", b"default")).unwrap());
+        assert!(f.roots.runner.join("mods").join("b.ini").exists());
+    }
+
+    #[test]
+    fn a_switched_off_file_is_found() {
+        let f = fixture();
+        let path = f.roots.runner.join("mods").join("m.dll");
+        fs::write(f.roots.runner.join("mods").join("m.dll.disabled"), b"x").unwrap();
+        assert_eq!(
+            existing(&path).unwrap().unwrap(),
+            f.roots.runner.join("mods").join("m.dll.disabled")
+        );
+    }
+
+    #[test]
+    fn catalog_checks_ids_repositories_and_needs() {
+        let temp = tempfile::tempdir().unwrap();
+        let write = |text: &str| {
+            fs::create_dir_all(temp.path().join("mod-store")).unwrap();
+            fs::write(catalog_path(temp.path()), text).unwrap();
+        };
+        assert!(load_catalog(temp.path()).unwrap().is_none());
+        write(r#"{"schema":"vibe.mod-store.v1","mods":[{"id":"a","name":"A","repo":"o/r","needs":["vise"]}]}"#);
+        assert!(load_catalog(temp.path()).is_err(), "nothing provides vise");
+        write(r#"{"schema":"vibe.mod-store.v1","mods":[{"id":"a","name":"A","repo":"../x"}]}"#);
+        assert!(load_catalog(temp.path()).is_err());
+        write(
+            r#"{"schema":"vibe.mod-store.v1","components":[{"id":"vise","name":"VISE","repo":"o/v","provides":"vise"}],
+            "mods":[{"id":"a","name":"A","repo":"o/r","needs":["vise"]}]}"#,
+        );
+        assert_eq!(load_catalog(temp.path()).unwrap().unwrap().mods.len(), 1);
+    }
+
+    /// `VIbe_STORE_CATALOG=<folder with mod-store/catalog.json> cargo test -- --ignored`
+    #[test]
+    #[ignore]
+    fn a_users_catalog_loads() {
+        let base = PathBuf::from(std::env::var_os("VIbe_STORE_CATALOG").expect("set VIbe_STORE_CATALOG"));
+        let catalog = load_catalog(&base).unwrap().expect("no catalog there");
+        assert!(!catalog.mods.is_empty());
+    }
+
+    #[test]
+    fn only_github_hosts_are_allowed() {
+        let ok = |u: &str| allowed_url(&reqwest::Url::parse(u).unwrap());
+        assert!(ok("https://api.github.com/repos/o/r/releases/latest"));
+        assert!(ok("https://codeload.github.com/o/r/zip/abc"));
+        assert!(!ok("http://github.com/o/r"));
+        assert!(!ok("https://github.com.evil.example/x"));
+        assert!(!ok("https://github.com:8443/x"));
+    }
+}

@@ -4,7 +4,7 @@
 // mods, save import, updates, starting VIbe) is its own crate, `core/`,
 // adapted from The VTLE Project Umbrella's launcher backend. This file is the window.
 use VIbe_launcher_core::{
-    self as core, bindings, config, hardware, mods, pcsetup, process, runtimes, save_import, settings, updater,
+    self as core, bindings, config, hardware, mods, pcsetup, process, runtimes, save_import, settings, store, updater,
 };
 
 use std::{
@@ -438,6 +438,55 @@ fn toggle_vise_item(state: State<'_, Launcher>, config: Config, kind: String, na
     change_mod(&state, || mods::set_vise_item_enabled(&config, &kind, &name, enabled))
 }
 
+/// The Mod Store: its catalog, what is installed and the latest releases.
+#[tauri::command]
+async fn store_view(state: State<'_, Launcher>, config: Config, refresh: bool) -> Reply<store::StoreView> {
+    let base = state.base.clone();
+    async_runtime::spawn_blocking(move || reply(store::view(&base, &config, refresh)))
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+/// Installs or updates one store item, with the same locks as mod changes.
+#[tauri::command]
+async fn store_install(app: AppHandle, state: State<'_, Launcher>, config: Config, id: String) -> Reply<String> {
+    let state = state.inner().clone();
+    async_runtime::spawn_blocking(move || {
+        change_mod(&state, || store::install(&bridge(&app), &state.base, &config, &id))
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+fn store_remove(state: State<'_, Launcher>, config: Config, id: String) -> Reply<String> {
+    change_mod(&state, || store::remove(&state.base, &config, &id))
+}
+
+/// Opens a store item's GitHub page; only repositories the catalog lists.
+#[tauri::command]
+fn store_open_page(state: State<'_, Launcher>, id: String) -> Reply<()> {
+    reply((|| {
+        let url = store::page(&state.base, &id)?;
+        let explorer = std::env::var_os("WINDIR")
+            .map(PathBuf::from)
+            .context("The Windows folder could not be located")?
+            .join("explorer.exe");
+        process::command(explorer)
+            .arg(url)
+            .spawn()
+            .context("Opening the page in your browser")?;
+        Ok(())
+    })())
+}
+
+/// Opens the folder that holds the store's catalog.
+#[tauri::command]
+fn store_open_catalog(state: State<'_, Launcher>) -> Reply<()> {
+    let dir = store::catalog_path(&state.base).parent().unwrap().to_owned();
+    reply(fs::create_dir_all(&dir).context("Creating the store folder").and_then(|_| open_directory(&dir)))
+}
+
 #[tauri::command]
 fn open_mods_folder(config: Config, kind: String) -> Reply<()> {
     reply((|| {
@@ -593,6 +642,11 @@ fn main() {
             open_mods_folder,
             toggle_vise,
             toggle_vise_item,
+            store_view,
+            store_install,
+            store_remove,
+            store_open_page,
+            store_open_catalog,
             open_link,
             pc_checks,
             pc_fix,

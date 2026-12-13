@@ -70,7 +70,7 @@ pub struct ViseItem {
     path: PathBuf,
 }
 
-fn safe_name(name: &str) -> bool {
+pub(crate) fn safe_name(name: &str) -> bool {
     let stem = name
         .split('.')
         .next()
@@ -101,7 +101,7 @@ fn is_reparse_point(attributes: u32) -> bool {
 }
 
 // symlink_metadata also sees dangling links, which must never count as free names.
-fn metadata(path: &Path) -> Result<Option<fs::Metadata>> {
+pub(crate) fn metadata(path: &Path) -> Result<Option<fs::Metadata>> {
     let meta = match fs::symlink_metadata(path) {
         Ok(meta) => meta,
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
@@ -124,7 +124,7 @@ fn metadata(path: &Path) -> Result<Option<fs::Metadata>> {
 
 /// Check each ancestor before descending. Missing directories are allowed only for
 /// the fixed default folder and safe relative VISE folders, which Open can create.
-fn check_dir(dir: &Path) -> Result<bool> {
+pub(crate) fn check_dir(dir: &Path) -> Result<bool> {
     ensure!(
         dir.is_absolute() && dir.parent().is_some(),
         "Choose a local folder, not a drive root"
@@ -151,7 +151,7 @@ fn check_dir(dir: &Path) -> Result<bool> {
     Ok(true)
 }
 
-fn runner(config: &Config) -> Result<&Path> {
+pub(crate) fn runner(config: &Config) -> Result<&Path> {
     let exe = &config.paths.VIbe_exe;
     let dir = exe.parent().context("Select VIbe.exe first")?;
     ensure!(
@@ -169,7 +169,7 @@ fn runner(config: &Config) -> Result<&Path> {
     Ok(dir)
 }
 
-fn runtime_folder(name: &str) -> bool {
+pub(crate) fn runtime_folder(name: &str) -> bool {
     matches!(
         name.to_ascii_lowercase().as_str(),
         "d3d12"
@@ -188,7 +188,7 @@ fn runtime_folder(name: &str) -> bool {
     )
 }
 
-fn runtime_file(name: &str) -> bool {
+pub(crate) fn runtime_file(name: &str) -> bool {
     let name = name.to_ascii_lowercase();
     name.ends_with(".exe")
         || matches!(
@@ -554,16 +554,16 @@ fn proxy(dir: &Path) -> Result<PathBuf> {
     Ok(path)
 }
 
-fn vise_root(config: &Config) -> Result<Option<&Path>> {
+pub(crate) fn vise_root(config: &Config) -> Result<Option<&Path>> {
     let dir = runner(config)?;
     Ok(metadata(&dir.join("vise_core.dll"))?
         .filter(|m| m.is_file())
         .map(|_| dir))
 }
 
-struct ViseConfig {
-    plugins: PathBuf,
-    scripts: PathBuf,
+pub(crate) struct ViseConfig {
+    pub(crate) plugins: PathBuf,
+    pub(crate) scripts: PathBuf,
     watch: bool,
 }
 
@@ -590,7 +590,7 @@ fn relative_dir(root: &Path, value: &str) -> Result<PathBuf> {
 
 // Mirror the relevant core_config.cpp keys, BOM, case and inline comment rules.
 // An unsafe override must never silently redirect a toggle to the default folder.
-fn vise_config(dir: &Path) -> Result<ViseConfig> {
+pub(crate) fn vise_config(dir: &Path) -> Result<ViseConfig> {
     let bytes = read_optional(&dir.join("vise.ini"), 256 * 1024)?.unwrap_or_default();
     let ini = std::str::from_utf8(&bytes).context("vise.ini is not UTF-8")?;
     ensure!(!ini.contains('\0'), "Invalid NUL in vise.ini");
@@ -683,7 +683,7 @@ pub fn list(config: &Config) -> ModList {
     }
 }
 
-fn create_dir(dir: &Path) -> Result<()> {
+pub(crate) fn create_dir(dir: &Path) -> Result<()> {
     if check_dir(dir)? {
         return Ok(());
     }
