@@ -159,3 +159,12 @@
   .store-art { width: 64px; height: 64px; }
   .mm-tab { font-size: 15px; min-height: 52px; }
 }
+/* The install button once the current version is in place. */
+.store-actions .btn.store-installed:disabled {
+  color: var(--ok);
+  border-color: color-mix(in srgb, var(--ok) 40%, transparent);
+  background: color-mix(in srgb, var(--ok) 10%, transparent);
+  opacity: 1;
+  cursor: default;
+}
+.store-actions .btn.store-installed svg { width: 14px; height: 14px; }

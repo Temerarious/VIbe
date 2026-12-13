@@ -102,6 +102,11 @@ struct Entry {
     /// Loaders (`vicehook`, ...) or store ids this mod cannot run beside.
     #[serde(default)]
     conflicts: Vec<String>,
+    /// Files that show the mod is already there (placed by hand or by an
+    /// older launcher): `plugins/name.asi`, `scripts/name.luau`, `mods/x.dll`.
+    /// Default: those folders' files named after the id.
+    #[serde(default)]
+    detect: Vec<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -451,6 +456,9 @@ struct Installed {
     version: String,
     installed: u64,
     files: Vec<Record>,
+    /// Found already in place rather than installed by the store.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    adopted: bool,
 }
 
 /// One file, relative to VIbe.exe's folder (`/`-separated). `sha256` is what
@@ -569,6 +577,115 @@ fn conflicting(catalog: &Catalog, entry: &Entry, config: &Config, manifest: &Man
     found
 }
 
+/// Where a mod's own files would be if it is already there. Paths are
+/// relative to VIbe.exe's folder, `/`-separated, as the manifest keeps them.
+fn detected_files(entry: &Entry, roots: &Roots) -> Vec<String> {
+    let guesses: Vec<String> = if entry.detect.is_empty() {
+        let id = entry.id.as_str();
+        let underscored = id.replace('-', "_");
+        vec![
+            format!("plugins/{id}.asi"),
+            format!("plugins/{underscored}.asi"),
+            format!("mods/{id}.asi"),
+            format!("mods/{id}.dll"),
+            format!("scripts/{id}.luau"),
+            format!("scripts/{underscored}.luau"),
+        ]
+    } else {
+        entry.detect.clone()
+    };
+    let mut found = Vec::new();
+    for guess in guesses {
+        let Some((first, rest)) = guess.split_once('/') else {
+            continue;
+        };
+        let Ok((root, mut rel)) = root_of(first) else {
+            continue;
+        };
+        let parts: Vec<String> = rest.split('/').map(str::to_owned).collect();
+        if parts
+            .iter()
+            .any(|p| !mods::safe_name(p) || p == "." || p == "..")
+        {
+            continue;
+        }
+        rel.extend(parts);
+        let path = rel.iter().fold(roots.dir(root), |p, part| p.join(part));
+        if let Ok(Some(_)) = existing(&path) {
+            let rel = rel_string(roots, &path);
+            if !found.iter().any(|f: &String| f.eq_ignore_ascii_case(&rel)) {
+                found.push(rel);
+            }
+        }
+    }
+    found
+}
+
+/// Takes in mods that are already in place but were not put there by the
+/// store, as the release current when they are first seen. They then show
+/// as installed, and a later release shows as an update that replaces them.
+/// Their files are recorded without a hash: the store never deletes them on
+/// its own, but an update overwrites them.
+fn adopt_found(
+    catalog: &Catalog,
+    config: &Config,
+    manifest: &mut Manifest,
+    cache: &HashMap<String, Release>,
+) -> Result<bool> {
+    let Ok(roots) = Roots::new(config) else {
+        return Ok(false);
+    };
+    let changed = adopt_into(catalog, &roots, manifest, cache);
+    if changed {
+        save_manifest(&roots.runner, manifest)?;
+    }
+    Ok(changed)
+}
+
+fn adopt_into(
+    catalog: &Catalog,
+    roots: &Roots,
+    manifest: &mut Manifest,
+    cache: &HashMap<String, Release>,
+) -> bool {
+    let owned: Vec<String> = manifest
+        .items
+        .values()
+        .flat_map(|i| i.files.iter().map(|r| lower(&r.path)))
+        .collect();
+    let mut changed = false;
+    for entry in &catalog.mods {
+        if manifest.items.contains_key(&entry.id) {
+            continue;
+        }
+        let Some(release) = cache.get(&entry.id).filter(|r| r.key == lookup_key(entry)) else {
+            continue;
+        };
+        let files: Vec<String> = detected_files(entry, roots)
+            .into_iter()
+            .filter(|f| !owned.contains(&lower(f)))
+            .collect();
+        if files.is_empty() {
+            continue;
+        }
+        manifest.items.insert(
+            entry.id.clone(),
+            Installed {
+                name: entry.name.clone(),
+                version: release.version.clone(),
+                installed: now(),
+                files: files
+                    .into_iter()
+                    .map(|path| Record { path, sha256: None })
+                    .collect(),
+                adopted: true,
+            },
+        );
+        changed = true;
+    }
+    changed
+}
+
 pub fn view(base: &Path, config: &Config, refresh: bool) -> Result<StoreView> {
     let catalog_file = catalog_path(base);
     let Some(catalog) = load_catalog(base)? else {
@@ -583,7 +700,7 @@ pub fn view(base: &Path, config: &Config, refresh: bool) -> Result<StoreView> {
     };
     let mut warnings = Vec::new();
     let runner = mods::runner(config).ok().map(Path::to_owned);
-    let manifest = match &runner {
+    let mut manifest = match &runner {
         Some(dir) => load_manifest(dir).unwrap_or_else(|e| {
             warnings.push(format!("{e:#}"));
             Manifest::default()
@@ -624,6 +741,12 @@ pub fn view(base: &Path, config: &Config, refresh: bool) -> Result<StoreView> {
             warnings.push(format!("{e:#}"));
         }
     }
+    if runner.is_some()
+        && let Err(e) = adopt_found(&catalog, config, &mut manifest, &cache)
+    {
+        warnings.push(format!("{e:#}"));
+    }
+    let manifest = manifest;
     let item = |entry: &Entry| {
         let release = cache.get(&entry.id).filter(|r| r.key == lookup_key(entry));
         let installed = manifest.items.get(&entry.id).map(|i| i.version.clone());
@@ -1390,6 +1513,7 @@ fn install_from(
             version: release.version.clone(),
             installed: now(),
             files: records,
+            adopted: false,
         },
     );
     save_manifest(&roots.runner, &manifest)?;
@@ -1439,6 +1563,38 @@ fn take_back(roots: &Roots, manifest: &Manifest, id: &str, record: &Record) -> R
     Ok(true)
 }
 
+/// Deletes a file of a mod the store took in, unless another item has it.
+fn drop_found(roots: &Roots, manifest: &Manifest, id: &str, record: &Record) -> Result<()> {
+    let others = manifest.items.iter().any(|(other, item)| {
+        other != id
+            && item
+                .files
+                .iter()
+                .any(|r| r.path.eq_ignore_ascii_case(&record.path))
+    });
+    if others {
+        return Ok(());
+    }
+    let parts: Vec<&str> = record.path.split('/').collect();
+    ensure!(
+        parts.iter().all(|p| mods::safe_name(p) && *p != ".."),
+        "Invalid path in {MANIFEST}"
+    );
+    let path = parts
+        .iter()
+        .fold(roots.runner.clone(), |p, part| p.join(part));
+    if let Some(found) = existing(&path)? {
+        fs::remove_file(&found).with_context(|| {
+            format!(
+                "Removing {}. Close the game and try again.",
+                found.display()
+            )
+        })?;
+        prune(roots, found.parent().unwrap());
+    }
+    Ok(())
+}
+
 /// Removes folders a mod's files left empty, up to (not including) the roots.
 fn prune(roots: &Roots, mut dir: &Path) {
     let stops = [
@@ -1483,7 +1639,10 @@ pub fn remove(base: &Path, config: &Config, id: &str) -> Result<String> {
     }
     let mut kept = 0;
     for record in &item.files {
-        if !take_back(&roots, &manifest, id, record)? {
+        if item.adopted {
+            // A mod the store took in: its files are the mod's own, so they go.
+            drop_found(&roots, &manifest, id, record)?;
+        } else if !take_back(&roots, &manifest, id, record)? {
             kept += 1;
         }
     }
@@ -1701,6 +1860,53 @@ mod tests {
         assert!(f.roots.runner.join("mods").exists(), "the mods folder stays");
         assert!(!take_back(&f.roots, &manifest, "m", &record("mods/b.ini", b"default")).unwrap());
         assert!(f.roots.runner.join("mods").join("b.ini").exists());
+    }
+
+    #[test]
+    fn a_mod_placed_by_hand_is_taken_in_and_updates_later() {
+        let f = fixture();
+        fs::create_dir_all(&f.roots.plugins).unwrap();
+        fs::create_dir_all(&f.roots.scripts).unwrap();
+        fs::write(f.roots.plugins.join("my-mod.asi"), b"x").unwrap();
+        fs::write(f.roots.scripts.join("my_mod.luau"), b"y").unwrap();
+        let catalog: Catalog = serde_json::from_str(
+            r#"{"schema":"vibe.mod-store.v1","mods":[
+                {"id":"my-mod","name":"My Mod","repo":"o/r"},
+                {"id":"other","name":"Other","repo":"o/s"}]}"#,
+        )
+        .unwrap();
+        let release = |e: &Entry, v: &str| Release {
+            version: v.into(),
+            published: String::new(),
+            notes: String::new(),
+            assets: Vec::new(),
+            etag: None,
+            fetched: 0,
+            key: lookup_key(e),
+        };
+        let mut cache = HashMap::new();
+        cache.insert("my-mod".to_owned(), release(&catalog.mods[0], "1.0"));
+        cache.insert("other".to_owned(), release(&catalog.mods[1], "2.0"));
+        let mut manifest = Manifest::default();
+        assert!(adopt_into(&catalog, &f.roots, &mut manifest, &cache));
+        let item = &manifest.items["my-mod"];
+        assert!(item.adopted);
+        assert_eq!(item.version, "1.0");
+        let paths: Vec<&str> = item.files.iter().map(|r| r.path.as_str()).collect();
+        assert_eq!(paths, ["plugins/my-mod.asi", "scripts/my_mod.luau"]);
+        assert!(
+            !manifest.items.contains_key("other"),
+            "nothing of it is there"
+        );
+        // Taken in once; a newer release is then an update.
+        assert!(!adopt_into(&catalog, &f.roots, &mut manifest, &cache));
+        // Removing it deletes its files, so it is not taken in again.
+        for record in &manifest.items["my-mod"].files.clone() {
+            drop_found(&f.roots, &manifest, "my-mod", record).unwrap();
+        }
+        assert!(!f.roots.plugins.join("my-mod.asi").exists());
+        manifest.items.remove("my-mod");
+        assert!(!adopt_into(&catalog, &f.roots, &mut manifest, &cache));
     }
 
     #[test]

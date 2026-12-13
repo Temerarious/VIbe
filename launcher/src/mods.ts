@@ -151,8 +151,13 @@ function storeButtons(item: StoreItem, store: StoreView, busyId: string | null, 
   if (!item.installed) {
     buttons.push(`<button type="button" class="btn sm primary" id="store-install-${esc(item.id)}" data-action="store-install" data-store-id="${esc(item.id)}"${disabled(blocked)}${blocked ? ` title="${esc(why)}"` : ''}>${icons.download}${esc(t('Install'))}</button>`)
   } else {
+    // The install button stays in its place: locked and reading Installed
+    // while the version is current, unlocked as Update when a newer release
+    // is found (the update replaces the mod's files).
     if (item.update) {
       buttons.push(`<button type="button" class="btn sm primary" id="store-install-${esc(item.id)}" data-action="store-install" data-store-id="${esc(item.id)}"${disabled(blocked)}>${icons.refresh}${esc(t('Update'))}</button>`)
+    } else {
+      buttons.push(`<button type="button" class="btn sm store-installed" id="store-install-${esc(item.id)}" disabled aria-disabled="true" title="${esc(t('Installed {0}', item.installed))}">${icons.check}${esc(t('Installed'))}</button>`)
     }
     buttons.push(`<button type="button" class="btn sm" id="store-remove-${esc(item.id)}" data-action="store-remove" data-store-id="${esc(item.id)}"${disabled(false)}>${esc(t('Remove'))}</button>`)
   }
