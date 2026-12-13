@@ -73,9 +73,20 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create $env:TAG `
-            dist/VIbe-Setup.exe dist/vibe-win64.zip dist/SHA256SUMS.txt `
-            --repo '${{ github.repository }}' `
-            --target '${{ github.sha }}' `
-            --title "VIbe $env:TAG" `
-            --notes-file RELEASE_NOTES.md
+          # A release made on GitHub first (with its tag) gets the files;
+          # otherwise the release is made here.
+          gh release view $env:TAG --repo '${{ github.repository }}' 2>$null | Out-Null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $env:TAG `
+              dist/VIbe-Setup.exe dist/vibe-win64.zip dist/SHA256SUMS.txt `
+              --repo '${{ github.repository }}' --clobber
+            if ($LASTEXITCODE -ne 0) { throw 'Upload failed.' }
+            gh release edit $env:TAG --repo '${{ github.repository }}' --title "VIbe $env:TAG" --notes-file RELEASE_NOTES.md
+          } else {
+            gh release create $env:TAG `
+              dist/VIbe-Setup.exe dist/vibe-win64.zip dist/SHA256SUMS.txt `
+              --repo '${{ github.repository }}' `
+              --target '${{ github.sha }}' `
+              --title "VIbe $env:TAG" `
+              --notes-file RELEASE_NOTES.md
+          }

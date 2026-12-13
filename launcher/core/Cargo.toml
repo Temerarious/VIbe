@@ -1,7 +1,7 @@
 [package]
 name = "VIbe-launcher-core"
 description = "The VIbe launcher's backend: paths, PC checks, runtime downloads, settings, bindings, mods, save import, updates and starting the layer. Adapted from The VTLE Project Umbrella's launcher backend."
-version = "1.0.3"
+version = "1.0.4"
 edition = "2024"
 rust-version = "1.88"
 license = "GPL-3.0-or-later"
