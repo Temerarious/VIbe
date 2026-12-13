@@ -6,7 +6,7 @@ An independent compatibility layer project bundled with a user friendly launcher
 
 Get `VIbe-Setup.exe` from the [latest release](https://github.com/Temerarious/VIbe/releases/latest). It installs VIbe and its launcher into your user folder (`C:\Users\User\AppData\Local\Programs\VIbe`); no administrator rights are needed. The release also has `vibe-win64.zip` (the same programs, portable) and the source as a zip.
 
-VIbe needs your own copy of the title's files. Nothing from any game is in this repository or in a release (see [docs/asset-policy.md](docs/asset-policy.md)).
+Nothing from any game is in this repository or in a release (see [docs/asset-policy.md](docs/asset-policy.md)).
 
 ## Verify it yourself
 
@@ -30,7 +30,7 @@ The programs, `VIbe-Setup.exe` and `SHA256SUMS.txt` are written to `dist\`.
 
 ## Credits
 
-The layer is the work of The VTLE Project Umbrella. External tools and runtimes keep their own credits and licenses: see `third-party/`, `crates/VIbe-gpu/d3d12ma/` and the launcher's Download manager.
+External tools and runtimes keep their own credits and licenses: see `third-party/`, `crates/VIbe-gpu/d3d12ma/` and the launcher's Download manager.
 
 ## License
 
