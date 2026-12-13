@@ -41,11 +41,11 @@ pub const BYTES: usize = (PITCH * HEIGHT) as usize;
 const LONGEST: Duration = Duration::from_secs(5);
 
 struct Shown {
-    pixels: Arc<Vec<u8>>,
+    pixels: Option<Arc<Vec<u8>>>,
     until: Option<Instant>,
 }
 
-static SHOWN: Mutex<Shown> = Mutex::new(Shown { pixels: Arc::new(Vec::new()), until: None });
+static SHOWN: Mutex<Shown> = Mutex::new(Shown { pixels: None, until: None });
 /// Counts the pictures given, for the mod to tell them apart.
 static GIVEN: AtomicU64 = AtomicU64::new(0);
 /// Counts the copies made onto the screen (for the mod's checks).
@@ -59,7 +59,7 @@ pub fn give(pixels: &[u8]) -> u64 {
         return 0;
     }
     let pixels = Arc::new(pixels.to_vec());
-    SHOWN.lock().unwrap_or_else(|e| e.into_inner()).pixels = pixels;
+    SHOWN.lock().unwrap_or_else(|e| e.into_inner()).pixels = Some(pixels);
     GIVEN.fetch_add(1, Ordering::Relaxed) + 1
 }
 
@@ -75,7 +75,10 @@ pub fn hold(ms: u32) {
 fn held() -> Option<Arc<Vec<u8>>> {
     let shown = SHOWN.lock().unwrap_or_else(|e| e.into_inner());
     let until = shown.until?;
-    (Instant::now() < until && shown.pixels.len() == BYTES).then(|| shown.pixels.clone())
+    if Instant::now() >= until {
+        return None;
+    }
+    shown.pixels.clone()
 }
 
 /// Whether a picture is held: the title is then kept from the phone's
