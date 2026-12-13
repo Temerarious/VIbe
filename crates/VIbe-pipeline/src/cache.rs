@@ -142,7 +142,7 @@ impl Cache {
             }
         }
         // The newest first.
-        entries.sort_by(|a, b| b.0.cmp(&a.0));
+        entries.sort_by_key(|e| std::cmp::Reverse(e.0));
         for (when, bytes, path) in entries {
             let young = now.duration_since(when).unwrap_or_default() < PRUNE_SPARES;
             if young || out.kept_bytes + bytes <= keep_bytes {
