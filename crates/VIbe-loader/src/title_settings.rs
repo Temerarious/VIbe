@@ -1118,6 +1118,38 @@ fn report_now(
     }
 }
 
+/// The ids of this process's threads but the caller's.
+#[cfg(windows)]
+fn other_threads() -> Vec<u32> {
+    use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE};
+    use windows_sys::Win32::System::Diagnostics::ToolHelp::{
+        CreateToolhelp32Snapshot, TH32CS_SNAPTHREAD, THREADENTRY32, Thread32First, Thread32Next,
+    };
+    use windows_sys::Win32::System::Threading::{GetCurrentProcessId, GetCurrentThreadId};
+    // SAFETY: plain queries and a snapshot of this process's threads.
+    let (me, process, snapshot) =
+        unsafe { (GetCurrentThreadId(), GetCurrentProcessId(), CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0)) };
+    if snapshot == INVALID_HANDLE_VALUE {
+        return Vec::new();
+    }
+    let mut ids = Vec::new();
+    // SAFETY: zeroed is a valid THREADENTRY32; its size is set before use.
+    let mut entry: THREADENTRY32 = unsafe { std::mem::zeroed() };
+    entry.dwSize = size_of::<THREADENTRY32>() as u32;
+    // SAFETY: `snapshot` is open; `entry` is sized.
+    let mut more = unsafe { Thread32First(snapshot, &mut entry) } != 0;
+    while more {
+        if entry.th32OwnerProcessID == process && entry.th32ThreadID != me {
+            ids.push(entry.th32ThreadID);
+        }
+        // SAFETY: as above.
+        more = unsafe { Thread32Next(snapshot, &mut entry) } != 0;
+    }
+    // SAFETY: we opened it.
+    unsafe { CloseHandle(snapshot) };
+    ids
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1276,36 +1308,4 @@ mod tests {
         assert_eq!(descriptor_near(&stock, DESCRIPTORS.0 + 0x48), Some(("graphicsAsyncCompute", 8)));
         assert_eq!(descriptor_near(&stock, DESCRIPTORS.0 + 0x10), None);
     }
-}
-
-/// The ids of this process's threads but the caller's.
-#[cfg(windows)]
-fn other_threads() -> Vec<u32> {
-    use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE};
-    use windows_sys::Win32::System::Diagnostics::ToolHelp::{
-        CreateToolhelp32Snapshot, TH32CS_SNAPTHREAD, THREADENTRY32, Thread32First, Thread32Next,
-    };
-    use windows_sys::Win32::System::Threading::{GetCurrentProcessId, GetCurrentThreadId};
-    // SAFETY: plain queries and a snapshot of this process's threads.
-    let (me, process, snapshot) =
-        unsafe { (GetCurrentThreadId(), GetCurrentProcessId(), CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0)) };
-    if snapshot == INVALID_HANDLE_VALUE {
-        return Vec::new();
-    }
-    let mut ids = Vec::new();
-    // SAFETY: zeroed is a valid THREADENTRY32; its size is set before use.
-    let mut entry: THREADENTRY32 = unsafe { std::mem::zeroed() };
-    entry.dwSize = size_of::<THREADENTRY32>() as u32;
-    // SAFETY: `snapshot` is open; `entry` is sized.
-    let mut more = unsafe { Thread32First(snapshot, &mut entry) } != 0;
-    while more {
-        if entry.th32OwnerProcessID == process && entry.th32ThreadID != me {
-            ids.push(entry.th32ThreadID);
-        }
-        // SAFETY: as above.
-        more = unsafe { Thread32Next(snapshot, &mut entry) } != 0;
-    }
-    // SAFETY: we opened it.
-    unsafe { CloseHandle(snapshot) };
-    ids
 }

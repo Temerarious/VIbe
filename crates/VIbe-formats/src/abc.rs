@@ -96,7 +96,9 @@ impl Code {
     pub fn pushstring(self, string: u32) -> Self {
         self.op_u30(0x2C, string)
     }
+    /// The bytecode's `not` instruction (named after it, not `std::ops::Not`).
     #[must_use]
+    #[allow(clippy::should_implement_trait)]
     pub fn not(self) -> Self {
         self.op(0x96)
     }
@@ -481,7 +483,7 @@ mod tests {
         // The script: depth 1 to 9, the seven ancestors pushed and popped.
         let script = at(&[2, 1, 1, 9]).unwrap();
         let code = &body[script + 5..];
-        assert_eq!(code.iter().filter(|&&op| op == 0x30).count() >= 8, true);
+        assert!(code.iter().filter(|&&op| op == 0x30).count() >= 8);
         assert!(at(&[0x1D; 7]).is_some());
     }
 

@@ -1,4 +1,6 @@
 //! Ultrawide and any-resolution support, built into VIbe.
+// The crate and some of its tests are named after VIbe; CI denies warnings.
+#![allow(non_snake_case)]
 //!
 //! This is The VTLE Project Umbrella's ultrawide mod (v0.1.9), vendored as a library
 //! with local changes for the options directory, image selection, VIbe's

@@ -8,7 +8,7 @@ exclude = ["launcher"]
 [workspace.package]
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.88"
+rust-version = "1.89"
 license = "GPL-3.0-or-later"
 publish = false
 
@@ -54,6 +54,9 @@ mimalloc = { version = "0.1.52", default-features = false }
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "deny"
 unused_must_use = "deny"
+# The crates are named after VIbe (`VIbe-core` and so on), which rustc's
+# naming lint reports for every crate; CI denies warnings.
+non_snake_case = "allow"
 
 [workspace.lints.clippy]
 all = { level = "warn", priority = -1 }
