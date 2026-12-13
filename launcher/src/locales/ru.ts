@@ -1372,4 +1372,5 @@ export default {
   "Working…": "Выполняется…",
   "by {0}": "автор: {0}",
   "{0} store mods use it.": "Его используют модов из магазина: {0}.",
+  "Cannot run beside {0}": "Не работает вместе с {0}",
 } satisfies Record<string, string>

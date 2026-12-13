@@ -1114,4 +1114,5 @@ export default {
   "Working…": "Çalışıyor…",
   "by {0}": "{0} tarafından",
   "{0} store mods use it.": "{0} mağaza modu bunu kullanıyor.",
+  "Cannot run beside {0}": "{0} ile birlikte çalışmaz",
 } satisfies Record<string, string>

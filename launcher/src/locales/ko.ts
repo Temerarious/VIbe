@@ -1328,4 +1328,5 @@ export default {
   "Working…": "작업 중…",
   "by {0}": "제작: {0}",
   "{0} store mods use it.": "스토어 모드 {0}개가 사용합니다.",
+  "Cannot run beside {0}": "{0}와(과) 함께 실행할 수 없음",
 } satisfies Record<string, string>

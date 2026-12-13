@@ -1356,4 +1356,5 @@ export default {
   "Working…": "En cours…",
   "by {0}": "par {0}",
   "{0} store mods use it.": "{0} mods de la boutique l’utilisent.",
+  "Cannot run beside {0}": "Incompatible avec {0}",
 } satisfies Record<string, string>

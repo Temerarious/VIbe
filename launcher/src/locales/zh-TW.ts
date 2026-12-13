@@ -1354,4 +1354,5 @@ export default {
   "Working…": "處理中…",
   "by {0}": "作者：{0}",
   "{0} store mods use it.": "{0} 個商店模組使用它。",
+  "Cannot run beside {0}": "無法與 {0} 同時執行",
 } satisfies Record<string, string>

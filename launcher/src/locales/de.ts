@@ -1114,4 +1114,5 @@ export default {
   "Working…": "Wird ausgeführt…",
   "by {0}": "von {0}",
   "{0} store mods use it.": "{0} Store-Mods nutzen ihn.",
+  "Cannot run beside {0}": "Läuft nicht neben {0}",
 } satisfies Record<string, string>

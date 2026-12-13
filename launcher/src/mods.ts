@@ -99,7 +99,7 @@ export interface StoreItem {
   id: string; name: string; author: string; summary: string; repo: string
   needs: string[]; provides: string | null
   installed: string | null; latest: string | null; published: string | null; notes: string | null
-  update: boolean; present: boolean; missing: string[]
+  update: boolean; present: boolean; missing: string[]; conflicts: string[]
 }
 export interface StoreView {
   catalog: string; found: boolean; ready: boolean
@@ -143,12 +143,13 @@ function progressText(progress: StoreProgress | undefined): string {
 
 function storeButtons(item: StoreItem, store: StoreView, busyId: string | null, locked: boolean): string {
   const off = locked || busyId !== null || !store.ready
-  const blocked = item.missing.length > 0
+  const blocked = item.missing.length > 0 || item.conflicts.length > 0
   const needs = item.missing.map(need => loaderName(store, need)).join(', ')
+  const why = item.conflicts.length ? t('Cannot run beside {0}', item.conflicts.join(', ')) : t('Needs {0} first', needs)
   const disabled = (reason: boolean) => (off || reason ? ' disabled' : '')
   const buttons: string[] = []
   if (!item.installed) {
-    buttons.push(`<button type="button" class="btn sm primary" id="store-install-${esc(item.id)}" data-action="store-install" data-store-id="${esc(item.id)}"${disabled(blocked)}${blocked ? ` title="${esc(t('Needs {0} first', needs))}"` : ''}>${icons.download}${esc(t('Install'))}</button>`)
+    buttons.push(`<button type="button" class="btn sm primary" id="store-install-${esc(item.id)}" data-action="store-install" data-store-id="${esc(item.id)}"${disabled(blocked)}${blocked ? ` title="${esc(why)}"` : ''}>${icons.download}${esc(t('Install'))}</button>`)
   } else {
     if (item.update) {
       buttons.push(`<button type="button" class="btn sm primary" id="store-install-${esc(item.id)}" data-action="store-install" data-store-id="${esc(item.id)}"${disabled(blocked)}>${icons.refresh}${esc(t('Update'))}</button>`)
@@ -173,7 +174,8 @@ function storeCard(item: StoreItem, store: StoreView, logo: string, busyId: stri
   const badges = item.needs.map(need => {
     const missing = item.missing.includes(need)
     return `<span class="store-badge${missing ? ' missing' : ''}" title="${esc(missing ? t('Not installed yet') : t('Installed'))}">${esc(t('Needs {0}', loaderName(store, need)))}</span>`
-  }).join('')
+  }).join('') + item.conflicts.map(name =>
+    `<span class="store-badge missing">${esc(t('Cannot run beside {0}', name))}</span>`).join('')
   const state = item.update
     ? `<span class="store-state update">${esc(t('Update available'))}</span>`
     : item.installed ? `<span class="store-state ok">${icons.check}${esc(t('Installed'))}</span>` : ''

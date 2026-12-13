@@ -99,12 +99,18 @@ struct Entry {
     shared: Vec<String>,
     #[serde(default)]
     replace: Vec<String>,
+    /// Loaders (`vicehook`, ...) or store ids this mod cannot run beside.
+    #[serde(default)]
+    conflicts: Vec<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
 struct Place {
     from: String,
     to: String,
+    /// A new name for the file (`dxgi.dll` placed as `mods/Menu.dll`).
+    #[serde(default, rename = "as")]
+    rename: Option<String>,
 }
 
 fn valid_repo(repo: &str) -> bool {
@@ -179,6 +185,9 @@ fn load_catalog(base: &Path) -> Result<Option<Catalog>> {
         }
         for rule in &entry.place {
             root_of(&rule.to)?;
+            if let Some(name) = &rule.rename {
+                ensure!(mods::safe_name(name), "Invalid new name for {}", entry.id);
+            }
         }
     }
     Ok(Some(catalog))
@@ -510,6 +519,8 @@ pub struct ItemView {
     pub present: bool,
     /// Needs not met yet.
     pub missing: Vec<String>,
+    /// What is installed that this mod cannot run beside.
+    pub conflicts: Vec<String>,
 }
 
 fn present(config: &Config, provides: &str) -> bool {
@@ -526,6 +537,36 @@ fn present(config: &Config, provides: &str) -> bool {
         }),
         _ => false,
     }
+}
+
+/// The names of what is installed that `entry` cannot run beside: a loader
+/// it lists (found however it got there) or another store mod.
+fn conflicting(catalog: &Catalog, entry: &Entry, config: &Config, manifest: &Manifest) -> Vec<String> {
+    let name = |id: &str| catalog.find(id).map_or(id.to_owned(), |e| e.name.clone());
+    let mut found: Vec<String> = entry
+        .conflicts
+        .iter()
+        .filter(|c| present(config, c) || manifest.items.contains_key(c.as_str()))
+        .map(|c| {
+            catalog
+                .components
+                .iter()
+                .find(|e| e.provides.as_deref() == Some(c.as_str()))
+                .map_or_else(|| name(c), |e| e.name.clone())
+        })
+        .collect();
+    // Conflicts go both ways: an installed mod that lists this one.
+    for other in catalog.components.iter().chain(&catalog.mods) {
+        if other.id != entry.id
+            && manifest.items.contains_key(&other.id)
+            && (other.conflicts.contains(&entry.id)
+                || entry.provides.as_ref().is_some_and(|p| other.conflicts.contains(p)))
+            && !found.contains(&other.name)
+        {
+            found.push(other.name.clone());
+        }
+    }
+    found
 }
 
 pub fn view(base: &Path, config: &Config, refresh: bool) -> Result<StoreView> {
@@ -586,6 +627,11 @@ pub fn view(base: &Path, config: &Config, refresh: bool) -> Result<StoreView> {
     let item = |entry: &Entry| {
         let release = cache.get(&entry.id).filter(|r| r.key == lookup_key(entry));
         let installed = manifest.items.get(&entry.id).map(|i| i.version.clone());
+        let conflicts = if installed.is_some() {
+            Vec::new()
+        } else {
+            conflicting(&catalog, entry, config, &manifest)
+        };
         let missing = entry
             .needs
             .iter()
@@ -607,6 +653,7 @@ pub fn view(base: &Path, config: &Config, refresh: bool) -> Result<StoreView> {
             notes: release.map(|r| r.notes.clone()).filter(|s| !s.is_empty()),
             present: entry.provides.as_deref().is_some_and(|p| present(config, p)),
             missing,
+            conflicts,
         }
     };
     Ok(StoreView {
@@ -832,7 +879,7 @@ fn layout(entry: &Entry, paths: &[String]) -> Result<Vec<(usize, Root, Vec<Strin
             if pattern.last() == Some(&"**") && !pattern[..pattern.len() - 1].contains(&"**") {
                 rel.extend(parts[pattern.len() - 1..].iter().cloned());
             } else {
-                rel.push(parts.last().cloned().unwrap_or_default());
+                rel.push(rule.rename.clone().unwrap_or_else(|| parts.last().cloned().unwrap_or_default()));
             }
             out.push((*index, root, rel));
         }
@@ -1031,12 +1078,21 @@ fn choose_assets<'a>(entry: &Entry, release: &'a Release) -> Result<Vec<(usize, 
             zips.into_iter().take(1).collect()
         }
     } else {
-        release
+        // The first pattern that matches wins, so a list can name a
+        // preferred download and then a fallback.
+        entry
             .assets
             .iter()
-            .enumerate()
-            .filter(|(_, a)| entry.assets.iter().any(|p| glob(p, &a.name)) && !unwanted(&a.name))
-            .collect()
+            .map(|p| {
+                release
+                    .assets
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, a)| glob(p, &a.name) && !unwanted(&a.name))
+                    .collect::<Vec<_>>()
+            })
+            .find(|found| !found.is_empty())
+            .unwrap_or_default()
     };
     ensure!(
         !picked.is_empty(),
@@ -1165,6 +1221,11 @@ pub fn install(app: &AppHandle, base: &Path, config: &Config, id: &str) -> Resul
                 .map_or(need.as_str(), |c| c.name.as_str());
             bail!("{} needs {loader}. Install {loader} first.", entry.name);
         }
+    }
+    let manifest = load_manifest(&roots.runner)?;
+    let conflicts = conflicting(&catalog, &entry, config, &manifest);
+    if !manifest.items.contains_key(&entry.id) && !conflicts.is_empty() {
+        bail!("{} cannot run beside {}. Remove that first.", entry.name, conflicts.join(", "));
     }
     let client = client(Duration::from_secs(600))?;
     progress(app, id, "check", 0, 0);
@@ -1539,6 +1600,36 @@ mod tests {
             placed(&branch, &["Repo-abc/mod/lead.asi", "Repo-abc/mod/winmm.dll", "Repo-abc/Install.cmd"]),
             ["Plugins:lead.asi"]
         );
+    }
+
+    #[test]
+    fn a_rule_can_rename_a_file() {
+        let e = entry(
+            r#"{"id":"a","name":"A","repo":"o/r","place":[
+            {"from":"proxy.dll","to":"mods","as":"Menu.dll"},{"from":"data/**","to":"mods/data"}]}"#,
+        );
+        assert_eq!(
+            placed(&e, &["proxy.dll", "data/x.json", "Install.cmd"]),
+            ["Mods:Menu.dll", "Mods:data/x.json"]
+        );
+    }
+
+    #[test]
+    fn the_first_asset_pattern_that_matches_wins() {
+        let e = entry(r#"{"id":"a","name":"A","repo":"o/r","assets":["Mod-*-plain.zip","Mod-*-full.zip"]}"#);
+        let asset = |name: &str| Asset { name: name.into(), url: String::new(), size: 0 };
+        let release = Release {
+            version: "1".into(),
+            published: String::new(),
+            notes: String::new(),
+            assets: vec![asset("Mod-1-full.zip"), asset("Mod-1-plain.zip"), asset("SHA256SUMS.txt")],
+            etag: None,
+            fetched: 0,
+            key: String::new(),
+        };
+        let picked = choose_assets(&e, &release).unwrap();
+        assert_eq!(picked.len(), 1);
+        assert_eq!(picked[0].1.name, "Mod-1-plain.zip");
     }
 
     #[test]
