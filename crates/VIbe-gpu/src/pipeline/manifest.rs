@@ -1,5 +1,5 @@
 //! The warm manifest: for each title pipeline made in an earlier run of the
-//! same build, the name of its blob on disk (`super::blobs::name`), so that a
+//! same pipeline source, the name of its blob on disk (`super::blobs::name`), so that a
 //! start after the first passes over a pipeline made only for its blob
 //! (`super::make`, `Pending::make`) without translating its shaders or
 //! describing its host pipeline (`HostPipeline::new`) to learn that name.
@@ -10,8 +10,9 @@
 //!
 //! A blob's name is a hash of the host description, which follows from the
 //! title pipeline's key only for one build of everything between them: the
-//! executable (translator, root signatures, the host's description of the
-//! state), the translation's settings ([`translation_settings`]), the
+//! source of the translator and of the host's description of a pipeline
+//! (root signatures, the state; `VIbe_PIPELINE_SOURCE_ID` from `build.rs`,
+//! which leaves out the overlay), the translation's settings ([`translation_settings`]), the
 //! screen effects left out (`crate::shader_cache::postfx_asked`), the
 //! shader replacements, the static samplers' places (`super::samplers`), the
 //! host's D3D12 runtime and the environment's switches. The file holds a hash
@@ -464,11 +465,13 @@ fn to_hex(bytes: &[u8; 16]) -> String {
 struct Parts {
     /// The blobs' folder (adapter, driver and PIX mode, or vkd3d-proton's host).
     dir: Vec<u8>,
-    /// The executable's hash: the translator, the host's description of a
-    /// pipeline and every other compiled part.
-    exe: [u8; 32],
+    /// The source a blob's name follows from: the shader translator and the
+    /// crates that describe a host pipeline (`VIbe_PIPELINE_SOURCE_ID`, from
+    /// `build.rs`). A build that changes only the overlay or the launcher has
+    /// the same, and keeps the manifest.
+    code: &'static [u8],
     /// The translation's settings ([`translation_settings`]); its sources
-    /// are in [`Parts::exe`].
+    /// are in [`Parts::code`].
     translation: [u8; 32],
     /// The screen effects left out (`crate::shader_cache::postfx_asked`):
     /// given by the settings file, not the environment, they change the
@@ -495,7 +498,7 @@ impl Parts {
         };
         part(VERSION);
         part(&self.dir);
-        part(&self.exe);
+        part(self.code);
         part(&self.translation);
         let postfx = self.postfx;
         part(&[postfx.vignette, postfx.gradient, postfx.dof, postfx.heat_haze].map(u8::from));
@@ -514,21 +517,14 @@ impl Parts {
     }
 }
 
-/// This run's identity, `None` (no manifest) if the executable cannot be read.
+/// This run's identity, `None` (no manifest) without a host.
 fn identity_now(dir: &Path) -> Option<[u8; IDENTITY]> {
-    let exe = match exe_hash() {
-        Ok(exe) => exe,
-        Err(e) => {
-            tracing::warn!(error = %e, "pipeline warm manifest: off, the executable cannot be read");
-            return None;
-        }
-    };
     // Key the same active shadow variant as the pipeline workers. Without a
     // selected adapter there is no reliable replacement identity to reuse.
     crate::host::host()?;
     let parts = Parts {
         dir: dir.as_os_str().as_encoded_bytes().to_vec(),
-        exe,
+        code: SOURCE_ID.as_bytes(),
         translation: translation_settings(),
         // The settings file is read before the title runs (`VIbe_hle::settings::load`),
         // so before its first pipeline loads the manifest (`make::listed`).
@@ -579,12 +575,8 @@ fn translation_settings_for(float_bits: u32) -> [u8; 32] {
     *hash.finalize().as_bytes()
 }
 
-fn exe_hash() -> io::Result<[u8; 32]> {
-    let file = File::open(std::env::current_exe()?)?;
-    let mut hash = blake3::Hasher::new();
-    hash.update_reader(file)?;
-    Ok(*hash.finalize().as_bytes())
-}
+/// The identity of the source the blobs' names follow from (`build.rs`).
+const SOURCE_ID: &str = env!("VIbe_PIPELINE_SOURCE_ID");
 
 /// The loaded module `name`: its path and the bytes of its file, or that it
 /// is not loaded.
@@ -657,7 +649,7 @@ mod tests {
     fn parts() -> Parts {
         Parts {
             dir: b"F:/cache/pipelines/blobs".to_vec(),
-            exe: [1; 32],
+            code: b"source one",
             translation: [2; 32],
             postfx: Strips::default(),
             diagnostics: false,
@@ -680,7 +672,7 @@ mod tests {
         type Flip = fn(&mut Parts);
         let flips: [(&str, Flip); 16] = [
             ("dir", |p| p.dir.push(b'2')),
-            ("exe", |p| p.exe[31] ^= 1),
+            ("source", |p| p.code = b"source two"),
             ("translation settings", |p| p.translation[0] ^= 1),
             ("depth of field left out", |p| p.postfx.dof = true),
             ("vignette left out", |p| p.postfx.vignette = true),

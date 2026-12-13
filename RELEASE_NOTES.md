@@ -1,6 +1,6 @@
-VIbe 1.0.1
+VIbe 1.0.2
 
-- Fixes a crash on the first frame in 1.0.0 (0xC0000409): the start-up mark's place had no slot in the overlay's cache.
+- The pipeline warm manifest is now tied to the source of the shader translator and of the host's pipeline descriptions, not to the whole VIbe.exe. An update that changes only the overlay or the launcher keeps the manifest from the run before, so the startup does not prepare every pipeline again. (The first run of 1.0.2 builds a new manifest.)
 
 Files:
 - **VIbe-Setup.exe**: installs VIbe and its launcher (per user, no administrator rights).
