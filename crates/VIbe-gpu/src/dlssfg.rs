@@ -261,6 +261,8 @@ pub fn ask(count: u32) -> u32 {
 /// Asks for a generator (1 DLSS, 2 FSR, 3 XeSS; `None`: the default, DLSS
 /// where it can generate, else FSR), from any thread at any time; taken at the
 /// title's next present (XeSS is picked up at startup by [`crate::xefg`]).
+// Not `unwrap_or_default`: a number outside 1 to 3 is the default too.
+#[allow(clippy::manual_unwrap_or_default)]
 pub fn ask_generator(which: Option<u32>) {
     ASKED_GENERATOR.store(
         match which {

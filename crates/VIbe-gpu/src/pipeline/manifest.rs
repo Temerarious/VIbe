@@ -764,13 +764,15 @@ fn module_bytes(path: &Path) -> std::io::Result<[u8; 32]> {
 
 /// Whether the variable `key` may change what a pipeline is described as.
 fn affects_blobs(key: &OsStr) -> bool {
+    // Windows names are case-insensitive, and VIbe's own are mixed-case
+    // (`VIbe_`): every comparison is made on upper case.
     let key = key.to_string_lossy().to_ascii_uppercase();
-    (key.starts_with("VIbe_") || key.starts_with("VKD3D_"))
+    (key.starts_with("VIBE_") || key.starts_with("VKD3D_"))
         // translation_settings_for already hashes the selected pass mask.
         // For example, RX 9070 auto and an explicit "on" emit the same DXIL.
-        && key != "VIbe_AMD_FAST_FP"
-        && !RUNTIME_ONLY.contains(&key.as_str())
-        && !RUNTIME_ONLY_PREFIXES.iter().any(|prefix| key.starts_with(prefix))
+        && !key.eq_ignore_ascii_case("VIbe_AMD_FAST_FP")
+        && !RUNTIME_ONLY.iter().any(|knob| knob.eq_ignore_ascii_case(&key))
+        && !RUNTIME_ONLY_PREFIXES.iter().any(|prefix| key.starts_with(&prefix.to_ascii_uppercase()))
 }
 
 /// Those of `vars` that [`affects_blobs`], sorted by name and value.
@@ -850,11 +852,11 @@ mod tests {
             "VIbe_PIPELINE_WAIT_MS", "VIbe_PIPELINE_HOLD_PRIORITY", "VIbe_WORKER_STACK_MB", "VIbe_LOG",
             "VIbe_LOG_FILE", "VIbe_CARD_TIMES", "VIbe_WARM_MANIFEST", "VIbe_HIDE_PIPELINE_BANNER",
             "VIbe_GAME_LANGUAGE", "VIbe_WEATHER_FIX", "VIbe_VSYNC", "VIbe_NO_TEARING", "VIbe_log", "PATH", "VIbeX",
-            "VIbe_SHADER_REPLACE", "VKD3D_CONFIG", "VIbe_PRELOADX", "VIbe_Pipeline_Blobs",
+            "VIbe_SHADER_REPLACE", "VKD3D_CONFIG", "VIbe_PRELOADX", "vibe_Pipeline_Blobs",
         ];
         let env = blob_env(vars.iter().rev().map(|k| (OsString::from(k), OsString::from("v"))));
         let names: Vec<&[u8]> = env.iter().map(|(k, _)| k.as_slice()).collect();
-        assert_eq!(names, [&b"VIbe_PRELOADX"[..], b"VIbe_SHADER_REPLACE", b"VIbe_Pipeline_Blobs", b"VKD3D_CONFIG"]);
+        assert_eq!(names, [&b"VIbe_PRELOADX"[..], b"VIbe_SHADER_REPLACE", b"VKD3D_CONFIG", b"vibe_Pipeline_Blobs"]);
     }
 
     #[test]

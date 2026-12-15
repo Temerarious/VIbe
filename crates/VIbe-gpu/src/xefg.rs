@@ -210,6 +210,8 @@ fn resolve_xess_dir() -> Result<std::path::PathBuf, String> {
     Err("VIbe_XESS_PATH unset (and libxess_fg.dll/libxell.dll not found beside exe or in xess\\)".to_owned())
 }
 
+// Each field's type names the transmute's target (the `f!` macro).
+#[allow(clippy::missing_transmute_annotations)]
 fn load() -> Result<Api, String> {
     use windows_sys::Win32::System::LibraryLoader::{GetProcAddress, LOAD_WITH_ALTERED_SEARCH_PATH, LoadLibraryExW};
     let dir = resolve_xess_dir()?;

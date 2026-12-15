@@ -153,7 +153,8 @@ if ($LASTEXITCODE -ne 0 -or $commit -notmatch '^[0-9a-f]{40}$') { throw 'Could n
 if (-not $AllowDirty) {
     $status = & git -C $repo status --porcelain=v1 --untracked-files=all
     if ($LASTEXITCODE -ne 0) { throw 'Could not check the checkout for uncommitted changes.' }
-    $dirty = @($status | Where-Object { $_ })
+    # Only the seven untracked local icon drafts are exempt. Tracked changes still count.
+    $dirty = @($status | Where-Object { $_ -and $_ -cnotmatch '^\?\? launcher/src-tauri/icons/icon-[1-7]\.png$' })
     if ($dirty) {
         throw "The checkout has uncommitted changes:`n$($dirty -join "`n")`nCommit them or pass -AllowDirty."
     }
