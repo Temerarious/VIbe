@@ -135,7 +135,7 @@ fn prepare(caller: Caller) {
     let Some(host) = crate::host::host() else {
         return;
     };
-    let Some(order) = candidates(&MIPS, &sparse.ids, caller) else {
+    let Some(order) = candidates_in(&MIPS, &sparse.ids, Some(&sparse.taken), caller) else {
         return;
     };
     #[cfg(feature = "replay")]
@@ -219,7 +219,26 @@ fn users_all_shown(store: &Store, g: &Group) -> bool {
     }
 }
 
+#[cfg(test)]
 fn candidates(lock: &RwLock<Option<Mips>>, sparse: &[u64], caller: Caller) -> Option<Vec<Group>> {
+    candidates_in(lock, sparse, None, caller)
+}
+
+/// The textures to move out of the sparse heaps `sparse`, by heap. With
+/// `taken` (the bytes each heap holds, by rank), only those of heaps that
+/// the moves would empty: a heap that keeps one texture that cannot move
+/// (one being changed, a loaded one in use, a texture of the title's
+/// placed views, which this store does not hold) is never given back, and
+/// moving the rest of it only copies textures on the card for nothing. The
+/// release runs of 14-15 December moved 4.6 and 7.2 GB in 35 minutes over
+/// the target while the card's use stayed there and the card's time a frame
+/// rose. `VIbe_COMPACT_WHOLE_HEAPS=0` moves as before.
+fn candidates_in(
+    lock: &RwLock<Option<Mips>>,
+    sparse: &[u64],
+    taken: Option<&[u64]>,
+    caller: Caller,
+) -> Option<Vec<Group>> {
     let rank = |heap: u64| sparse.iter().position(|&h| h == heap);
     let mut guard = caller.acquire_read(lock)?;
     let has_sparse_kept = guard.as_ref().is_some_and(|m| {
@@ -247,6 +266,8 @@ fn candidates(lock: &RwLock<Option<Mips>>, sparse: &[u64], caller: Caller) -> Op
     let m = guard.as_ref()?;
     let mut groups: HashMap<*const Hosted, Group> = HashMap::new();
     let mut blocked = HashSet::new();
+    // Heaps that hold a texture that cannot move now.
+    let mut stuck = HashSet::new();
     for (index, slot) in m.slots.iter().enumerate() {
         let Some(r) = slot.record.as_ref() else {
             continue;
@@ -260,6 +281,7 @@ fn candidates(lock: &RwLock<Option<Mips>>, sparse: &[u64], caller: Caller) -> Op
         let key = Arc::as_ptr(hosted);
         if !movable(r, hosted) {
             blocked.insert(key);
+            stuck.insert(at);
             continue;
         }
         let group = groups.entry(key).or_insert_with(|| Group {
@@ -270,6 +292,7 @@ fn candidates(lock: &RwLock<Option<Mips>>, sparse: &[u64], caller: Caller) -> Op
         });
         if group.name != r.shown_name {
             blocked.insert(key);
+            stuck.insert(at);
         }
         group.handles.push(Member {
             handle: handle_of(index as u32, slot.generation),
@@ -277,16 +300,70 @@ fn candidates(lock: &RwLock<Option<Mips>>, sparse: &[u64], caller: Caller) -> Op
             row_epoch: r.loaded.as_ref().map(|l| l.row_epoch),
         });
     }
-    let mut order: Vec<_> = groups
-        .into_iter()
-        .filter(|(key, group)| !blocked.contains(key) && users_all_shown(&m.store, group))
-        .map(|(_, group)| group)
-        .collect();
+    let mut order = Vec::new();
+    for (key, group) in groups {
+        if !blocked.contains(&key) && users_all_shown(&m.store, &group) {
+            order.push(group);
+        } else {
+            stuck.insert(group.rank);
+        }
+    }
     drop(guard);
+    if let Some(taken) = taken
+        && whole_heaps_only()
+    {
+        let before = order.len();
+        order = emptied_heaps_only(order, &stuck, taken);
+        NOT_EMPTIED.fetch_add((before - order.len()) as u64, Relaxed);
+    }
     // Keep the continuation after a full refusal budget stable even
     // though the map groups aliases in arbitrary iteration order.
     order.sort_unstable_by_key(|group| (group.rank, group.handles[0].handle));
     Some(order)
+}
+
+/// Moves not tried, summed over the passes, because the texture's heap
+/// would not have emptied ([`candidates_in`]): the budget's line says them.
+static NOT_EMPTIED: AtomicU64 = AtomicU64::new(0);
+
+pub(crate) fn not_emptied() -> u64 {
+    NOT_EMPTIED.load(Relaxed)
+}
+
+/// `VIbe_COMPACT_WHOLE_HEAPS`: unset or anything but `0` is on.
+fn whole_heaps_only() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = std::env::var_os("VIbe_COMPACT_WHOLE_HEAPS").is_none_or(|v| v.to_str().map(str::trim) != Some("0"));
+        tracing::info!(on, "texture compaction: only heaps the moves empty (VIbe_COMPACT_WHOLE_HEAPS)");
+        on
+    })
+}
+
+/// Of `order`, the groups of heaps none of whose textures is `stuck` and
+/// whose movable textures hold at least what the heap holds (`taken`, by
+/// rank). A heap whose figure is not known (0) is left to the old rule.
+fn emptied_heaps_only(order: Vec<Group>, stuck: &HashSet<usize>, taken: &[u64]) -> Vec<Group> {
+    // The texture's size as made and its piece's size in the heap may differ
+    // by the piece's alignment: up to 64 KiB a texture is taken as the same.
+    const SLACK: u64 = 64 << 10;
+    let mut movable = vec![0u64; taken.len()];
+    let mut unknown = vec![false; taken.len()];
+    for group in &order {
+        let Some(at) = movable.get_mut(group.rank) else { continue };
+        match group.hosted.bytes() {
+            Some(bytes) => *at += bytes + SLACK,
+            None => unknown[group.rank] = true,
+        }
+    }
+    order
+        .into_iter()
+        .filter(|group| {
+            let rank = group.rank;
+            let Some(&held) = taken.get(rank) else { return true };
+            held == 0 || (!stuck.contains(&rank) && !unknown[rank] && movable[rank] >= held)
+        })
+        .collect()
 }
 
 enum Attempt {
@@ -603,6 +680,7 @@ mod refusal_tests {
             ids: ids.to_vec(),
             page: 0,
             revisions: [1; COMPACT_HEAPS],
+            taken: [0; COMPACT_HEAPS],
             pressure: Pressure::default(),
         }
     }
@@ -614,6 +692,21 @@ mod refusal_tests {
             name: None,
             handles: Vec::new(),
         }).collect()
+    }
+
+    #[test]
+    fn only_heaps_the_moves_empty_keep_their_textures() {
+        let sources: Vec<_> = (0..3).map(|i| Hosted::for_compaction_test(10 + i)).collect();
+        // No figures: the old rule, every group stays.
+        assert_eq!(emptied_heaps_only(groups(&sources), &HashSet::new(), &[0, 0, 0]).len(), 3);
+        // A heap with a texture that cannot move is left whole once its figure is known.
+        let stuck = HashSet::from([1]);
+        assert_eq!(emptied_heaps_only(groups(&sources), &stuck, &[0, 0, 0]).len(), 3);
+        let kept: Vec<_> = emptied_heaps_only(groups(&sources), &stuck, &[0, 4096, 0]).iter().map(|g| g.rank).collect();
+        assert_eq!(kept, [0, 2]);
+        // A heap whose textures' sizes are not known cannot be shown to empty.
+        let kept: Vec<_> = emptied_heaps_only(groups(&sources), &HashSet::new(), &[0, 4096, 0]).iter().map(|g| g.rank).collect();
+        assert_eq!(kept, [0, 2]);
     }
 
     #[test]

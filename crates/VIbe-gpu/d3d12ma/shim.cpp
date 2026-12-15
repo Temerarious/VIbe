@@ -475,6 +475,7 @@ extern "C" void VIbe_d3d12ma_where(Heaps* heaps, ID3D12Resource* texture, UINT64
 struct SparseStats {
     UINT64 pooled, taken, page;
     UINT64 revisions[64]; // one per returned heap, up to mips::COMPACT_HEAPS
+    UINT64 held[64];      // the bytes each returned heap holds, in the same order
 };
 static thread_local SparseStats last_sparse;
 extern "C" BOOL VIbe_d3d12ma_sparse_stats(UINT64* pooled, UINT64* taken, UINT64* page, UINT64* revisions, UINT64 count) noexcept {
@@ -483,6 +484,14 @@ extern "C" BOOL VIbe_d3d12ma_sparse_stats(UINT64* pooled, UINT64* taken, UINT64*
     *taken = last_sparse.taken;
     *page = last_sparse.page;
     std::copy_n(last_sparse.revisions, count, revisions);
+    return TRUE;
+}
+
+// The bytes each heap of the last `VIbe_d3d12ma_sparse` holds, in its order: a heap is emptied
+// by moves only when the textures moved out of it hold all of these (`crate::mips` `compact`).
+extern "C" BOOL VIbe_d3d12ma_sparse_taken(UINT64* taken, UINT64 count) noexcept {
+    if (count > 64) return FALSE;
+    std::copy_n(last_sparse.held, count, taken);
     return TRUE;
 }
 
@@ -553,7 +562,10 @@ extern "C" void VIbe_d3d12ma_sparse(Heaps* heaps, UINT64 most, UINT64* sparse, U
         }
         for (UINT64 i = last_sparse.page * cap; i < found.size() && *count < cap; ++i) {
             const auto& c = found[i];
-            if (*count < 64) last_sparse.revisions[*count] = pools[c.pool].revision;
+            if (*count < 64) {
+                last_sparse.revisions[*count] = pools[c.pool].revision;
+                last_sparse.held[*count] = c.taken;
+            }
             sparse[(*count)++] = c.heap;
         }
         return S_OK;

@@ -2551,6 +2551,7 @@ unsafe extern "C" {
     #[cfg(test)]
     fn VIbe_d3d12ma_sparse_page(scan: u64, count: u64, cap: u64) -> u64;
     fn VIbe_d3d12ma_last_refusal() -> u32;
+    fn VIbe_d3d12ma_sparse_taken(taken: *mut u64, count: u64) -> i32;
 }
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
@@ -2566,6 +2567,8 @@ struct SparseHeaps {
     // Indexed by candidate rank. Changes whenever a piece in that
     // candidate's pool is allocated, moved or actually returned.
     revisions: [u64; COMPACT_HEAPS],
+    // The bytes each candidate heap holds, by rank; 0: not known.
+    taken: [u64; COMPACT_HEAPS],
     pressure: Pressure,
 }
 
@@ -2595,12 +2598,17 @@ fn sparse_heaps() -> Option<SparseHeaps> {
     if ok == 0 || !movable_pools(pooled, taken, crate::texheap::block(), free, card_over) {
         return None;
     }
+    let mut held = [0; COMPACT_HEAPS];
+    // SAFETY: as for the stats above: one number per returned id.
+    if unsafe { VIbe_d3d12ma_sparse_taken(held.as_mut_ptr(), ids.len() as u64) } == 0 {
+        held = [0; COMPACT_HEAPS];
+    }
     let pressure = Pressure {
         level: crate::cardmem::pressure_level(),
         over_target: card_over,
         at_budget: figures.is_some_and(|(f, _)| f.used >= f.budget),
     };
-    Some(SparseHeaps { ids, page: page as usize, revisions, pressure })
+    Some(SparseHeaps { ids, page: page as usize, revisions, taken: held, pressure })
 }
 
 /// VTLE's VIbe #1008 moves the scan earlier. Only crossing the actual
@@ -2611,6 +2619,12 @@ fn compaction_pressure(figures: Option<(crate::cardmem::Figures, u64)>, always: 
         _ if always => Some(false),
         _ => None,
     }
+}
+
+/// Moves not tried, summed over the passes, because the texture's heap
+/// would not have emptied (`maintenance::candidates_in`).
+pub(crate) fn not_emptied() -> u64 {
+    maintenance::not_emptied()
 }
 
 /// The compaction since the start (the budget's line, `crate::cardmem`):
