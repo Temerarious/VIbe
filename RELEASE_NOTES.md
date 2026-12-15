@@ -1,7 +1,9 @@
-VIbe 1.0.9
+VIbe 1.0.10
 
-The Mod Store:
-- **VI:MP for VIbe** (Multiplayer) installs from the store: VI:MP's client built with VIbe Together's way to join from the game, and the ViceHook it needs. With VIbe Together 0.6.0, Lobby > VI:MP servers lists VI:MP's public servers and joins one in the game you are playing, with no VI:MP launcher. Until you pick a server it does nothing in your game.
+Long play sessions:
+- The textures the game draws into each frame are kept on the graphics card first when its memory runs short, so Windows moves textures that are only read to the PC's memory instead (`VIbe_RESIDENCY_TARGETS=0` turns this off).
+- Texture compaction only moves textures out of a heap it can then free, instead of copying textures around the card for nothing once its memory is full (`VIbe_COMPACT_WHOLE_HEAPS=0` turns this off).
+- The log's card memory summary counts both.
 
 Files:
 - **VIbe-Setup.exe**: installs VIbe and its launcher (per user, no administrator rights).
