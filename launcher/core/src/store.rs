@@ -427,13 +427,13 @@ fn get(client: &Client, url: &str, etag: Option<&str>) -> Result<Response> {
         .get(parsed)
         .header(header::ACCEPT, "application/vnd.github+json")
         .header("X-GitHub-Api-Version", "2022-11-28");
+    let signed = token.is_some();
     if let Some(token) = token {
         request = request.bearer_auth(token);
     }
     if let Some(etag) = etag {
         request = request.header(header::IF_NONE_MATCH, etag);
     }
-    let signed = token.is_some();
     let response = request.send().context("Reaching GitHub")?;
     ensure!(
         allowed_url(response.url()),
