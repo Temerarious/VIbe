@@ -100,10 +100,29 @@ export interface StoreItem {
   needs: string[]; provides: string | null
   installed: string | null; latest: string | null; published: string | null; notes: string | null
   update: boolean; present: boolean; missing: string[]; conflicts: string[]
+  category: string; manual: boolean
 }
 export interface StoreView {
   catalog: string; found: boolean; ready: boolean
-  components: StoreItem[]; mods: StoreItem[]; warnings: string[]
+  components: StoreItem[]; mods: StoreItem[]
+  categories: string[]; category: string | null; signedIn: string | null
+  warnings: string[]
+}
+
+/** The store's categories, by the backend's ids (store.rs CATEGORIES). */
+export function categoryLabel(id: string): string {
+  switch (id) {
+    case 'mod-menus': return t('Mod Menus')
+    case 'multiplayer': return t('Multiplayer')
+    case 'graphics': return t('Graphics')
+    case 'script-hooks': return t('Script Hooks')
+    case 'character': return t('Character')
+    case 'vehicles': return t('Vehicles')
+    case 'missions': return t('Missions')
+    case 'entertainment': return t('Entertainment')
+    case 'maps': return t('Maps')
+    default: return id
+  }
 }
 export interface StoreProgress { id: string; stage: string; bytes: number; total: number }
 export type ModsView = 'installed' | 'store'
@@ -148,6 +167,11 @@ function storeButtons(item: StoreItem, store: StoreView, busyId: string | null, 
   const why = item.conflicts.length ? t('Cannot run beside {0}', item.conflicts.join(', ')) : t('Needs {0} first', needs)
   const disabled = (reason: boolean) => (off || reason ? ' disabled' : '')
   const buttons: string[] = []
+  if (item.manual && !item.installed) {
+    // Installed by its own setup or by hand: its page says how.
+    buttons.push(`<button type="button" class="btn sm primary" id="store-page-${esc(item.id)}" data-action="store-page" data-store-id="${esc(item.id)}" title="${esc(item.repo)}">${esc(t('Install from its page'))}</button>`)
+    return buttons.join('')
+  }
   if (!item.installed) {
     buttons.push(`<button type="button" class="btn sm primary" id="store-install-${esc(item.id)}" data-action="store-install" data-store-id="${esc(item.id)}"${disabled(blocked)}${blocked ? ` title="${esc(why)}"` : ''}>${icons.download}${esc(t('Install'))}</button>`)
   } else {
@@ -219,7 +243,36 @@ function loaderRow(item: StoreItem, store: StoreView, busyId: string | null, pro
   </div>`
 }
 
-export function renderStore(store: StoreView | undefined, logo: string, busyId: string | null, progress: StoreProgress | undefined, locked: boolean, loading: boolean): string {
+/** Signing in to GitHub, at the top of the store. */
+function githubBar(store: StoreView | undefined, signing: boolean): string {
+  if (store?.signedIn) {
+    return `<section class="card store-github" id="store-github">
+      <p class="setting-desc">${esc(t('Signed in to GitHub as {0}', store.signedIn))}</p>
+      <div class="mod-buttons"><button type="button" class="btn sm" id="store-sign-out" data-action="store-sign-out"${signing ? ' disabled' : ''}>${esc(t('Sign out'))}</button></div>
+    </section>`
+  }
+  return `<section class="card store-github" id="store-github">
+    <p class="setting-desc">${esc(t('Sign in to GitHub with a token so the store can check more mods each hour. It is kept on this PC only.'))}</p>
+    <div class="mod-buttons">
+      <input type="password" class="input store-token" id="store-token" autocomplete="off" spellcheck="false" aria-label="${esc(t('GitHub token'))}" placeholder="${esc(t('GitHub token'))}"${signing ? ' disabled' : ''}>
+      <button type="button" class="btn sm primary" id="store-sign-in" data-action="store-sign-in"${signing ? ' disabled' : ''}>${esc(t('Sign in'))}</button>
+      <button type="button" class="btn sm ghost" id="store-token-page" data-action="store-token-page">${esc(t('Create a token'))}</button>
+    </div>
+  </section>`
+}
+
+/** The category tabs; the selected one's mods are checked with GitHub. */
+function categoryTabs(store: StoreView, selected: string | null): string {
+  return `<div class="underline-tabs store-categories" role="tablist" aria-label="${esc(t('Mods'))}">
+    ${store.categories.map(id => {
+      const count = store.mods.filter(item => item.category === id).length
+      const updates = store.mods.filter(item => item.category === id && item.update).length
+      return `<button type="button" class="underline-tab" role="tab" id="store-category-${esc(id)}" data-store-category="${esc(id)}" aria-selected="${selected === id}">${esc(categoryLabel(id))} <span class="store-count">${count}</span>${updates ? `<span class="mm-badge">${updates}</span>` : ''}</button>`
+    }).join('')}
+  </div>`
+}
+
+export function renderStore(store: StoreView | undefined, logo: string, busyId: string | null, progress: StoreProgress | undefined, locked: boolean, loading: boolean, category: string | null = null, signing = false): string {
   const head = `<div class="mod-head">
     <p class="setting-desc">${esc(t('Mods published on GitHub. Each one is placed in the folder its loader reads, and an update replaces only its own files.'))}</p>
     <div class="mod-buttons">
@@ -227,11 +280,8 @@ export function renderStore(store: StoreView | undefined, logo: string, busyId: 
       <button type="button" class="btn sm ghost" id="store-catalog" data-action="store-catalog">${icons.folder}${esc(t('Catalog folder'))}</button>
     </div>
   </div>`
-  if (!store) return `${head}<p class="setting-desc" role="status">${esc(t(loading ? 'Loading the store…' : 'The store did not load.'))}</p>`
-  if (!store.found) {
-    return `${head}<section class="card"><p class="callout">${esc(t('No store catalog yet. Put catalog.json in the catalog folder, then refresh.'))}</p>
-      <bdi class="mod-path" dir="ltr">${esc(store.catalog)}</bdi></section>`
-  }
+  const github = githubBar(store, signing)
+  if (!store) return `${github}${head}<p class="setting-desc" role="status">${esc(t(loading ? 'Loading the store…' : 'The store did not load.'))}</p>`
   const warnings = store.warnings.length
     ? `<details class="mod-warning"><summary>${esc(t('Some store items could not be checked.'))}</summary>
         ${store.warnings.map(warning => `<bdi class="mod-path">${esc(warning)}</bdi>`).join('')}</details>`
@@ -241,10 +291,21 @@ export function renderStore(store: StoreView | undefined, logo: string, busyId: 
     ? `<section class="card store-loaders"><h3 class="store-heading">${esc(t('Mod loaders'))}</h3>
         ${store.components.map(item => loaderRow(item, store, busyId, progress, locked)).join('')}</section>`
     : ''
-  const cards = store.mods.map(item => storeCard(item, store, logo, busyId, progress, locked)).join('')
-  return `${head}${ready}${warnings}${loaders}
+  let list: string
+  if (!category) {
+    list = `<p class="setting-desc">${esc(t('Choose a category to see its mods.'))}</p>`
+  } else if (store.category !== category && loading) {
+    list = `<p class="setting-desc" role="status">${esc(t('Loading the store…'))}</p>`
+  } else {
+    const items = store.mods.filter(item => item.category === category)
+    list = items.length
+      ? `<div class="store-grid">${items.map(item => storeCard(item, store, logo, busyId, progress, locked)).join('')}</div>`
+      : `<p class="setting-desc">${esc(t('No mods in this category yet.'))}</p>`
+  }
+  return `${github}${head}${ready}${warnings}${loaders}
     <h3 class="store-heading">${esc(t('Mods'))} <span class="store-count">${store.mods.length}</span></h3>
-    <div class="store-grid">${cards}</div>`
+    ${categoryTabs(store, category)}
+    <div class="store-category" role="tabpanel">${list}</div>`
 }
 
 /** The Installed tab's list of what the store put in. */
