@@ -82,6 +82,8 @@ perf = { level = "allow", priority = 0 }
 # into the field's own type, and `Arc`s of the GPU's single-threaded state.
 missing_transmute_annotations = "allow"
 arc_with_non_send_sync = "allow"
+# The title's entry points and hooks take its raw pointers by design.
+not_unsafe_ptr_arg_deref = "allow"
 
 [profile.dev.package."*"]
 # Dependencies (hashing, parsing) are hot paths when chewing through
