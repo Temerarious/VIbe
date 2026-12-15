@@ -699,9 +699,10 @@ mod refusal_tests {
         let sources: Vec<_> = (0..3).map(|i| Hosted::for_compaction_test(10 + i)).collect();
         // No figures: the old rule, every group stays.
         assert_eq!(emptied_heaps_only(groups(&sources), &HashSet::new(), &[0, 0, 0]).len(), 3);
-        // A heap with a texture that cannot move is left whole.
+        // A heap with a texture that cannot move is left whole once its figure is known.
         let stuck = HashSet::from([1]);
-        let kept: Vec<_> = emptied_heaps_only(groups(&sources), &stuck, &[0, 0, 0]).iter().map(|g| g.rank).collect();
+        assert_eq!(emptied_heaps_only(groups(&sources), &stuck, &[0, 0, 0]).len(), 3);
+        let kept: Vec<_> = emptied_heaps_only(groups(&sources), &stuck, &[0, 4096, 0]).iter().map(|g| g.rank).collect();
         assert_eq!(kept, [0, 2]);
         // A heap whose textures' sizes are not known cannot be shown to empty.
         let kept: Vec<_> = emptied_heaps_only(groups(&sources), &HashSet::new(), &[0, 4096, 0]).iter().map(|g| g.rank).collect();
