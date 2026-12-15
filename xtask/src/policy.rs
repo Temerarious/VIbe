@@ -23,8 +23,8 @@ const MAX_ENCODED_RUN: usize = 512;
 
 const ALLOWED_EXTENSIONS: &[&str] = &[
     "rs", "toml", "md", "txt", "lock", "yml", "yaml", "json", "hlsl", "hlsli", "ps1", "cmd", "sh", "py",
-    // Replacement shaders' binding interfaces and views; the installer script.
-    "interface", "views", "nsi", "mjs",
+    // Replacement shaders' binding interfaces, views and promoted-binding sidecars; the installer script.
+    "interface", "views", "cbvs", "srvs", "tsrvs", "tuavs", "nsi", "mjs",
     // The launcher's web interface (launcher/src): TypeScript, styles, its page.
     "ts", "css", "html",
 ];
@@ -42,7 +42,7 @@ const ALLOWED_NAMES: &[&str] = &[
 /// Paths explicitly exempted, with a reason. Keep this empty if at all possible.
 const EXCEPTIONS: &[(&str, &str)] = &[
     (
-        "crates/VIbe-formats/src/blockpack-tables.bin",
+        "crates/VIbe-formats/src/bcpack/blockpack-tables.bin",
         "the BlockPack format's constant tables: nothing decodes without them and they cannot be derived (owner's decision, 2026-11-23; docs/asset-policy.md)",
     ),
     (

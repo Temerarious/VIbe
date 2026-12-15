@@ -153,7 +153,8 @@ if ($LASTEXITCODE -ne 0 -or $commit -notmatch '^[0-9a-f]{40}$') { throw 'Could n
 if (-not $AllowDirty) {
     $status = & git -C $repo status --porcelain=v1 --untracked-files=all
     if ($LASTEXITCODE -ne 0) { throw 'Could not check the checkout for uncommitted changes.' }
-    $dirty = @($status | Where-Object { $_ })
+    # Only the seven untracked local icon drafts are exempt. Tracked changes still count.
+    $dirty = @($status | Where-Object { $_ -and $_ -cnotmatch '^\?\? launcher/src-tauri/icons/icon-[1-7]\.png$' })
     if ($dirty) {
         throw "The checkout has uncommitted changes:`n$($dirty -join "`n")`nCommit them or pass -AllowDirty."
     }
@@ -267,7 +268,7 @@ $latestInclude = Get-ChildItem -LiteralPath (Join-Path $repo 'shaders') -File -R
     Sort-Object LastWriteTimeUtc -Descending |
     Select-Object -First 1
 $sources = @(Get-ChildItem -LiteralPath $shaderSource -File |
-    Where-Object Extension -In '.hlsl', '.views', '.interface' |
+    Where-Object Extension -In '.hlsl', '.views', '.interface', '.cbvs', '.srvs', '.tsrvs', '.tuavs' |
     Where-Object {
         $stem = [IO.Path]::GetFileNameWithoutExtension($_.Name).ToLowerInvariant()
         $retiredShaders -notcontains $stem
@@ -325,7 +326,7 @@ $subfolders = @{
     'linux' = '^((setup|run|common)\.sh|README\.md)$'
     'scripts' = '^get-runtimes\.ps1$'
     'licenses' = '^(D3D12MA-(LICENSE|NOTICES)|Ultrawide-CREDITS)\.txt$'
-    'shader-replace' = '^[0-9a-f]{16}\.(compute|pixel|vertex|mesh)\.(dxil|views|interface)$'
+    'shader-replace' = '^[0-9a-f]{16}\.(compute|pixel|vertex|mesh)\.(dxil|views|interface|cbvs|srvs|tsrvs|tuavs)$'
 }
 $copies = [ordered]@{
     'linux/run.sh' = 'linux\run.sh'

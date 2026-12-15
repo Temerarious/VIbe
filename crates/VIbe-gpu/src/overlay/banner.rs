@@ -8,9 +8,10 @@ use super::sprite::{self, Paint, Weight};
 use super::{Picture, blend, palette};
 
 /// Shows the progress card for `made` of `of` pipelines from the next
-/// present on, in place of the one shown.
-pub(crate) fn show(made: u64, of: u64) {
-    super::show_drawn(super::Place::Bottom, Arc::new(move |_, height| Some(draw(made, of, height))));
+/// present on, in place of the one shown. `note`: why fewer workers make
+/// them now (low memory), said after the count.
+pub(crate) fn show(made: u64, of: u64, note: Option<String>) {
+    super::show_drawn(super::Place::Bottom, Arc::new(move |_, height| Some(draw(made, of, note.as_deref(), height))));
 }
 
 /// Hides the progress card from the next present on.
@@ -33,7 +34,7 @@ pub(super) fn grouped(n: u64) -> String {
 
 /// The card for an output `height` pixels high (its size follows it, as
 /// at 1080 rows).
-pub(super) fn draw(made: u64, of: u64, height: u32) -> Picture {
+pub(super) fn draw(made: u64, of: u64, note: Option<&str>, height: u32) -> Picture {
     let p = palette();
     let u = (height as f32 / 1080.0).clamp(0.6, 3.0);
     let px = |v: f32| (v * u).round();
@@ -47,7 +48,12 @@ pub(super) fn draw(made: u64, of: u64, height: u32) -> Picture {
     let pad = px(18.0);
     let title = sprite::text("Compiling shaders", 15.0 * u, Weight::Semibold);
     let share = sprite::text(&format!("{pct}%"), 15.0 * u, Weight::Bold);
-    let count = sprite::text(&format!("{} of {} pipelines", grouped(made.min(of)), grouped(of)), 12.5 * u, Weight::Regular);
+    let mut count = format!("{} of {} pipelines", grouped(made.min(of)), grouped(of));
+    if let Some(note) = note {
+        count.push_str(" \u{00b7} ");
+        count.push_str(note);
+    }
+    let count = sprite::text(&count, 12.5 * u, Weight::Regular);
     let line1 = px(14.0) as isize;
     paint.text(&title, pad as isize - 2, line1, p.fg);
     paint.text(&share, (w - pad) as isize - share.w as isize + 2, line1, p.accent);

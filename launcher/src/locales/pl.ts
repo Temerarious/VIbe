@@ -1059,6 +1059,8 @@ export default {
   "A great sun's rim and its arcs": "Krawędź wielkiego słońca i jego łuki",
   "Library": "Biblioteka",
   "Download manager": "Menedżer pobierania",
+  "Neural Rendering (DLSS 5)": "Renderowanie neuronowe (DLSS 5)",
+  "Neural Rendering resolution": "Rozdzielczość renderowania neuronowego",
   "Setup": "Konfiguracja",
   "Downloads": "Pobieranie",
   "Open Setup": "Otwórz konfigurację",

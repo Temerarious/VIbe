@@ -29,6 +29,8 @@ VIbe-deflate = { path = "crates/VIbe-deflate" }
 VIbe-opus = { path = "crates/VIbe-opus" }
 
 # External crates
+# BCPack, AVX2 with scalar fallback (MIT OR Apache-2.0). Verify cache parity before updating.
+fast-bcpack = "=0.2.0"
 anyhow = "1.0.104"
 thiserror = "2.0.21"
 clap = { version = "4.6.9", features = ["derive"] }
@@ -69,6 +71,19 @@ manual_clamp = "allow"
 implicit_saturating_sub = "allow"
 min_max = "allow"
 undocumented_unsafe_blocks = "allow"
+# The VTLE Project Umbrella's code is not linted with warnings denied, and its
+# 0.7.1 to 0.7.3 code brought style, complexity and performance suggestions
+# (redundant guards, collapsible ifs, manual range checks ...). They stay
+# suggestions here; correctness and suspicious findings still fail CI.
+style = { level = "allow", priority = 0 }
+complexity = { level = "allow", priority = 0 }
+perf = { level = "allow", priority = 0 }
+# Deliberate in its code: function pointers transmuted from `GetProcAddress`
+# into the field's own type, and `Arc`s of the GPU's single-threaded state.
+missing_transmute_annotations = "allow"
+arc_with_non_send_sync = "allow"
+# The title's entry points and hooks take its raw pointers by design.
+not_unsafe_ptr_arg_deref = "allow"
 
 [profile.dev.package."*"]
 # Dependencies (hashing, parsing) are hot paths when chewing through

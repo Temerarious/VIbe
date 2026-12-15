@@ -24,6 +24,27 @@ pub use native::{
     HwStage, NativeProgram, ResourceType, RootParam, RootType, UsedResource, native_programs,
 };
 
+// Adapted from VTLE's #1505 (bbc4959765855a2c1938f800e5d4c37eae6aa3af).
+/// Pipeline workers catch translation panics and reuse the thread. Restore
+/// each temporary mode on unwind too, before another shader can inherit it.
+fn with_translation_setting<T: Copy + 'static, R>(
+    key: &'static std::thread::LocalKey<std::cell::Cell<T>>,
+    value: T,
+    f: impl FnOnce() -> R,
+) -> R {
+    struct Restore<'a, T: Copy>(&'a std::cell::Cell<T>, T);
+    impl<T: Copy> Drop for Restore<'_, T> {
+        fn drop(&mut self) {
+            self.0.set(self.1);
+        }
+    }
+
+    key.with(|cell| {
+        let _restore = Restore(cell, cell.replace(value));
+        f()
+    })
+}
+
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 pub enum ShaderError {
     #[error("not a DXBC container")]
@@ -50,10 +71,15 @@ pub fn sources() -> &'static [&'static str] {
         include_str!("bvh.rs"),
         include_str!("dxbc.rs"),
         include_str!("dxil.rs"),
+        include_str!("emit/abi.rs"),
         include_str!("emit/alike.rs"),
         include_str!("emit/bitcode.rs"),
         include_str!("emit/bitcode/loops.rs"),
         include_str!("emit/bitcode/opt.rs"),
+        include_str!("emit/bitcode/opt/amd_branches.rs"),
+        include_str!("emit/bitcode/opt/guarded.rs"),
+        // A single-wave compute group with a divergent loop barrier can need
+        // lane pairs even without an entry in the rules by hash.
         include_str!("emit/bitcode/pairs.rs"),
         include_str!("emit/by_hash.rs"),
         include_str!("emit/container.rs"),
@@ -74,6 +100,7 @@ pub fn sources() -> &'static [&'static str] {
         include_str!("emit/rayquery.rs"),
         include_str!("emit/sampler.rs"),
         include_str!("emit/shader.rs"),
+        include_str!("emit/shader/nonuniform.rs"),
         include_str!("emit/sites.rs"),
         include_str!("emit/threading.rs"),
         include_str!("emit/validator.rs"),
@@ -97,22 +124,131 @@ pub fn sources() -> &'static [&'static str] {
 /// (`VIbe_DEPTH_OF_FIELD`, `VIbe_VIGNETTE`, `VIbe_DARK_EDGES` and their `F10`
 /// rows) are not among them: the translator reads none of them, `VIbe-gpu`'s
 /// `shader_cache` takes them from the settings and keys only the programs they change
-/// ([`emit::with_postfx_strips`]).
+/// ([`emit::with_postfx_strips`]). Both caches include the effective
+/// [`emit::shader_opt`] mask directly, so `VIbe_AMD_FAST_FP` changes their
+/// keys only through that mask.
 pub const SWITCHES: &[&str] = &[
+    "VIbe_ABI_WIDE_LOADS",
+    "VIbe_ADA_FEEDBACK",
+    "VIbe_BINDLESS_WIDE",
+    "VIbe_BOUNDED_ROOT_BYTES",
+    "VIbe_BUNDLE_TABLE_SRVS",
     "VIbe_BVH_FENCES",
     "VIbe_CLASSIFIER_UINT",
     "VIbe_COHERENT_VIEWS",
+    "VIbe_EARLY_DEPTH_RECOVER",
+    "VIbe_EXACT_VIEW_ID",
+    "VIbe_EXEC_CLEANUP",
+    "VIbe_EXEC_EDGES",
     "VIbe_F16_NATIVE",
+    "VIbe_FORWARD_RAW_LANES",
+    "VIbe_GFX_REG_OPT",
+    "VIbe_HALF_INDEX",
     "VIbe_HEAP_FIRST_LANE",
+    "VIbe_HEAP_NONUNIFORM",
+    "VIbe_INPUT_CASTS",
     "VIbe_INTERP_HIGH_HALF",
+    "VIbe_JOINED_TABLES",
+    "VIbe_LIGHTING_GATES",
+    "VIbe_LOCAL_INPUTS",
+    "VIbe_LOCAL_LANE_READS",
+    "VIbe_LOOP_LIGHTING_GATES",
     "VIbe_LOOP_REPORT",
     "VIbe_LOOP_SHAPE",
     "VIbe_LOOP_SHAPE_DEMOTE",
     "VIbe_LOOP_SHAPE_OFF",
+    "VIbe_MATERIAL_READS",
     "VIbe_MESH_EDGE_FLAGS",
     "VIbe_MESH_EXACT",
+    "VIbe_MESH_THREAD_BOUNDS",
+    "VIbe_NEXTGEN_CODEGEN",
     "VIbe_NO_LIVE_QUADS",
+    "VIbe_PACKED_SHIFTS",
+    "VIbe_PAIRED_SHADOWS",
+    "VIbe_PINGPONG_EXCHANGE",
+    "VIbe_PIXEL_WAVE_SKIP",
     "VIbe_PLAIN_INTS",
+    "VIbe_PROMOTE_BINDINGS",
+    "VIbe_PROMOTE_CBVS",
+    "VIbe_PROMOTE_SAMPLERS",
+    "VIbe_PROMOTE_SRVS",
+    "VIbe_PROMOTE_TABLE_SRVS",
+    "VIbe_PROMOTE_TABLE_UAVS",
+    "VIbe_REMATERIALIZE",
+    "VIbe_ROOT_BUDGET_GUARD",
+    "VIbe_SCHED_LOADS",
     "VIbe_SHADER_LOOP_LIMIT",
     "VIbe_SHADER_OPT",
+    "VIbe_SHADOW_CS_RELIEF",
+    "VIbe_STAGE_WEIGHTS",
+    "VIbe_UNIFIED_ABI_PLANNER",
+    "VIbe_WAVE32_INTRINSICS",
+    "VIbe_WAVE_FAST_SKIP",
+    "VIbe_WAVE_UNIFORM_OPT",
 ];
+
+/// Keep the paired-code allocator fallback and the three paired shadow routes
+/// independently reversible via `VIbe_PAIRED_SHADOWS=0` (adapted from
+/// VTLE / VTLE).
+pub(crate) fn paired_shadows() -> bool {
+    static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ENABLED.get_or_init(|| {
+        !std::env::var("VIbe_PAIRED_SHADOWS")
+            .is_ok_and(|s| matches!(s.trim().to_ascii_lowercase().as_str(), "0" | "false" | "off"))
+    })
+}
+
+#[cfg(test)]
+mod sources_completeness_tests {
+    use std::path::{Path, PathBuf};
+
+    fn collect_rs(dir: &Path, root: &Path, out: &mut Vec<String>) {
+        let mut entries: Vec<PathBuf> = std::fs::read_dir(dir)
+            .unwrap()
+            .filter_map(Result::ok)
+            .map(|e| e.path())
+            .collect();
+        entries.sort();
+        for path in entries {
+            if path.is_dir() {
+                collect_rs(&path, root, out);
+            } else if path.extension().is_some_and(|e| e == "rs") {
+                let rel = path
+                    .strip_prefix(root)
+                    .unwrap()
+                    .to_string_lossy()
+                    .replace('\\', "/");
+                out.push(rel);
+            }
+        }
+    }
+
+    #[test]
+    fn sources_includes_emit_abi_and_every_non_table_translator_file() {
+        let src_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let mut files = Vec::new();
+        collect_rs(&src_root, &src_root, &mut files);
+        let listed = super::sources();
+        // Explicitly verify the new promoted-ABI planner is hashed into shader cache keys.
+        let abi_src = std::fs::read_to_string(src_root.join("emit/abi.rs")).unwrap();
+        assert!(
+            listed.iter().any(|&s| s == abi_src),
+            "VIbe_shader::sources() must include emit/abi.rs"
+        );
+        for rel in files {
+            // Excluded per sources() contract: per-hash rule tables and test-only files.
+            if rel.starts_with("emit/by_hash/")
+                || rel == "emit/sites/table.rs"
+                || rel.ends_with("_tests.rs")
+                || rel.ends_with("/tests.rs")
+            {
+                continue;
+            }
+            let content = std::fs::read_to_string(src_root.join(&rel)).unwrap();
+            assert!(
+                listed.iter().any(|&s| s == content),
+                "VIbe_shader::sources() is missing {rel}"
+            );
+        }
+    }
+}

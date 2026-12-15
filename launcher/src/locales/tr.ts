@@ -1059,6 +1059,8 @@ export default {
   "A great sun's rim and its arcs": "Büyük bir güneşin kenarı ve yayları",
   "Library": "Kitaplık",
   "Download manager": "İndirme yöneticisi",
+  "Neural Rendering (DLSS 5)": "Nöral işleme (DLSS 5)",
+  "Neural Rendering resolution": "Nöral işleme çözünürlüğü",
   "Setup": "Kurulum",
   "Downloads": "İndirmeler",
   "Open Setup": "Kurulumu aç",

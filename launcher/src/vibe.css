@@ -159,6 +159,13 @@ body,
   flex: none;
 }
 
+/* "Download manager" is the longest entry: a smaller size keeps it whole on
+ * its line instead of ending in "..." (with its count beside it, too). */
+.nav-item[data-tab="Runtimes"] .nav-label {
+  font-size: 13px;
+  letter-spacing: -0.01em;
+}
+
 /* The version and the GitHub link, as plain text (updates are on the
  * Download manager's Updates page). */
 .rail-meta {

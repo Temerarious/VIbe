@@ -1059,6 +1059,8 @@ export default {
   "A great sun's rim and its arcs": "El borde de un gran sol y sus arcos",
   "Library": "Biblioteca",
   "Download manager": "Gestor de descargas",
+  "Neural Rendering (DLSS 5)": "Renderizado neuronal (DLSS 5)",
+  "Neural Rendering resolution": "Resolución del renderizado neuronal",
   "Setup": "Configuración",
   "Downloads": "Descargas",
   "Open Setup": "Abrir Configuración",
