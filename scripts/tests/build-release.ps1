@@ -40,6 +40,7 @@ try {
     Set-FixtureFile $lock "version = 4`n[[package]]`n$package"
     Set-FixtureFile 'launcher/package.json' '{"version":"1.2.3"}'
     Set-FixtureFile 'launcher/src-tauri/tauri.conf.json' '{"version":"1.2.3"}'
+    Set-FixtureFile 'launcher/core/Cargo.toml' ('[package]' + "`n" + 'name = "VIbe-launcher-core"' + "`n" + 'version = "1.2.3"')
     Set-FixtureFile 'CHANGELOG.md' "## Unreleased`n## 1.2.3 - Example"
     $linux = @('linux/setup.sh', 'linux/run.sh', 'linux/common.sh', 'linux/README.md')
     foreach ($file in $linux) { Set-FixtureFile $file 'fixture' }
