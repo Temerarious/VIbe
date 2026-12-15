@@ -440,9 +440,14 @@ fn toggle_vise_item(state: State<'_, Launcher>, config: Config, kind: String, na
 
 /// The Mod Store: its catalog, what is installed and the latest releases.
 #[tauri::command]
-async fn store_view(state: State<'_, Launcher>, config: Config, refresh: bool) -> Reply<store::StoreView> {
+async fn store_view(
+    state: State<'_, Launcher>,
+    config: Config,
+    refresh: bool,
+    category: Option<String>,
+) -> Reply<store::StoreView> {
     let base = state.base.clone();
-    async_runtime::spawn_blocking(move || reply(store::view(&base, &config, refresh)))
+    async_runtime::spawn_blocking(move || reply(store::view(&base, &config, refresh, category.as_deref())))
         .await
         .map_err(|error| error.to_string())?
 }
@@ -474,6 +479,37 @@ fn store_open_page(state: State<'_, Launcher>, id: String) -> Reply<()> {
             .join("explorer.exe");
         process::command(explorer)
             .arg(url)
+            .spawn()
+            .context("Opening the page in your browser")?;
+        Ok(())
+    })())
+}
+
+/// Signs the store in to GitHub with a token, so its lookups count against
+/// the account's hourly limit and not the PC's.
+#[tauri::command]
+async fn store_sign_in(state: State<'_, Launcher>, token: String) -> Reply<String> {
+    let base = state.base.clone();
+    async_runtime::spawn_blocking(move || reply(store::sign_in(&base, &token)))
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+fn store_sign_out(state: State<'_, Launcher>) -> Reply<String> {
+    reply(store::sign_out(&state.base))
+}
+
+/// Opens GitHub's page for a new token (fine-grained, public repositories).
+#[tauri::command]
+fn store_token_page() -> Reply<()> {
+    reply((|| {
+        let explorer = std::env::var_os("WINDIR")
+            .map(PathBuf::from)
+            .context("The Windows folder could not be located")?
+            .join("explorer.exe");
+        process::command(explorer)
+            .arg("https://github.com/settings/personal-access-tokens/new")
             .spawn()
             .context("Opening the page in your browser")?;
         Ok(())
@@ -643,6 +679,9 @@ fn main() {
             toggle_vise,
             toggle_vise_item,
             store_view,
+            store_sign_in,
+            store_sign_out,
+            store_token_page,
             store_install,
             store_remove,
             store_open_page,

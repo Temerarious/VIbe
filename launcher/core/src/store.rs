@@ -1,6 +1,9 @@
 //! The Mod Store: mods published as GitHub releases (or, for a mod without
-//! releases, a branch of its repository), listed in a catalog the user keeps
-//! beside the launcher's settings (`mod-store/catalog.json`). The store
+//! releases, a branch of its repository), listed in the launcher's own catalog
+//! (`store-catalog.json`, in categories) and in any the user keeps beside the
+//! launcher's settings (`mod-store/catalog.json`, which adds mods of its own).
+//! The loaders are checked whenever the store opens, a category's mods only
+//! when that category is shown. The store
 //! downloads a mod and puts each file where that mod's loader looks for it:
 //! the `mods` folder beside VIbe.exe (native mods and the ASI host there),
 //! or VISE's plugin and script folders.
@@ -15,6 +18,7 @@ use std::{
     fs::{self, File},
     io::{self, Read, Seek, Write},
     path::{Path, PathBuf},
+    sync::Mutex,
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
@@ -39,6 +43,22 @@ const MAX_ASSET: u64 = 1 << 30;
 const MAX_ENTRY: u64 = 512 << 20;
 const MAX_TOTAL: u64 = 2 << 30;
 const MAX_ENTRIES: usize = 20_000;
+/// The launcher's own catalog: the loaders and the mods, in categories.
+const BUILTIN_CATALOG: &str = include_str!("store-catalog.json");
+/// The store's categories, in their order on the page.
+pub const CATEGORIES: &[&str] = &[
+    "mod-menus",
+    "multiplayer",
+    "graphics",
+    "script-hooks",
+    "character",
+    "vehicles",
+    "missions",
+    "entertainment",
+    "maps",
+];
+/// A mod of the user's own catalog that names no category of the store's.
+const DEFAULT_CATEGORY: &str = "script-hooks";
 /// Files a mod's user edits: kept when present, never overwritten.
 const SETTINGS: &[&str] = &[
     "*.ini", "*.cfg", "*.json", "*.toml", "*.yaml", "*.yml", "*.txt", "*.tsv", "*.csv", "*.log",
@@ -107,6 +127,13 @@ struct Entry {
     /// Default: those folders' files named after the id.
     #[serde(default)]
     detect: Vec<String>,
+    /// The store category (`CATEGORIES`) a mod is listed in.
+    #[serde(default)]
+    category: String,
+    /// Installed by its own setup or by hand: the store lists it and opens its
+    /// page, and does not place its files.
+    #[serde(default)]
+    manual: bool,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -152,7 +179,15 @@ pub fn catalog_path(base: &Path) -> PathBuf {
     base.join("mod-store").join("catalog.json")
 }
 
-fn load_catalog(base: &Path) -> Result<Option<Catalog>> {
+fn parse_catalog(text: &str, what: &str) -> Result<Catalog> {
+    let catalog: Catalog =
+        serde_json::from_str(text.trim_start_matches('\u{feff}')).with_context(|| format!("Reading {what}"))?;
+    ensure!(catalog.schema == CATALOG_SCHEMA, "{what} is not a {CATALOG_SCHEMA} file");
+    Ok(catalog)
+}
+
+/// The user's own catalog, if there is one.
+fn user_catalog(base: &Path) -> Result<Option<Catalog>> {
     let path = catalog_path(base);
     let bytes = match fs::read(&path) {
         Ok(bytes) => bytes,
@@ -160,12 +195,10 @@ fn load_catalog(base: &Path) -> Result<Option<Catalog>> {
         Err(e) => return Err(e).with_context(|| format!("Reading {}", path.display())),
     };
     let text = std::str::from_utf8(&bytes).context("The store catalog is not UTF-8")?;
-    let catalog: Catalog = serde_json::from_str(text.trim_start_matches('\u{feff}'))
-        .with_context(|| format!("Reading {}", path.display()))?;
-    ensure!(
-        catalog.schema == CATALOG_SCHEMA,
-        "The store catalog is not a {CATALOG_SCHEMA} file"
-    );
+    parse_catalog(text, &path.display().to_string()).map(Some)
+}
+
+fn check_catalog(catalog: &Catalog) -> Result<()> {
     let mut seen = HashMap::new();
     for entry in catalog.components.iter().chain(&catalog.mods) {
         ensure!(valid_id(&entry.id), "Invalid store id: {}", entry.id);
@@ -195,7 +228,39 @@ fn load_catalog(base: &Path) -> Result<Option<Catalog>> {
             }
         }
     }
-    Ok(Some(catalog))
+    for entry in &catalog.mods {
+        ensure!(
+            CATEGORIES.contains(&entry.category.as_str()),
+            "{} is in no store category",
+            entry.id
+        );
+    }
+    Ok(())
+}
+
+/// The launcher's catalog, with the mods of the user's own catalog that it
+/// does not list (in the category they name, else Script Hooks). For a mod
+/// both list, the launcher's entry is used.
+fn load_catalog(base: &Path) -> Result<Catalog> {
+    let mut catalog = parse_catalog(BUILTIN_CATALOG, "The launcher's store catalog")?;
+    if let Some(own) = user_catalog(base)? {
+        let known = |c: &Catalog, id: &str| c.components.iter().chain(&c.mods).any(|e| e.id == id);
+        for entry in own.components {
+            if !known(&catalog, &entry.id) {
+                catalog.components.push(entry);
+            }
+        }
+        for mut entry in own.mods {
+            if !known(&catalog, &entry.id) {
+                if !CATEGORIES.contains(&entry.category.as_str()) {
+                    entry.category = DEFAULT_CATEGORY.to_owned();
+                }
+                catalog.mods.push(entry);
+            }
+        }
+    }
+    check_catalog(&catalog)?;
+    Ok(catalog)
 }
 
 impl Catalog {
@@ -276,29 +341,115 @@ fn client(timeout: Duration) -> Result<Client> {
         .context("Preparing the download")
 }
 
+// ---------------------------------------------------------------------------
+// Signing in to GitHub
+// ---------------------------------------------------------------------------
+
+/// The GitHub token the store's lookups go with, once signed in: GitHub then
+/// allows 5,000 lookups an hour for the account instead of 60 for the PC.
+static TOKEN: Mutex<Option<String>> = Mutex::new(None);
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct Auth {
+    login: String,
+    token: String,
+}
+
+fn auth_path(base: &Path) -> PathBuf {
+    base.join("mod-store").join("github.json")
+}
+
+fn load_auth(base: &Path) -> Option<Auth> {
+    let auth = fs::read(auth_path(base))
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<Auth>(&bytes).ok())
+        .filter(|a| valid_token(&a.token));
+    *TOKEN.lock().unwrap_or_else(|e| e.into_inner()) = auth.as_ref().map(|a| a.token.clone());
+    auth
+}
+
+/// A GitHub token's characters (classic and fine-grained ones).
+fn valid_token(token: &str) -> bool {
+    (20..=255).contains(&token.len()) && token.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+}
+
+/// Who the store is signed in to GitHub as.
+pub fn signed_in(base: &Path) -> Option<String> {
+    load_auth(base).map(|a| a.login)
+}
+
+/// Signs in with a GitHub token: checked with GitHub, then kept beside the
+/// launcher's settings on this PC. A fine-grained token with no permissions
+/// is enough (public repositories only).
+pub fn sign_in(base: &Path, token: &str) -> Result<String> {
+    let token = token.trim();
+    ensure!(valid_token(token), "That is not a GitHub token. Paste the whole token.");
+    let client = client(Duration::from_secs(30))?;
+    let response = client
+        .get("https://api.github.com/user")
+        .header(header::ACCEPT, "application/vnd.github+json")
+        .header("X-GitHub-Api-Version", "2022-11-28")
+        .bearer_auth(token)
+        .send()
+        .context("Reaching GitHub")?;
+    if response.status() == StatusCode::UNAUTHORIZED {
+        bail!("GitHub did not accept that token. It may have expired or been revoked.");
+    }
+    let value = json(response)?;
+    let login = value["login"].as_str().context("GitHub gave no account name")?.to_owned();
+    let dir = auth_path(base).parent().unwrap().to_owned();
+    fs::create_dir_all(&dir).context("Creating the store folder")?;
+    let auth = Auth { login: login.clone(), token: token.to_owned() };
+    write_atomic(&auth_path(base), &serde_json::to_vec_pretty(&auth)?)?;
+    *TOKEN.lock().unwrap_or_else(|e| e.into_inner()) = Some(auth.token);
+    Ok(format!("Signed in to GitHub as {login}."))
+}
+
+/// Forgets the token (it stays valid on GitHub until revoked there).
+pub fn sign_out(base: &Path) -> Result<String> {
+    *TOKEN.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    match fs::remove_file(auth_path(base)) {
+        Ok(()) => Ok("Signed out of GitHub.".to_owned()),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok("Signed out of GitHub.".to_owned()),
+        Err(e) => Err(e).context("Forgetting the GitHub token"),
+    }
+}
+
 fn get(client: &Client, url: &str, etag: Option<&str>) -> Result<Response> {
     let parsed = reqwest::Url::parse(url).context("Invalid download address")?;
     ensure!(allowed_url(&parsed), "The store only downloads from GitHub");
+    // The token goes only to GitHub's API: a download that is sent on to
+    // another host loses it (reqwest drops it on a redirect to another host).
+    let token = (parsed.host_str() == Some("api.github.com"))
+        .then(|| TOKEN.lock().unwrap_or_else(|e| e.into_inner()).clone())
+        .flatten();
     let mut request = client
         .get(parsed)
         .header(header::ACCEPT, "application/vnd.github+json")
         .header("X-GitHub-Api-Version", "2022-11-28");
+    if let Some(token) = token {
+        request = request.bearer_auth(token);
+    }
     if let Some(etag) = etag {
         request = request.header(header::IF_NONE_MATCH, etag);
     }
+    let signed = token.is_some();
     let response = request.send().context("Reaching GitHub")?;
     ensure!(
         allowed_url(response.url()),
         "GitHub sent the download somewhere else"
     );
     let status = response.status();
+    if signed && status == StatusCode::UNAUTHORIZED {
+        bail!("GitHub no longer accepts the store's token. Sign out and sign in again.");
+    }
     if status == StatusCode::FORBIDDEN || status == StatusCode::TOO_MANY_REQUESTS {
         let left = response
             .headers()
             .get("x-ratelimit-remaining")
             .and_then(|v| v.to_str().ok());
         if left == Some("0") || status == StatusCode::TOO_MANY_REQUESTS {
-            bail!("GitHub's hourly limit for this PC is used up. Try again later.");
+            bail!("GitHub's hourly limit for this PC is used up. Sign in to GitHub at the top of the store, or try again later.");
         }
     }
     if status == StatusCode::NOT_FOUND {
@@ -503,7 +654,13 @@ pub struct StoreView {
     pub found: bool,
     pub ready: bool,
     pub components: Vec<ItemView>,
+    /// Every listed mod; only those of `category` were checked with GitHub
+    /// now (the others show what an earlier check found).
     pub mods: Vec<ItemView>,
+    pub categories: Vec<String>,
+    pub category: Option<String>,
+    /// The GitHub account the store is signed in as.
+    pub signed_in: Option<String>,
     pub warnings: Vec<String>,
 }
 
@@ -529,6 +686,9 @@ pub struct ItemView {
     pub missing: Vec<String>,
     /// What is installed that this mod cannot run beside.
     pub conflicts: Vec<String>,
+    pub category: String,
+    /// Installed from its own page, not by the store.
+    pub manual: bool,
 }
 
 fn present(config: &Config, provides: &str) -> bool {
@@ -686,18 +846,13 @@ fn adopt_into(
     changed
 }
 
-pub fn view(base: &Path, config: &Config, refresh: bool) -> Result<StoreView> {
+/// The store: the loaders, checked with GitHub each time, and the mods of
+/// `category` (none: no mod is checked, as when the store first opens).
+pub fn view(base: &Path, config: &Config, refresh: bool, category: Option<&str>) -> Result<StoreView> {
     let catalog_file = catalog_path(base);
-    let Some(catalog) = load_catalog(base)? else {
-        return Ok(StoreView {
-            catalog: catalog_file,
-            found: false,
-            ready: false,
-            components: Vec::new(),
-            mods: Vec::new(),
-            warnings: Vec::new(),
-        });
-    };
+    let catalog = load_catalog(base)?;
+    let category = category.filter(|c| CATEGORIES.contains(c));
+    let signed_in = load_auth(base).map(|a| a.login);
     let mut warnings = Vec::new();
     let runner = mods::runner(config).ok().map(Path::to_owned);
     let mut manifest = match &runner {
@@ -708,7 +863,11 @@ pub fn view(base: &Path, config: &Config, refresh: bool) -> Result<StoreView> {
         None => Manifest::default(),
     };
     let mut cache = load_cache(base);
-    let entries: Vec<&Entry> = catalog.components.iter().chain(&catalog.mods).collect();
+    let entries: Vec<&Entry> = catalog
+        .components
+        .iter()
+        .chain(catalog.mods.iter().filter(|m| category == Some(m.category.as_str())))
+        .collect();
     let stale: Vec<&Entry> = entries
         .iter()
         .copied()
@@ -777,6 +936,8 @@ pub fn view(base: &Path, config: &Config, refresh: bool) -> Result<StoreView> {
             present: entry.provides.as_deref().is_some_and(|p| present(config, p)),
             missing,
             conflicts,
+            category: entry.category.clone(),
+            manual: entry.manual,
         }
     };
     Ok(StoreView {
@@ -785,12 +946,15 @@ pub fn view(base: &Path, config: &Config, refresh: bool) -> Result<StoreView> {
         ready: runner.is_some(),
         components: catalog.components.iter().map(item).collect(),
         mods: catalog.mods.iter().map(item).collect(),
+        categories: CATEGORIES.iter().map(|c| (*c).to_owned()).collect(),
+        category: category.map(str::to_owned),
+        signed_in,
         warnings,
     })
 }
 
 pub fn page(base: &Path, id: &str) -> Result<String> {
-    let catalog = load_catalog(base)?.context("No store catalog")?;
+    let catalog = load_catalog(base)?;
     Ok(format!("https://github.com/{}", catalog.find(id)?.repo))
 }
 
@@ -1332,8 +1496,14 @@ impl Download {
 
 /// Installs (or updates) one store item. Returns what was done, for the page.
 pub fn install(app: &AppHandle, base: &Path, config: &Config, id: &str) -> Result<String> {
-    let catalog = load_catalog(base)?.context("No store catalog")?;
+    let catalog = load_catalog(base)?;
     let entry = catalog.find(id)?.clone();
+    ensure!(
+        !entry.manual,
+        "{} is installed from its own page, not by the store. Open its page.",
+        entry.name
+    );
+    load_auth(base);
     let roots = Roots::new(config)?;
     for need in &entry.needs {
         if !present(config, need) {
@@ -1620,7 +1790,7 @@ pub fn remove(base: &Path, config: &Config, id: &str) -> Result<String> {
         .get(id)
         .cloned()
         .context("The store did not install this mod")?;
-    if let Some(catalog) = load_catalog(base)?
+    if let Ok(catalog) = load_catalog(base)
         && let Ok(entry) = catalog.find(id)
         && let Some(provides) = &entry.provides
     {
@@ -1921,22 +2091,54 @@ mod tests {
     }
 
     #[test]
-    fn catalog_checks_ids_repositories_and_needs() {
-        let temp = tempfile::tempdir().unwrap();
-        let write = |text: &str| {
-            fs::create_dir_all(temp.path().join("mod-store")).unwrap();
-            fs::write(catalog_path(temp.path()), text).unwrap();
-        };
-        assert!(load_catalog(temp.path()).unwrap().is_none());
-        write(r#"{"schema":"vibe.mod-store.v1","mods":[{"id":"a","name":"A","repo":"o/r","needs":["vise"]}]}"#);
-        assert!(load_catalog(temp.path()).is_err(), "nothing provides vise");
-        write(r#"{"schema":"vibe.mod-store.v1","mods":[{"id":"a","name":"A","repo":"../x"}]}"#);
-        assert!(load_catalog(temp.path()).is_err());
-        write(
-            r#"{"schema":"vibe.mod-store.v1","components":[{"id":"vise","name":"VISE","repo":"o/v","provides":"vise"}],
-            "mods":[{"id":"a","name":"A","repo":"o/r","needs":["vise"]}]}"#,
+    fn catalog_checks_ids_repositories_needs_and_categories() {
+        let check = |text: &str| parse_catalog(text, "test").and_then(|c| check_catalog(&c));
+        assert!(
+            check(r#"{"schema":"vibe.mod-store.v1","mods":[{"id":"a","name":"A","repo":"o/r","needs":["vise"],"category":"maps"}]}"#).is_err(),
+            "nothing provides vise"
         );
-        assert_eq!(load_catalog(temp.path()).unwrap().unwrap().mods.len(), 1);
+        assert!(check(r#"{"schema":"vibe.mod-store.v1","mods":[{"id":"a","name":"A","repo":"../x","category":"maps"}]}"#).is_err());
+        assert!(check(r#"{"schema":"vibe.mod-store.v1","mods":[{"id":"a","name":"A","repo":"o/r"}]}"#).is_err(), "no category");
+        check(
+            r#"{"schema":"vibe.mod-store.v1","components":[{"id":"vise","name":"VISE","repo":"o/v","provides":"vise"}],
+            "mods":[{"id":"a","name":"A","repo":"o/r","needs":["vise"],"category":"maps"}]}"#,
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn the_launchers_catalog_has_every_mod_in_a_category() {
+        let temp = tempfile::tempdir().unwrap();
+        let catalog = load_catalog(temp.path()).unwrap();
+        assert!(catalog.components.iter().any(|c| c.provides.as_deref() == Some("vise")));
+        assert!(catalog.components.iter().any(|c| c.provides.as_deref() == Some("vicehook")));
+        for entry in &catalog.mods {
+            assert!(CATEGORIES.contains(&entry.category.as_str()), "{}", entry.id);
+        }
+    }
+
+    #[test]
+    fn a_users_catalog_adds_its_own_mods_only() {
+        let temp = tempfile::tempdir().unwrap();
+        fs::create_dir_all(temp.path().join("mod-store")).unwrap();
+        fs::write(
+            catalog_path(temp.path()),
+            r#"{"schema":"vibe.mod-store.v1","mods":[
+                {"id":"kerosene","name":"Mine","repo":"o/r"},
+                {"id":"my-mod","name":"My mod","repo":"o/m","needs":["vise"]}]}"#,
+        )
+        .unwrap();
+        let catalog = load_catalog(temp.path()).unwrap();
+        assert_ne!(catalog.find("kerosene").unwrap().name, "Mine");
+        assert_eq!(catalog.find("my-mod").unwrap().category, DEFAULT_CATEGORY);
+    }
+
+    #[test]
+    fn tokens_are_checked_before_use() {
+        assert!(valid_token("github_pat_11ABCDEFG0123456789_abcdefghijklmnopqrstuvwxyz"));
+        assert!(valid_token("ghp_0123456789abcdefghijABCDEFGHIJ012345"));
+        assert!(!valid_token("short"));
+        assert!(!valid_token("ghp_0123456789abcdef ghijABCDEFGHIJ012345"));
     }
 
     /// `VIbe_STORE_CATALOG=<folder with mod-store/catalog.json> cargo test -- --ignored`
@@ -1944,7 +2146,7 @@ mod tests {
     #[ignore]
     fn a_users_catalog_loads() {
         let base = PathBuf::from(std::env::var_os("VIbe_STORE_CATALOG").expect("set VIbe_STORE_CATALOG"));
-        let catalog = load_catalog(&base).unwrap().expect("no catalog there");
+        let catalog = load_catalog(&base).unwrap();
         assert!(!catalog.mods.is_empty());
     }
 

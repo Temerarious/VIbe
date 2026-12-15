@@ -1,21 +1,11 @@
-VIbe 1.0.7
+VIbe 1.0.8
 
-The layer is brought up to the VTLE Project Umbrella's 0.7.3 release. VIbe 1.0.0 to 1.0.4 were built on its 0.7.0, so this release also carries everything from 0.7.1 and 0.7.2. VIbe's own work is kept, including the phone screen for mods, the Mod Manager, the bottom progress card and the shader cache limit.
-
-Performance and stutter:
-- CPU scheduling: the translator's priority now follows demand, urgent work is sent first, and the worker counts are set by the number of cores.
-- Streaming: a GPU detile scratch pool (opt-in batching with `VIbe_BATCH_DETILE=1`), and BCPack texture decoding about twice as fast through the pinned `fast-bcpack` 0.2.0. DirectStorage gets extra workers on CPUs with few cores, and the mip work is now compacted in the background.
-- Host D3D12 barrier and descriptor fixes (opt-in scoped barriers with `VIbe_SCOPED_BARRIERS=1`), and fixes to the caching and write ordering of promoted bindings.
-- On low memory, the "Compiling shaders" card says why fewer workers are making pipelines.
-
-Stability:
-- RTX 40: two of NVIDIA's sun-tile compute shaders run through unpromoted bindings. They compile once, and the shader cache otherwise stays as it is.
-- `shader-replace` checks: bad dimensions, shift fields, corrupt DXIL and mismatched sidecar files are now rejected. The new sidecar files (`.cbvs`, `.srvs`, `.tsrvs`, `.tuavs`) are packaged.
-- XMA audio fixes, and Proton/Wine watchdog diagnostics.
-- The runtime support for DLSS 5 Neural Rendering is included (experimental and opt-in). The launcher doesn't download its files yet.
-
-Launcher:
-- "Download manager" fits on its menu line instead of ending in "...".
+The Mod Store, in categories:
+- The mod loaders (VISE and ViceHook), with their downloads and updates, stay at the top of the store.
+- The mods are in nine categories: Mod Menus, Multiplayer, Graphics, Script Hooks, Character, Vehicles, Missions, Entertainment and Maps. Opening the store checks only the loaders with GitHub; a category's mods are checked when you choose that category.
+- Sign in to GitHub at the top of the store with a token, so the store's checks count against your account's hourly limit (5,000) instead of your PC's (60). A fine-grained token with no permissions is enough. It is kept on this PC only, and Sign out forgets it.
+- The launcher now has its own catalog of 55 mods, with new ones in every category. A catalog of your own (Catalog folder) still adds the mods it lists that the launcher's doesn't have.
+- Mods with their own setup programs or install steps (for example multiplayer clients, ReShade add-ons and VR) are listed with a button that opens their page, where their install steps are.
 
 Files:
 - **VIbe-Setup.exe**: installs VIbe and its launcher (per user, no administrator rights).

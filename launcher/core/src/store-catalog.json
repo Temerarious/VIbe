@@ -1,0 +1,800 @@
+{
+  "schema": "vibe.mod-store.v1",
+  "components": [
+    {
+      "id": "vise",
+      "name": "VISE",
+      "author": "letilav0",
+      "repo": "letilav0/VISE",
+      "provides": "vise",
+      "summary": "The script extender most store mods run on: it loads .asi plugins from its plugins folder and Luau scripts from its scripts folder.",
+      "assets": [
+        "VISE-Runner-Bundle-*-windows-x64.zip"
+      ],
+      "root": "vise_core.dll",
+      "place": [
+        {
+          "from": "*.dll",
+          "to": "runner"
+        },
+        {
+          "from": "vise.ini",
+          "to": "runner"
+        },
+        {
+          "from": "*.json",
+          "to": "runner"
+        },
+        {
+          "from": "plugins/**",
+          "to": "plugins"
+        },
+        {
+          "from": "scripts/**",
+          "to": "scripts"
+        },
+        {
+          "from": "profiles/**",
+          "to": "runner/profiles"
+        }
+      ]
+    },
+    {
+      "id": "vicehook",
+      "name": "ViceHook",
+      "author": "0x000NULL",
+      "repo": "0x000NULL/vicehook",
+      "provides": "vicehook",
+      "summary": "The ASI host VIbe loads from its mods folder; it loads the .asi mods placed beside it.",
+      "shared": [
+        "ViceHook.dll"
+      ],
+      "assets": [
+        "ViceHook-*-windows-x64.zip"
+      ],
+      "place": [
+        {
+          "from": "**/ViceHook.dll",
+          "to": "mods"
+        },
+        {
+          "from": "**/ViceMenu.asi",
+          "to": "mods"
+        }
+      ]
+    }
+  ],
+  "mods": [
+    {
+      "id": "palmline",
+      "name": "Palmline",
+      "author": "Raxu14",
+      "repo": "Raxu14/palmline",
+      "summary": "A trainer-style menu over the game, opened with F8.",
+      "assets": [
+        "palmline*.dll"
+      ],
+      "place": [
+        {
+          "from": "palmline_core.dll",
+          "to": "mods/palmline"
+        },
+        {
+          "from": "palmline.dll",
+          "to": "mods"
+        }
+      ],
+      "category": "mod-menus"
+    },
+    {
+      "id": "kerosene",
+      "name": "Kerosene",
+      "author": "ACDevkit",
+      "repo": "ACDevkit/Kerosene",
+      "summary": "A full mod menu for player, vehicles and the world, opened with F4. Ships its own ViceHook.",
+      "assets": [
+        "Kerosene-*-victory-darner.zip",
+        "Kerosene-*-larp.zip"
+      ],
+      "shared": [
+        "ViceHook.dll"
+      ],
+      "place": [
+        {
+          "from": "mods/**",
+          "to": "mods"
+        }
+      ],
+      "category": "mod-menus",
+      "conflicts": [
+        "vice-menu"
+      ]
+    },
+    {
+      "id": "grand-theft-menu",
+      "name": "GrandTheftMenu",
+      "author": "APOTHEKKER",
+      "repo": "APOTHEKKER/GrandTheftMenu",
+      "summary": "A mod menu with its own loader, opened with F5. Cannot share the mods folder with ViceHook.",
+      "assets": [
+        "GTM_*_PC-XBOX.zip"
+      ],
+      "conflicts": [
+        "vicehook"
+      ],
+      "place": [
+        {
+          "from": "payload/**",
+          "to": "mods"
+        }
+      ],
+      "category": "mod-menus"
+    },
+    {
+      "id": "vimenu",
+      "name": "VImenu",
+      "author": "PEVsufferer",
+      "repo": "PEVsufferer/VImenu",
+      "summary": "A single-player trainer: god mode, super jump, vehicles, weapons, weather and teleports.",
+      "needs": [
+        "vise"
+      ],
+      "assets": [
+        "VImenu-*-win64.zip"
+      ],
+      "category": "mod-menus"
+    },
+    {
+      "id": "workshopvi-trainer",
+      "name": "WorkshopVI Trainer",
+      "author": "wqwda44",
+      "repo": "wqwda44/WorkshopVI-Trainer",
+      "category": "mod-menus",
+      "manual": true,
+      "summary": "A story-mode trainer with hundreds of options in one menu, installed by its own setup."
+    },
+    {
+      "id": "vice-menu",
+      "name": "VICE Menu",
+      "author": "Exanety",
+      "repo": "Exanety/vice-menu",
+      "category": "mod-menus",
+      "needs": [
+        "vicehook"
+      ],
+      "summary": "A story-mode mod menu built on Kerosene, with grouped options and ped ESP. Replaces Kerosene.",
+      "place": [
+        {
+          "from": "mods/**",
+          "to": "mods"
+        }
+      ],
+      "conflicts": [
+        "kerosene"
+      ]
+    },
+    {
+      "id": "vice-hud-meters",
+      "name": "HUD Meters",
+      "author": "bwcon",
+      "repo": "bwcon/vice-hud-meters",
+      "category": "mod-menus",
+      "needs": [
+        "vicehook"
+      ],
+      "summary": "Shows your relationship and criminal profile scores live, with a menu to raise, lower and lock them."
+    },
+    {
+      "id": "vice-mission-replay",
+      "name": "Mission Replay",
+      "author": "bwcon",
+      "repo": "bwcon/vice-mission-replay",
+      "category": "mod-menus",
+      "manual": true,
+      "summary": "Replay finished story missions from the start or from your favourite part. Its mission lists are made from your own game."
+    },
+    {
+      "id": "kerosene-es",
+      "name": "Kerosene (español)",
+      "author": "cizana9804",
+      "repo": "cizana9804/kerosene-es",
+      "category": "mod-menus",
+      "manual": true,
+      "summary": "A community Latin American Spanish translation of Kerosene."
+    },
+    {
+      "id": "x3vice",
+      "name": "x3Vice",
+      "author": "Alexr03",
+      "repo": "Alexr03/x3Vice",
+      "category": "mod-menus",
+      "target": "mods",
+      "summary": "A DirectX 12 in-game mod menu and trainer: one DLL and one folder in the mods folder."
+    },
+    {
+      "id": "vibe-together",
+      "name": "VIbe Together",
+      "author": "Temerarious",
+      "repo": "Temerarious/VIbe-Together",
+      "summary": "Play together in one world: open or join a lobby from the VIbe app on the phone.",
+      "needs": [
+        "vise"
+      ],
+      "assets": [
+        "VIbe-Together-*.zip"
+      ],
+      "conflicts": [
+        "modmee"
+      ],
+      "category": "multiplayer"
+    },
+    {
+      "id": "menyoo-dx12",
+      "name": "Menyoo DX12",
+      "author": "joeplenty",
+      "repo": "joeplenty/menyoo-dx12",
+      "summary": "A trainer with object spooner, outfits and saved vehicles, plus an online co-op mode.",
+      "assets": [
+        "Menyoo-DX12-*-Windows-x64.zip"
+      ],
+      "place": [
+        {
+          "from": "dxgi.dll",
+          "to": "mods",
+          "as": "MenyooDX12.dll"
+        },
+        {
+          "from": "menyooStuff/**",
+          "to": "mods/menyooStuff"
+        }
+      ],
+      "category": "multiplayer"
+    },
+    {
+      "id": "vi-mp",
+      "name": "VI:MP",
+      "author": "bcortezf",
+      "repo": "bcortezf/VI-MP",
+      "category": "multiplayer",
+      "manual": true,
+      "summary": "Multiplayer with dedicated servers and FiveM-style resources, run from its own vimp.exe."
+    },
+    {
+      "id": "revived-mp",
+      "name": "ReVIvedMP",
+      "author": "ReVIvedMP",
+      "repo": "ReVIvedMP/ReVIved-MP",
+      "category": "multiplayer",
+      "manual": true,
+      "summary": "Multiplayer in one shared world: traffic, people and crime kept the same for everyone, with its own server."
+    },
+    {
+      "id": "conch",
+      "name": "Conch",
+      "author": "Geckomacabre",
+      "repo": "Geckomacabre/conch",
+      "category": "multiplayer",
+      "manual": true,
+      "summary": "FiveM-style multiplayer (formerly vimp): host from your game or run a dedicated server."
+    },
+    {
+      "id": "scarlett-server",
+      "name": "ScarlettServer",
+      "author": "JAlquezar",
+      "repo": "JAlquezar/ScarlettServer",
+      "category": "multiplayer",
+      "manual": true,
+      "summary": "A dedicated and community server host for the Scarlett Launcher."
+    },
+    {
+      "id": "vicemon",
+      "name": "ViceMon",
+      "author": "PEVsufferer",
+      "repo": "PEVsufferer/ViceMon",
+      "summary": "An overlay for frame pacing and VRAM, with benchmark logs you can compare.",
+      "needs": [
+        "vise"
+      ],
+      "assets": [
+        "ViceMon-*-win64.zip"
+      ],
+      "category": "graphics"
+    },
+    {
+      "id": "simulation-patch",
+      "name": "Simulation Patch",
+      "author": "luciadesanta",
+      "repo": "luciadesanta/vodka-simulation-patch",
+      "category": "graphics",
+      "manual": true,
+      "summary": "Lifts the game's simulation-step cap so the world keeps pace below 15 FPS."
+    },
+    {
+      "id": "hdr-larp",
+      "name": "HDR for ReShade",
+      "author": "sov87",
+      "repo": "sov87/hdr-larp",
+      "category": "graphics",
+      "manual": true,
+      "summary": "A ReShade 6.8+ add-on that unlocks and fixes native HDR10 / scRGB output."
+    },
+    {
+      "id": "vibrant",
+      "name": "VIbrant",
+      "author": "properrrr",
+      "repo": "properrrr/VIbrant",
+      "category": "graphics",
+      "summary": "Emergency vehicle lighting.",
+      "place": [
+        {
+          "from": "**/VIbrant.dll",
+          "to": "mods"
+        },
+        {
+          "from": "**/VIbrant.ini",
+          "to": "mods"
+        }
+      ]
+    },
+    {
+      "id": "quicksilver",
+      "name": "Quicksilver",
+      "author": "ApolloVulpez",
+      "repo": "ApolloVulpez/QuicksilverVI",
+      "summary": "Slows the world to a crawl while the player keeps moving at full speed.",
+      "needs": [
+        "vise"
+      ],
+      "place": [
+        {
+          "from": "**/quicksilver.asi",
+          "to": "plugins"
+        },
+        {
+          "from": "**/quicksilver.ini",
+          "to": "runner"
+        }
+      ],
+      "category": "script-hooks"
+    },
+    {
+      "id": "vicecam",
+      "name": "ViceCam",
+      "author": "PEVsufferer",
+      "repo": "PEVsufferer/ViceCam",
+      "summary": "Free camera, teleport and saved waypoint tours, with controller and keyboard.",
+      "needs": [
+        "vise"
+      ],
+      "assets": [
+        "ViceCam-*-win64.zip"
+      ],
+      "category": "script-hooks"
+    },
+    {
+      "id": "persistent-bodyguard",
+      "name": "Persistent Bodyguard",
+      "author": "affifuddin-hazam",
+      "repo": "affifuddin-hazam/persistent-bodyguard",
+      "summary": "Hire up to seven bodyguards who follow you, ride with you and fight for you.",
+      "needs": [
+        "vicehook"
+      ],
+      "category": "script-hooks"
+    },
+    {
+      "id": "open-vault",
+      "name": "OpenVault",
+      "author": "S3RAPH-1M",
+      "repo": "S3RAPH-1M/OpenVault",
+      "summary": "Keeps the bank vault door open.",
+      "needs": [
+        "vise"
+      ],
+      "category": "script-hooks"
+    },
+    {
+      "id": "gta6-vr",
+      "name": "VI VR",
+      "author": "vilaherba-design",
+      "repo": "vilaherba-design/gta6-vr",
+      "category": "script-hooks",
+      "manual": true,
+      "summary": "Virtual reality for Meta Quest 3 through Virtual Desktop (OpenXR)."
+    },
+    {
+      "id": "modmee",
+      "name": "Modmee Character Editor",
+      "author": "Modmee",
+      "repo": "Modmee/modmee-character-editor",
+      "summary": "Edit the playable characters' face, body and look, and save them as presets.",
+      "needs": [
+        "vise"
+      ],
+      "assets": [
+        "ModmeeCharacterEditor-*.zip"
+      ],
+      "conflicts": [
+        "vibe-together"
+      ],
+      "category": "character"
+    },
+    {
+      "id": "mandy-love",
+      "name": "Mandy Love",
+      "author": "Cosatal",
+      "repo": "Cosatal/Mandy-love",
+      "branch": "main",
+      "summary": "Replaces the female lead with Mandy in play, missions and cutscenes.",
+      "needs": [
+        "vise"
+      ],
+      "place": [
+        {
+          "from": "mod/*.asi",
+          "to": "plugins"
+        }
+      ],
+      "conflicts": [
+        "protagonist-swap"
+      ],
+      "category": "character"
+    },
+    {
+      "id": "vicky-love",
+      "name": "Vicky Love",
+      "author": "Cosatal",
+      "repo": "Cosatal/Vicky-Love",
+      "branch": "main",
+      "summary": "Replaces the female lead with Vicky in play, missions and cutscenes.",
+      "needs": [
+        "vise"
+      ],
+      "place": [
+        {
+          "from": "mod/*.asi",
+          "to": "plugins"
+        }
+      ],
+      "conflicts": [
+        "protagonist-swap"
+      ],
+      "category": "character"
+    },
+    {
+      "id": "protagonist-swap",
+      "name": "Protagonist Swap",
+      "author": "Sweet-Victory",
+      "repo": "Sweet-Victory/protagonist-swap-mod",
+      "summary": "Play as other characters, with its own menu on F5.",
+      "conflicts": [
+        "mandy-love",
+        "vicky-love"
+      ],
+      "place": [
+        {
+          "from": "for-VODKA/protagonist-swap.dll",
+          "to": "mods"
+        }
+      ],
+      "category": "character"
+    },
+    {
+      "id": "heavy-weight-kerosene",
+      "name": "Heavy Weight",
+      "author": "sweetbellly",
+      "repo": "sweetbellly/heavy-weight-kerosene",
+      "category": "character",
+      "manual": true,
+      "summary": "An addon for Kerosene."
+    },
+    {
+      "id": "no-honor",
+      "name": "No Honor",
+      "author": "noburuboer",
+      "repo": "noburuboer/gta6-no-honor",
+      "category": "character",
+      "manual": true,
+      "summary": "Jason and Lucia always keep the Professional criminal profile, whatever they do."
+    },
+    {
+      "id": "flying-cars",
+      "name": "Flying Cars",
+      "author": "iMex6K",
+      "repo": "iMex6K/FlyingCarsGTAVI",
+      "summary": "Turn on a cheat, pull the nose up at speed and your car takes off.",
+      "needs": [
+        "vise"
+      ],
+      "category": "vehicles"
+    },
+    {
+      "id": "x3gps",
+      "name": "x3GPS",
+      "author": "Alexr03",
+      "repo": "Alexr03/x3GPS",
+      "summary": "Makes the GPS take a sensible way to your waypoint and lets you set the minimap zoom.",
+      "target": "mods",
+      "category": "vehicles"
+    },
+    {
+      "id": "lightbar",
+      "name": "Lightbar",
+      "author": "keiranross",
+      "repo": "keiranross/lightbar",
+      "summary": "Emergency light bars on police and service vehicles you drive.",
+      "needs": [
+        "vise"
+      ],
+      "assets": [
+        "lightbar.luau"
+      ],
+      "category": "vehicles"
+    },
+    {
+      "id": "vicenativeels",
+      "name": "ViceNativeELS",
+      "author": "paulohenriquekavasouza",
+      "repo": "paulohenriquekavasouza/vicenativeels",
+      "category": "vehicles",
+      "needs": [
+        "vicehook"
+      ],
+      "summary": "ELS-style control of emergency lights and sirens, on the game's own lightbar and siren systems."
+    },
+    {
+      "id": "rocket-motorcycle-glider",
+      "name": "Rocket Motorcycle Glider",
+      "author": "codeswooten",
+      "repo": "codeswooten/rocket-powered-motorcycle-glider",
+      "category": "vehicles",
+      "needs": [
+        "vise"
+      ],
+      "summary": "Glide wings and a rocket boost for any motorcycle."
+    },
+    {
+      "id": "taxi-leonida",
+      "name": "Taxi Leonida",
+      "author": "v3ry",
+      "repo": "v3ry/taxi-leonida",
+      "category": "missions",
+      "needs": [
+        "vise"
+      ],
+      "summary": "A taxi career: pick up passengers, drive them to their stops, earn cash and unlock harder fares.",
+      "place": [
+        {
+          "from": "scripts/**",
+          "to": "scripts"
+        },
+        {
+          "from": "*.luau",
+          "to": "scripts"
+        },
+        {
+          "from": "taxi_us/**",
+          "to": "scripts/taxi_us"
+        }
+      ]
+    },
+    {
+      "id": "street-scene",
+      "name": "Street Scene",
+      "author": "null-pointer-it",
+      "repo": "null-pointer-it/vise-street-scene",
+      "category": "missions",
+      "needs": [
+        "vise"
+      ],
+      "summary": "Free-roam street races: honk at a driver to race them, follow tips to races about to start.",
+      "place": [
+        {
+          "from": "scripts/**",
+          "to": "scripts"
+        },
+        {
+          "from": "*.luau",
+          "to": "scripts"
+        },
+        {
+          "from": "street_race/**",
+          "to": "scripts/street_race"
+        }
+      ]
+    },
+    {
+      "id": "yt-playlist-radio",
+      "name": "YT Playlist Radio",
+      "author": "dkznnsx",
+      "repo": "dkznnsx/yt-playlist-radio",
+      "summary": "A radio station that plays your own YouTube or YouTube Music playlists in the car.",
+      "needs": [
+        "vise"
+      ],
+      "category": "entertainment"
+    },
+    {
+      "id": "vicenet",
+      "name": "ViceNET",
+      "author": "trevaun23",
+      "repo": "trevaun23/ViceNET",
+      "summary": "Lets people in the world talk back through a language model you choose, with a local dashboard to see and edit everything.",
+      "needs": [
+        "vise"
+      ],
+      "category": "entertainment"
+    },
+    {
+      "id": "leonida-undead",
+      "name": "Leonida Undead",
+      "author": "ssyst3mfr",
+      "repo": "ssyst3mfr/leonida-undead",
+      "summary": "A zombie survival mode with waves, zones and a mystery box. Ships its own ViceHook build.",
+      "shared": [
+        "ViceHook.dll"
+      ],
+      "replace": [
+        "ViceHook.dll"
+      ],
+      "category": "entertainment"
+    },
+    {
+      "id": "meritline",
+      "name": "Meritline",
+      "author": "iamdopamine",
+      "repo": "iamdopamine/Meritline",
+      "summary": "Achievements with an overlay, themes and progress kept on your PC.",
+      "assets": [
+        "Achievements.dll"
+      ],
+      "target": "mods",
+      "conflicts": [
+        "sumonoir-achievements"
+      ],
+      "category": "entertainment"
+    },
+    {
+      "id": "sumonoir-achievements",
+      "name": "SumoNoir Achievements",
+      "author": "Sumo1433",
+      "repo": "Sumo1433/SumoNoir-Achievements",
+      "summary": "Achievements read from the game itself, with a 100% checklist.",
+      "assets": [
+        "Achievements.dll"
+      ],
+      "target": "mods",
+      "conflicts": [
+        "meritline"
+      ],
+      "category": "entertainment"
+    },
+    {
+      "id": "spotify-radio",
+      "name": "Spotify Radio",
+      "author": "c4k3ss",
+      "repo": "c4k3ss/GTA-VI-Spotify-Radio",
+      "summary": "Your Spotify as an in-car radio station. Updates itself.",
+      "needs": [
+        "vise"
+      ],
+      "assets": [
+        "vi_radio.zip"
+      ],
+      "category": "entertainment"
+    },
+    {
+      "id": "local-achievements",
+      "name": "Local Achievements",
+      "author": "Kindeeer",
+      "repo": "Kindeeer/local-achievements",
+      "summary": "Achievements kept only on your PC, in one file.",
+      "category": "entertainment"
+    },
+    {
+      "id": "custom-radio-station",
+      "name": "Custom Radio Station",
+      "author": "kunaiss",
+      "repo": "kunaiss/GTA-6-Custom-Radio-Station",
+      "category": "entertainment",
+      "manual": true,
+      "summary": "Your own station on the radio wheel: local music, YouTube playlists, Plex or Spotify, installed by its own setup."
+    },
+    {
+      "id": "leonida-voices",
+      "name": "Leonida Voices",
+      "author": "ssyst3mfr",
+      "repo": "ssyst3mfr/leonida-voices",
+      "category": "entertainment",
+      "needs": [
+        "vicehook"
+      ],
+      "summary": "Talk to anyone in the world with your voice (French)."
+    },
+    {
+      "id": "extended-shops",
+      "name": "ExtendedShops",
+      "author": "iMex6K",
+      "repo": "iMex6K/ExtendedShops",
+      "category": "entertainment",
+      "manual": true,
+      "summary": "Every clothing style in every shop, installed by its own setup."
+    },
+    {
+      "id": "viceradio",
+      "name": "ViceRadio",
+      "author": "Ember-ReD",
+      "repo": "Ember-ReD/ViceRadio",
+      "category": "entertainment",
+      "needs": [
+        "vicehook"
+      ],
+      "summary": "Your own radio stations on the wheel, playing your music.",
+      "place": [
+        {
+          "from": "**/viceradio.asi",
+          "to": "mods"
+        }
+      ]
+    },
+    {
+      "id": "florinida-fr",
+      "name": "Florinida FR",
+      "author": "ItsMK1",
+      "repo": "ItsMK1/florinida-fr",
+      "category": "entertainment",
+      "manual": true,
+      "summary": "Patrol Key Lento: dispatch calls, traffic stops, backup and court cases, installed by its own setup."
+    },
+    {
+      "id": "vi-radio-apple-music",
+      "name": "VI Radio for Apple Music",
+      "author": "Emerydomic",
+      "repo": "Emerydomic/VI-Radio-Apple-Music",
+      "category": "entertainment",
+      "manual": true,
+      "summary": "Apple Music as an in-game radio station, with its own control panel."
+    },
+    {
+      "id": "keyboard-rgb",
+      "name": "Keyboard RGB",
+      "author": "KrcBulve",
+      "repo": "KrcBulve/gta-vi-keyboard-rgb",
+      "category": "entertainment",
+      "manual": true,
+      "summary": "Your Corsair keyboard reacts to the game. Needs Python and a helper beside the script."
+    },
+    {
+      "id": "yt-playlist-radio-vodka",
+      "name": "YT Playlist Radio bridge",
+      "author": "cizana9804",
+      "repo": "cizana9804/yt-playlist-radio-vodka",
+      "category": "entertainment",
+      "manual": true,
+      "summary": "A compatibility bridge for YT Playlist Radio on Vodka-based launchers."
+    },
+    {
+      "id": "fight-club",
+      "name": "Fight Club",
+      "author": "KingofKFCJamal",
+      "repo": "KingofKFCJamal/Fight-Club-GTA6",
+      "category": "entertainment",
+      "needs": [
+        "vise",
+        "vicehook"
+      ],
+      "summary": "Fight Club for single player."
+    },
+    {
+      "id": "open-all-interiors",
+      "name": "Open All Interiors",
+      "author": "AvixWinner",
+      "repo": "AvixWinner/open-all-interiors",
+      "summary": "Unlocks doors as you walk up and opens places the story keeps closed.",
+      "needs": [
+        "vise"
+      ],
+      "category": "maps"
+    }
+  ]
+}

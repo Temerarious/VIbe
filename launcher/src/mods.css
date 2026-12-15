@@ -168,3 +168,33 @@
   cursor: default;
 }
 .store-actions .btn.store-installed svg { width: 14px; height: 14px; }
+
+/* Signing in to GitHub, at the top of the store. */
+.store-github {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.store-github .setting-desc {
+  flex: 1 1 260px;
+  margin: 0;
+}
+
+.store-token {
+  width: 240px;
+  max-width: 100%;
+}
+
+/* The category tabs above the mods. */
+.store-categories {
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.store-categories .store-count {
+  margin-inline-start: 4px;
+  opacity: 0.7;
+}

@@ -357,13 +357,17 @@ let storeBusy: string | null = null
 let storeProgress: StoreProgress | undefined
 let storeLogo = ''
 let storeRequest = 0
+// The store category shown: only its mods are checked with GitHub (none
+// until one is chosen, so opening the store checks only the loaders).
+let storeCategory: string | null = null
+let storeSigning = false
 
 async function refreshStore(refresh = false): Promise<void> {
   const id = ++storeRequest
   storeLoading = true
   if (tab === 'Mods' && modsView === 'store') renderPane()
   try {
-    const next = await invoke<StoreView>('store_view', { config, refresh })
+    const next = await invoke<StoreView>('store_view', { config, refresh, category: storeCategory })
     if (id !== storeRequest) return
     store = next
   } catch (error) {
@@ -398,7 +402,7 @@ async function storeChange(command: 'store_install' | 'store_remove', id: string
 function renderModManager(): string {
   const locked = modsLocked()
   const body = modsView === 'store'
-    ? renderStore(store, storeLogo, storeBusy, storeProgress, locked, storeLoading)
+    ? renderStore(store, storeLogo, storeBusy, storeProgress, locked, storeLoading, storeCategory, storeSigning)
     : renderMods(mods, config.paths.modsDir, config.launch.disableNativeMods, locked) +
       renderStoreInstalled(store, storeBusy, storeProgress, locked)
   return `<div class="mods-page">${renderModsTabs(modsView, store)}${body}</div>`
@@ -4053,6 +4057,26 @@ async function runAction(name: string, triggerBtn?: HTMLButtonElement): Promise<
     case 'store-catalog':
       await invoke('store_open_catalog')
       break
+    case 'store-sign-in':
+    case 'store-sign-out': {
+      const input = el('store-token') as HTMLInputElement | null
+      const token = input?.value.trim() ?? ''
+      if (name === 'store-sign-in' && !token) { input?.focus(); break }
+      storeSigning = true
+      if (tab === 'Mods') renderPane()
+      try {
+        setNotice(await invoke<string>(name === 'store-sign-in' ? 'store_sign_in' : 'store_sign_out', name === 'store-sign-in' ? { token } : {}))
+      } catch (error) {
+        setNotice(error, true)
+      } finally {
+        storeSigning = false
+        await refreshStore(false)
+      }
+      break
+    }
+    case 'store-token-page':
+      await invoke('store_token_page')
+      break
     case 'mods-open':
       await invoke('open_mods_folder', { config, kind: triggerBtn?.dataset.folder })
       break
@@ -4584,6 +4608,12 @@ function wireEvents(): void {
         selectTab('Settings')
         if (button.dataset.focusPath) focusPath(button.dataset.focusPath)
         else el('category-' + settingsTab)?.focus()
+      } else if (button.dataset.storeCategory) {
+        capturingBind = null
+        storeCategory = button.dataset.storeCategory
+        renderPane()
+        void refreshStore(false)
+        el('store-category-' + storeCategory)?.focus()
       } else if (button.dataset.modsView) {
         capturingBind = null
         modsView = button.dataset.modsView as ModsView
