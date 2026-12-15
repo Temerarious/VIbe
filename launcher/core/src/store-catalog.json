@@ -252,12 +252,20 @@
     },
     {
       "id": "vi-mp",
-      "name": "VI:MP",
-      "author": "bcortezf",
-      "repo": "bcortezf/VI-MP",
+      "name": "VI:MP for VIbe",
+      "author": "bcortezf, Temerarious",
+      "repo": "Temerarious/VIbe-Together",
+      "summary": "VI:MP's dedicated servers, joined from VIbe Together's app while you play: its client built with VIbe Together's way in, and the ViceHook it needs. Idle until you pick a server.",
       "category": "multiplayer",
-      "manual": true,
-      "summary": "Multiplayer with dedicated servers and FiveM-style resources, run from its own vimp.exe."
+      "assets": [
+        "VI-MP-for-VIbe-*.zip"
+      ],
+      "shared": [
+        "ViceHook.dll"
+      ],
+      "replace": [
+        "ViceHook.dll"
+      ]
     },
     {
       "id": "revived-mp",
