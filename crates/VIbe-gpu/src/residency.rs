@@ -123,6 +123,60 @@ pub(crate) fn enqueue(device: &ID3D12Device, resource: &ID3D12Resource) -> bool 
     true
 }
 
+/// Committed textures the title draws into (render targets, depth, unordered
+/// access) put at `D3D12_RESIDENCY_PRIORITY_HIGH`, and their bytes; read
+/// lock-free by the budget's line.
+static KEPT_ON_CARD: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
+
+/// `VIbe_RESIDENCY_TARGETS`: unset or anything but `0` is on.
+fn targets_high() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = std::env::var_os("VIbe_RESIDENCY_TARGETS").is_none_or(|v| v.to_str().map(str::trim) != Some("0"));
+        tracing::info!(on, "residency: the title's committed targets at HIGH priority (VIbe_RESIDENCY_TARGETS)");
+        on
+    })
+}
+
+/// Over its budget the system moves memory of the process to the PC's, by
+/// priority and then by its own choice, and the card reads what it moved
+/// from there: in the release runs of 14-15 December the card's time a frame
+/// rose from about 0 to 45-58 ms of waiting once its use reached the target,
+/// with fewer draws a frame. What the title draws into is written and read
+/// every frame; at HIGH it is the last moved, and what the system moves
+/// first are textures only read, many of them far or not drawn. As the
+/// alias pool's heaps (`crate::poolheap`, VTLE #4650). Committed resources
+/// and heaps only: the spec refuses a priority on a placed resource.
+/// `flags` are the host description's.
+pub(crate) fn keep_on_card(device: &ID3D12Device, texture: &ID3D12Resource, flags: D3D12_RESOURCE_FLAGS) {
+    let written = D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET
+        | D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL
+        | D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS;
+    if (flags & written).0 == 0 || !targets_high() {
+        return;
+    }
+    let (Ok(dev1), Ok(pageable)) = (device.cast::<ID3D12Device1>(), texture.cast::<ID3D12Pageable>()) else {
+        return;
+    };
+    let objects = [Some(pageable)];
+    let priorities = [D3D12_RESIDENCY_PRIORITY_HIGH];
+    // SAFETY: one live committed texture and its priority.
+    if unsafe { dev1.SetResidencyPriority(1, objects.as_ptr(), priorities.as_ptr()) }.is_err() {
+        return;
+    }
+    // SAFETY: a plain query of a live texture.
+    let desc = unsafe { texture.GetDesc() };
+    // SAFETY: a plain query on a live device.
+    let bytes = unsafe { device.GetResourceAllocationInfo(0, &[desc]).SizeInBytes };
+    KEPT_ON_CARD[0].fetch_add(1, Ordering::Relaxed);
+    KEPT_ON_CARD[1].fetch_add(bytes, Ordering::Relaxed);
+}
+
+/// Textures put at HIGH since the start, and their bytes ([`keep_on_card`]).
+pub(crate) fn kept_on_card() -> [u64; 2] {
+    std::array::from_fn(|i| KEPT_ON_CARD[i].load(Ordering::Relaxed))
+}
+
 /// Takes the entries whose fence came out of the table, their fences back
 /// for the next enqueues.
 fn prune(p: &mut Paging, retired: &mut Vec<ID3D12Resource>) {

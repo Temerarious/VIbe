@@ -539,6 +539,10 @@ fn summary(level: u32, pool: u64, pool_budget: u64, refused: u64, f: Figures, in
         kept_mb = mb(crate::mips::kept_bytes()),
         moved,
         moved_mb = mb(moved_bytes),
+        moves_skipped = crate::mips::not_emptied(),
+        // Made at HIGH residency priority since the start (`crate::residency::keep_on_card`).
+        targets_high = crate::residency::kept_on_card()[0],
+        targets_high_mb = mb(crate::residency::kept_on_card()[1]),
         dropped,
         no_room,
         pool_mb = mb(pool),
