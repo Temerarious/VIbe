@@ -46,7 +46,7 @@
 # Typical game data (non-exhaustive on purpose; the policy check is an allowlist)
 *.bin
 # The one exception (docs/asset-policy.md): the BlockPack format's constant tables.
-!/crates/VIbe-formats/src/blockpack-tables.bin
+!/crates/VIbe-formats/src/bcpack/blockpack-tables.bin
 *.dat
 *.pak
 *.dds

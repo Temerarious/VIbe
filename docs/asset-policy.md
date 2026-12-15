@@ -25,7 +25,7 @@ In any form (files, string literals, fixtures, snapshots, docs):
 
 ## The one exception
 
-`crates/VIbe-formats/src/blockpack-tables.bin` (about 78 KB): the constant
+`crates/VIbe-formats/src/bcpack/blockpack-tables.bin` (about 78 KB): the constant
 tables of the BlockPack format (entropy models, index rank tables, control
 codes, per-format dictionaries). A BlockPack stream cannot be decoded without
 exactly these tables and they cannot be derived, so they ship with VIbe
