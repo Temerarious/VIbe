@@ -1,11 +1,7 @@
-VIbe 1.0.8
+VIbe 1.0.9
 
-The Mod Store, in categories:
-- The mod loaders (VISE and ViceHook), with their downloads and updates, stay at the top of the store.
-- The mods are in nine categories: Mod Menus, Multiplayer, Graphics, Script Hooks, Character, Vehicles, Missions, Entertainment and Maps. Opening the store checks only the loaders with GitHub; a category's mods are checked when you choose that category.
-- Sign in to GitHub at the top of the store with a token, so the store's checks count against your account's hourly limit (5,000) instead of your PC's (60). A fine-grained token with no permissions is enough. It is kept on this PC only, and Sign out forgets it.
-- The launcher now has its own catalog of 55 mods, with new ones in every category. A catalog of your own (Catalog folder) still adds the mods it lists that the launcher's doesn't have.
-- Mods with their own setup programs or install steps (for example multiplayer clients, ReShade add-ons and VR) are listed with a button that opens their page, where their install steps are.
+The Mod Store:
+- **VI:MP for VIbe** (Multiplayer) installs from the store: VI:MP's client built with VIbe Together's way to join from the game, and the ViceHook it needs. With VIbe Together 0.6.0, Lobby > VI:MP servers lists VI:MP's public servers and joins one in the game you are playing, with no VI:MP launcher. Until you pick a server it does nothing in your game.
 
 Files:
 - **VIbe-Setup.exe**: installs VIbe and its launcher (per user, no administrator rights).
