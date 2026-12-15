@@ -1317,6 +1317,8 @@ export default {
   "A great sun's rim and its arcs": "Край огромного солнца и его дуги",
   "Library": "Библиотека",
   "Download manager": "Менеджер загрузок",
+  "Neural Rendering (DLSS 5)": "Нейронный рендеринг (DLSS 5)",
+  "Neural Rendering resolution": "Разрешение нейронного рендеринга",
   "Setup": "Настройка",
   "Downloads": "Загрузки",
   "Open Setup": "Открыть «Настройку»",

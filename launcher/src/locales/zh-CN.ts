@@ -1257,6 +1257,8 @@ export default {
   "A great sun's rim and its arcs": "巨大太阳的边缘与其弧光",
   "Library": "游戏库",
   "Download manager": "下载管理器",
+  "Neural Rendering (DLSS 5)": "神经渲染（DLSS 5）",
+  "Neural Rendering resolution": "神经渲染分辨率",
   "Setup": "设置向导",
   "Downloads": "下载",
   "Open Setup": "打开设置向导",

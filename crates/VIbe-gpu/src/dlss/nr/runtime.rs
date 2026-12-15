@@ -918,7 +918,7 @@ mod tests {
         // Windows normally supplies this compatibility junction. Exercise
         // it read-only, including systems denying directory listing on it.
         if let Some(drive) = std::env::var_os("SystemDrive") {
-            let link = PathBuf::from(drive).join(r"\Users\All Users");
+            let link = PathBuf::from(format!(r"{}\Users\All Users", drive.to_string_lossy()));
             if std::fs::symlink_metadata(&link).is_ok_and(|m| m.file_attributes() & 0x400 != 0) {
                 assert!(local_copy(&link.join("missing-nr-child")).is_err());
                 assert!(compatibility(&link).is_err());

@@ -1059,6 +1059,8 @@ export default {
   "A great sun's rim and its arcs": "حافة شمس عظيمة وأقواسها",
   "Library": "المكتبة",
   "Download manager": "مدير التنزيلات",
+  "Neural Rendering (DLSS 5)": "العرض العصبي (DLSS 5)",
+  "Neural Rendering resolution": "دقة العرض العصبي",
   "Setup": "الإعداد",
   "Downloads": "التنزيلات",
   "Open Setup": "فتح الإعداد",

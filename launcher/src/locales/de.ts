@@ -1059,6 +1059,8 @@ export default {
   "A great sun's rim and its arcs": "Der Rand einer großen Sonne und ihre Bögen",
   "Library": "Bibliothek",
   "Download manager": "Download-Manager",
+  "Neural Rendering (DLSS 5)": "Neural Rendering (DLSS 5)",
+  "Neural Rendering resolution": "Neural-Rendering-Auflösung",
   "Setup": "Einrichtung",
   "Downloads": "Downloads",
   "Open Setup": "Einrichtung öffnen",

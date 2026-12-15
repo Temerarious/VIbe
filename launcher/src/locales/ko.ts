@@ -1273,6 +1273,8 @@ export default {
   "A great sun's rim and its arcs": "거대한 태양의 가장자리와 그 호",
   "Library": "라이브러리",
   "Download manager": "다운로드 관리자",
+  "Neural Rendering (DLSS 5)": "뉴럴 렌더링 (DLSS 5)",
+  "Neural Rendering resolution": "뉴럴 렌더링 해상도",
   "Setup": "설정 도우미",
   "Downloads": "다운로드",
   "Open Setup": "설정 도우미 열기",

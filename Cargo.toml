@@ -78,6 +78,10 @@ undocumented_unsafe_blocks = "allow"
 style = { level = "allow", priority = 0 }
 complexity = { level = "allow", priority = 0 }
 perf = { level = "allow", priority = 0 }
+# Deliberate in its code: function pointers transmuted from `GetProcAddress`
+# into the field's own type, and `Arc`s of the GPU's single-threaded state.
+missing_transmute_annotations = "allow"
+arc_with_non_send_sync = "allow"
 
 [profile.dev.package."*"]
 # Dependencies (hashing, parsing) are hot paths when chewing through
