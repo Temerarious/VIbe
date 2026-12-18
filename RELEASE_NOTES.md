@@ -1,9 +1,7 @@
-VIbe 1.0.10
+VIbe 1.2.0
 
-Long play sessions:
-- The textures the game draws into each frame are kept on the graphics card first when its memory runs short, so Windows moves textures that are only read to the PC's memory instead (`VIbe_RESIDENCY_TARGETS=0` turns this off).
-- Texture compaction only moves textures out of a heap it can then free, instead of copying textures around the card for nothing once its memory is full (`VIbe_COMPACT_WHOLE_HEAPS=0` turns this off).
-- The log's card memory summary counts both.
+The Mod Store:
+- **VIbeStation5** (Entertainment) installs from the store: emulators for 22 classic consoles, from NES to Switch, on the living-room TV's console, with your own games on the TV or full screen. Its plugin and script go in VISE's folders, and its own `VIbeStation5` folder beside VIbe.exe. It ships no games, BIOS files or emulator cores: run `VIbeStation5\get-cores.cmd` once to fetch the open-source cores, then put your games in `VIbeStation5\roms\<system>`. A copy you placed by hand is picked up and updated in place.
 
 Files:
 - **VIbe-Setup.exe**: installs VIbe and its launcher (per user, no administrator rights).
