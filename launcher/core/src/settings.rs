@@ -284,13 +284,25 @@ mod tests {
     }
 
     #[test]
-    fn ini_only_warp_is_preserved_but_unavailable_to_the_launcher() {
-        let text = "[picture]\nframe_warp = on ; local experiment\n";
-        assert!(definitions().iter().all(|d| d.key != "frame_warp"));
-        assert!(!parse(text).contains_key("frame_warp"));
-        let changes = Values::from([("reflex".into(), "on".into())]);
-        assert!(rewrite(text, &changes).unwrap().contains("frame_warp = on ; local experiment"));
-        assert!(rewrite(text, &Values::from([("frame_warp".into(), "on".into())])).is_err());
+    fn frame_warp_and_neural_scale_round_trip_in_picture_settings() {
+        let warp = "frame_warp";
+        let scale = "neural_rendering_scale";
+        let def = definitions().into_iter().find(|d| d.key == warp).unwrap();
+        assert_eq!(def.default_detail, Some("off"));
+        assert_eq!(def.choices, ["off", "on"]);
+        assert_eq!(parse("neural_rendering_scale = 0.25")[scale], "25%");
+        let changes = Values::from([(warp.into(), "on".into()), (scale.into(), "25%".into())]);
+        let text = rewrite("", &changes).unwrap();
+        assert!(text.starts_with("[picture]"));
+        assert_eq!(parse(&text), changes);
+        let text = text.replace("frame_warp = on", "frame_warp = on ; local experiment");
+        let reset = Values::from([(warp.into(), "off".into()), (scale.into(), DEFAULT.into())]);
+        let saved = rewrite(&text, &reset).unwrap();
+        assert!(saved.contains("frame_warp = off ; local experiment"));
+        assert_eq!(parse(&saved), Values::from([(warp.into(), "off".into())]));
+        for (key, invalid) in [(warp, "boost"), (scale, "20%")] {
+            assert!(rewrite("", &Values::from([(key.into(), invalid.into())])).is_err());
+        }
     }
 
     #[test]

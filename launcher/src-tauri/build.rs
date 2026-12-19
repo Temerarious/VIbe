@@ -122,6 +122,17 @@ fn write_if_changed(path: PathBuf, data: Vec<u8>) {
     }
 }
 
+/// Loads every static import from System32 (`LOAD_LIBRARY_SEARCH_SYSTEM32`),
+/// never from the launcher's folder, where game mods may have left their own
+/// `winmm.dll` or `dxgi.dll`. Windows applies it before `main`, which limits
+/// later loads itself.
+fn limit_imports_to_system32() {
+    let target = |key: &str| env::var(key).unwrap_or_default();
+    if target("CARGO_CFG_TARGET_OS") == "windows" && target("CARGO_CFG_TARGET_ENV") == "msvc" {
+        println!("cargo:rustc-link-arg-bin=VIbe-launcher=/DEPENDENTLOADFLAG:0x800");
+    }
+}
+
 fn main() {
     println!("cargo:rerun-if-changed=../../shared/art.rs");
     println!("cargo:rerun-if-changed=build.rs");
@@ -137,5 +148,6 @@ fn main() {
     let out = PathBuf::from(env::var("OUT_DIR").unwrap());
     let mark = art::brand(192.0);
     write_if_changed(out.join("logo.png"), png_of(mark.w, mark.h, &mark.rgba8()));
+    limit_imports_to_system32();
     tauri_build::build();
 }
