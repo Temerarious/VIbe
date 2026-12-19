@@ -89,6 +89,7 @@ pub fn sources() -> &'static [&'static str] {
         include_str!("emit/host.rs"),
         include_str!("emit/interphigh.rs"),
         include_str!("emit/intersect.rs"),
+        include_str!("emit/key.rs"),
         include_str!("emit/lower.rs"),
         include_str!("emit/made.rs"),
         include_str!("emit/meshcounts.rs"),
@@ -126,7 +127,7 @@ pub fn sources() -> &'static [&'static str] {
 /// `shader_cache` takes them from the settings and keys only the programs they change
 /// ([`emit::with_postfx_strips`]). Both caches include the effective
 /// [`emit::shader_opt`] mask directly, so `VIbe_AMD_FAST_FP` changes their
-/// keys only through that mask.
+/// keys through the raw override as well as the effective mask.
 pub const SWITCHES: &[&str] = &[
     "VIbe_ABI_WIDE_LOADS",
     "VIbe_ADA_FEEDBACK",
@@ -149,9 +150,11 @@ pub const SWITCHES: &[&str] = &[
     "VIbe_INPUT_CASTS",
     "VIbe_INTERP_HIGH_HALF",
     "VIbe_JOINED_TABLES",
+    "VIbe_JOIN_EDGES",
     "VIbe_LIGHTING_GATES",
     "VIbe_LOCAL_INPUTS",
     "VIbe_LOCAL_LANE_READS",
+    "VIbe_LOOP_EXIT",
     "VIbe_LOOP_LIGHTING_GATES",
     "VIbe_LOOP_REPORT",
     "VIbe_LOOP_SHAPE",
@@ -168,6 +171,7 @@ pub const SWITCHES: &[&str] = &[
     "VIbe_PINGPONG_EXCHANGE",
     "VIbe_PIXEL_WAVE_SKIP",
     "VIbe_PLAIN_INTS",
+    "VIbe_PROMOTED_CBV_SHIFT",
     "VIbe_PROMOTE_BINDINGS",
     "VIbe_PROMOTE_CBVS",
     "VIbe_PROMOTE_SAMPLERS",
@@ -182,6 +186,7 @@ pub const SWITCHES: &[&str] = &[
     "VIbe_SHADOW_CS_RELIEF",
     "VIbe_STAGE_WEIGHTS",
     "VIbe_UNIFIED_ABI_PLANNER",
+    "VIbe_UNIFORM_FIRST_LANE",
     "VIbe_WAVE32_INTRINSICS",
     "VIbe_WAVE_FAST_SKIP",
     "VIbe_WAVE_UNIFORM_OPT",

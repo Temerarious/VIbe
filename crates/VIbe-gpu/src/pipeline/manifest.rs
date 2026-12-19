@@ -64,6 +64,8 @@ const RUNTIME_ONLY: &[&str] = &[
     // Profile storage is independent of pipeline descriptions. The actual
     // post-processing settings are hashed separately in identity_now.
     "VIbe_DATA_DIR",
+    "VIbe_LOADED_DETILE",
+    "VIbe_SDL",
     "VIbe_UPLOAD_ARENA_SHARED",
     "VIbe_UPLOAD_ARENA_AHEAD",
     "VIbe_HEAP_GROW_ONE",
@@ -103,6 +105,7 @@ const RUNTIME_ONLY: &[&str] = &[
     "VIbe_SEND_AS_PREPARED",
     "VIbe_SEND_AS_PREPARED_PARTS",
     "VIbe_SEND_AS_PREPARED_MIN_WEIGHT",
+    "VIbe_SEND_AS_PREPARED_MAX_INFLIGHT",
     "VIbe_DEFER_CLOSE",
     "VIbe_BATCH_DETILE",
     "VIbe_SYNC_LOG",
@@ -120,6 +123,9 @@ const RUNTIME_ONLY: &[&str] = &[
     "VIbe_DRIVER_CACHE_TRIM", "VIbe_KEEP_MIN_FREE_MB",
     "VIbe_TILES_AFTER_COPIES", "VIbe_COMPILER_GUARD",
     // Resource placement and which thread records the same command lists.
+    "VIbe_PLACE_MOVE", "VIbe_COPY_ADMIT_RESERVE_MB", "VIbe_COPY_SLAB_BUDGET", "VIbe_COPY_SLAB_BINS", "VIbe_COPY_SLAB_REUSE",
+    "VIbe_BIND_SPARE_TRIM", "VIbe_IDLE_INDIRECT_CAP_MB",
+    "VIbe_ASYNC_CLOSE", "VIbe_CBV_SCRATCH_REUSE", "VIbe_SECONDARY_MIP_BIAS",
     "VIbe_SHADOW_SLABS", "VIbe_COPY_SLAB", "VIbe_DEFER_LISTS", "VIbe_ALLOCATOR_RESETS",
     "VIbe_KEEP_DRAWN_PIPELINES",
     "VIbe_KEEP_WORLD_LOAD",
@@ -171,6 +177,8 @@ const RUNTIME_ONLY: &[&str] = &[
     // Frame pacing and memory reporting do not change pipeline descriptions.
     "VIbe_FRAME_RATE",
     "VIbe_MEM_LOG",
+    "VIbe_INSTANCE_LIST_GUARD",
+    "VIbe_NR_DIRECT_LEGACY",
     // Input and prompts. Keep these exact so an unrelated new switch
     // still participates in the identity by default.
     "VIbe_MOUSE_RAW_THREAD",
@@ -194,11 +202,24 @@ const RUNTIME_ONLY: &[&str] = &[
     "VIbe_ARENA_KEEP",
     "VIbe_SUBRENDER_WORKERS",
     "VIbe_ASYNC_COMPUTE",
+    "VIbe_ASYNC_PRELUDE_SPLIT",
+    "VIbe_CARD_CLOCK",
     "VIbe_HEAP_DIRECT",
+    "VIbe_HEAP_SCATTER",
+    "VIbe_HEAP_GAP",
+    "VIbe_DSTORAGE_STORE_ZLIB",
+    "VIbe_DSTORAGE_ZLIB_CAP_MB",
+    "VIbe_INFLATE",
+    "VIbe_DSTORAGE_CACHE_CHECK",
+    "VIbe_STAGED_MEMO",
+    "VIbe_TRANSIENT_TABLE_CACHE",
+    "VIbe_BUNDLE_RECORD_CACHE",
+    "VIbe_DSP_SIMD",
     "VIbe_OBJECT_DIRECT",
     "VIbe_BARRIER_MERGE",
     "VIbe_TRANSITION_RUNS",
     "VIbe_COALESCE_LIST_BARRIERS",
+    "VIbe_COALESCE_MIXED_BARRIERS",
     "VIbe_STRIPED_SWEEP",
     "VIbe_VIEW_STRIPES",
     "VIbe_UPLOAD_TAILS",
@@ -222,6 +243,8 @@ const RUNTIME_ONLY: &[&str] = &[
     // CPU scheduling, audio, streaming and promoted-stage cache knobs.
     "VIbe_DISABLE_ECOQOS",
     "VIbe_PROMOTED_STAGE_CACHE",
+    "VIbe_HEAP_PASS_DEFER_WAIT",
+    "VIbe_ENTRY_BUSY_DIRECT",
     "VIbe_TEXEVENT_THREADS",
     "VIbe_XMA_SIMD",
     "VIbe_SUBRENDER_LPT",
@@ -238,6 +261,9 @@ const RUNTIME_ONLY: &[&str] = &[
     "VIbe_LIGHTING_PROF",
     "VIbe_P11_SPLIT",
     "VIbe_RT_PHASE_BOOST",
+    "VIbe_RT_COMPACT_PREBUILT",
+    "VIbe_RT_COMPACT_MOST",
+    "VIbe_RT_SLAB_HEAPS",
 ];
 /// Nor do those with these prefixes.
 const RUNTIME_ONLY_PREFIXES: [&str; 3] = ["VIbe_PRELOAD_", "VIbe_LOG_", "VIbe_FRAME_WARP"];
@@ -308,6 +334,7 @@ pub(crate) static MISMATCHED: AtomicU64 = AtomicU64::new(0);
 type Entries = HashMap<[u8; 16], [u8; 16]>;
 
 struct Loaded {
+    generation: u64,
     mode: Mode,
     path: PathBuf,
     identity: [u8; IDENTITY],
@@ -346,8 +373,15 @@ pub(crate) fn load() {
         return;
     };
     let began = std::time::Instant::now();
+    if crate::host::host().is_none() || !crate::shader_cache::check_warm_index() {
+        return;
+    }
+    let generation = VIbe_shader::emit::settings_generation();
     let Some(identity) = identity_now(dir) else { return };
     let (loaded, found) = load_from(dir, identity, mode);
+    if generation != loaded.generation || !crate::shader_cache::check_warm_index() {
+        return;
+    }
     let count = state(&loaded).entries.len();
     if MANIFEST.set(loaded).is_err() {
         return;
@@ -398,17 +432,31 @@ fn load_from(dir: &Path, identity: [u8; IDENTITY], mode: Mode) -> (Loaded, &'sta
         Err(reason) => (Entries::new(), reason),
     };
     let state = Mutex::new(State { entries, dirty: false });
-    (Loaded { mode, path, identity, state, trimmed: Once::new() }, found)
+    let loaded = Loaded {
+        generation: VIbe_shader::emit::settings_generation(),
+        mode,
+        path,
+        identity,
+        state,
+        trimmed: Once::new(),
+    };
+    (loaded, found)
+}
+
+fn active() -> Option<&'static Loaded> {
+    MANIFEST.get().filter(|loaded| {
+        loaded.generation == VIbe_shader::emit::settings_generation() && crate::shader_cache::warm_index_allowed()
+    })
 }
 
 /// The mode of a loaded manifest; [`Mode::Off`] without one.
 pub(crate) fn mode() -> Mode {
-    MANIFEST.get().map_or(Mode::Off, |loaded| loaded.mode)
+    active().map_or(Mode::Off, |loaded| loaded.mode)
 }
 
 /// The blob's name the manifest has for the title pipeline with `key`.
 pub(crate) fn expected(key: &str) -> Option<String> {
-    let loaded = MANIFEST.get()?;
+    let loaded = active()?;
     let key = hex16(key)?;
     let name = *state(loaded).entries.get(&key)?;
     Some(to_hex(&name))
@@ -421,7 +469,7 @@ pub(crate) fn expected(key: &str) -> Option<String> {
 /// kept either, and drops the key's entry: a later run never reads that blob,
 /// and would pass the pipeline over for an older one of another name.
 pub(crate) fn note(key: &str, name: Option<String>, run_own: bool) {
-    let Some(loaded) = MANIFEST.get() else { return };
+    let Some(loaded) = active() else { return };
     let mut state = state(loaded);
     if described_into(&mut state.entries, key, name.as_deref(), run_own) {
         state.dirty = true;
@@ -444,7 +492,7 @@ fn note_into(entries: &mut Entries, key: &str, name: &str) -> bool {
 
 /// Drops the entry of the title pipeline with `key`.
 pub(crate) fn forget(key: &str) {
-    let (Some(loaded), Some(key)) = (MANIFEST.get(), hex16(key)) else { return };
+    let (Some(loaded), Some(key)) = (active(), hex16(key)) else { return };
     let mut state = state(loaded);
     if state.entries.remove(&key).is_some() {
         state.dirty = true;
@@ -472,14 +520,14 @@ pub(crate) fn verified(key: &str, expected: &str, actual: Option<&str>) -> bool 
 /// An executable change can rebuild the manifest entirely from existing
 /// blobs. Neither new blob writes nor new title creations are required.
 pub(super) fn waiting() -> bool {
-    MANIFEST.get().is_some_and(|loaded| state(loaded).dirty)
+    active().is_some_and(|loaded| state(loaded).dirty)
 }
 
 /// Writes the manifest if it changed (`blobs::save_created`): the number of
 /// entries written, `None` without a manifest or a change. A failed write
 /// is tried again at the next save.
 pub(crate) fn flush() -> Option<io::Result<usize>> {
-    flush_loaded(MANIFEST.get()?)
+    flush_loaded(active()?)
 }
 
 fn flush_loaded(loaded: &Loaded) -> Option<io::Result<usize>> {
@@ -731,38 +779,12 @@ fn identity_now(dir: &Path) -> Option<[u8; IDENTITY]> {
 
 /// The settings a translation runs with, matching `crate::shader_cache::build`.
 fn translation_settings() -> [u8; 32] {
-    translation_settings_for(VIbe_shader::emit::host_float_bits())
+    crate::shader_cache::translation_settings()
 }
 
-fn translation_settings_for(float_bits: u32) -> [u8; 32] {
-    let mut hash = blake3::Hasher::new();
-    hash.update(&VIbe_shader::emit::loop_limit().to_le_bytes());
-    crate::descriptor::host::probe_view_limit();
-    hash.update(&VIbe_shader::emit::view_heap_limit().to_le_bytes());
-    hash.update(&VIbe_shader::emit::view_title_limit().to_le_bytes());
-    hash.update(&[u8::from(VIbe_shader::emit::host_uses_wave32())]);
-    hash.update(&VIbe_shader::emit::host_max_wave().to_le_bytes());
-    hash.update(&float_bits.to_le_bytes());
-    crate::shader_cache::hash_amd_settings(&mut hash);
-    hash.update(&[u8::from(VIbe_shader::emit::host_nvidia())]);
-    hash.update(&VIbe_shader::emit::shader_opt().to_le_bytes());
-    hash.update(&(VIbe_shader::SWITCHES.len() as u64).to_le_bytes());
-    for name in VIbe_shader::SWITCHES {
-        hash.update(&(name.len() as u64).to_le_bytes());
-        hash.update(name.as_bytes());
-        match std::env::var_os(name) {
-            Some(value) => {
-                let value = value.as_encoded_bytes();
-                hash.update(&[1]);
-                hash.update(&(value.len() as u64).to_le_bytes());
-                hash.update(value);
-            }
-            None => {
-                hash.update(&[0]);
-            }
-        }
-    }
-    *hash.finalize().as_bytes()
+#[cfg(test)]
+fn translation_settings_for(settings: &VIbe_shader::emit::EffectiveSettings) -> [u8; 32] {
+    VIbe_shader::emit::settings_hash(settings)
 }
 
 /// The identity of the source the blobs' names follow from (`build.rs`).
@@ -820,8 +842,7 @@ fn affects_blobs(key: &OsStr) -> bool {
     // (`VIbe_`): every comparison is made on upper case.
     let key = key.to_string_lossy().to_ascii_uppercase();
     (key.starts_with("VIBE_") || key.starts_with("VKD3D_"))
-        // translation_settings_for already hashes the selected pass mask.
-        // For example, RX 9070 auto and an explicit "on" emit the same DXIL.
+        // Shared translation settings include the override and the selected mask.
         && !key.eq_ignore_ascii_case("VIbe_AMD_FAST_FP")
         && !RUNTIME_ONLY.iter().any(|knob| knob.eq_ignore_ascii_case(&key))
         && !RUNTIME_ONLY_PREFIXES.iter().any(|prefix| key.starts_with(&prefix.to_ascii_uppercase()))
@@ -879,9 +900,15 @@ mod tests {
 
     #[test]
     fn a_host_float_mode_changes_the_translation_identity() {
-        assert_ne!(translation_settings_for(0), translation_settings_for(1));
-        assert_ne!(translation_settings_for(1), translation_settings_for(0b111));
-        assert_eq!(translation_settings_for(0b101), translation_settings_for(0b101));
+        let settings = VIbe_shader::emit::effective_settings();
+        let with_bits = |bits| {
+            let mut copy = settings.clone();
+            copy.float_bits = bits;
+            translation_settings_for(&copy)
+        };
+        assert_ne!(with_bits(0), with_bits(1));
+        assert_ne!(with_bits(1), with_bits(0b111));
+        assert_eq!(with_bits(0b101), with_bits(0b101));
     }
 
     #[test]
@@ -918,6 +945,7 @@ mod tests {
     #[test]
     fn the_environment_leaves_out_runtime_knobs() {
         let vars = [
+            "VIbe_LOADED_DETILE", "VIbe_SDL", "VIbe_HDR_PAPER_WHITE", "VIbe_HDR_MAX_NITS",
             "VIbe_UPLOAD_ARENA_SHARED", "VIbe_UPLOAD_ARENA_AHEAD", "VIbe_HEAP_GROW_ONE", "VIbe_UPLOAD_HEAP_RETAIN",
             "VIbe_ASYNC_RESIDENT", "VIbe_MIPS_READ_POOL", "VIbe_TEXTURE_ALLOC_INFO_CACHE", "VIbe_TEXHEAP_FAST_SEARCH",
             "VIbe_CARD_HEAP_MB", "VIbe_TEX_BLOCK_MB", "VIbe_COMPACT_TIMING", "VIbe_COMPACT_TEXTURES",
@@ -958,7 +986,7 @@ mod tests {
             decode(&bytes, &changed.identity())
         };
         for key in [
-            "VIbe_HDR_PAPER_WHITE", "VIbe_HDR_MAX_NITS", "VIbe_HDR_REFRESH",
+            "VIbe_LOADED_DETILE", "VIbe_SDL", "VIbe_HDR_PAPER_WHITE", "VIbe_HDR_MAX_NITS", "VIbe_HDR_REFRESH",
             "VIbe_NO_TEARING", "VIbe_PERF_OVERLAY", "VIbe_PANEL_SCALE", "VIbe_OVERLAY_THEME", "VIbe_DLSS_PRESET",
             "VIbe_XESS_FG", "VIbe_Input_Script", "VIbe_PROMPTS", "VIbe_MNK_BINDINGS", "VIbe_DS_TRIGGERS",
             "VIbe_DS_TRIGGER_STRENGTH", "VIbe_DS_TRIGGER_RUMBLE", "VIbe_DS_HAPTICS", "VIbe_DS_LIGHTBAR",
@@ -986,6 +1014,10 @@ mod tests {
             "VIbe_DLSS_PATH", "VIbe_FSR_PATH", "VIbe_XESS_PATH",
             "VIbe_STRIPED_SWEEP", "VIbe_UPLOAD_TAILS",
             "VIbe_DISABLE_ECOQOS", "VIbe_PROMOTED_STAGE_CACHE",
+            "VIbe_HEAP_PASS_DEFER_WAIT", "VIbe_ENTRY_BUSY_DIRECT", "VIbe_HEAP_SCATTER", "VIbe_HEAP_GAP",
+            "VIbe_ASYNC_PRELUDE_SPLIT", "VIbe_CARD_CLOCK",
+            "VIbe_DSTORAGE_STORE_ZLIB", "VIbe_DSTORAGE_ZLIB_CAP_MB", "VIbe_INFLATE", "VIbe_DSTORAGE_CACHE_CHECK",
+            "VIbe_STAGED_MEMO", "VIbe_TRANSIENT_TABLE_CACHE", "VIbe_BUNDLE_RECORD_CACHE", "VIbe_DSP_SIMD", "VIbe_COALESCE_MIXED_BARRIERS",
             "VIbe_TEXEVENT_THREADS", "VIbe_XMA_SIMD",
             "VIbe_SUBRENDER_LPT", "VIbe_SUBRENDER_FAST_POP", "VIbe_SUBRENDER_A2_FIRST",
             "VIbe_SUBRENDER_BOOST_PRIORITY",
@@ -994,6 +1026,7 @@ mod tests {
             "VIbe_LIGHTING_3WAY_SYNC", "VIbe_LIGHTING_BOOST", "VIbe_LIGHTING_PROF",
             "VIbe_P11_SPLIT", "VIbe_RT_PHASE_BOOST",
             "VIbe_SEND_AS_PREPARED", "VIbe_SEND_AS_PREPARED_PARTS", "VIbe_SEND_AS_PREPARED_MIN_WEIGHT",
+            "VIbe_SEND_AS_PREPARED_MAX_INFLIGHT",
         ] {
             let entries = with(key).unwrap_or_else(|| panic!("{key} invalidated the manifest"));
             assert_eq!(entries.get(&name(1)), Some(&name(2)));
@@ -1010,6 +1043,65 @@ mod tests {
             "VIbe_MFG_UNLOCKER", "VIbe_RT", "VIbe_AMD_GLASS_PREPASS", "VKD3D_CONFIG",
         ] {
             assert!(with(key).is_none(), "{key} must stay in the identity");
+        }
+    }
+
+    #[test]
+    fn runtime_guards_and_splits_preserve_blob_and_manifest_identity() {
+        let base = parts();
+        let bytes = encode(&base.identity(), vec![(name(1), name(2))]);
+        for key in [
+            "VIbe_INSTANCE_LIST_GUARD", "VIbe_NR_DIRECT_LEGACY",
+            "VIbe_LIGHTING_SPLIT", "VIbe_P11_SPLIT",
+        ] {
+            for spelling in [key.to_owned(), key.replace("VIbe_", "vibe_")] {
+                assert!(!affects_blobs(OsStr::new(&spelling)));
+                assert!(affects_blobs(OsStr::new(&format!("{spelling}_EXTRA"))));
+                for value in ["0", "1"] {
+                    let mut changed = base.clone();
+                    changed.env.extend(blob_env([(OsString::from(&spelling), OsString::from(value))].into_iter()));
+                    assert_eq!(base.identity(), changed.identity());
+                    assert_eq!(decode(&bytes, &changed.identity()).unwrap().get(&name(1)), Some(&name(2)));
+                }
+            }
+        }
+        assert!(affects_blobs(OsStr::new("VIbe_MFG_UNLOCKER")));
+    }
+
+    #[test]
+    fn nonrt_vram_switches_preserve_blob_and_manifest_identity() {
+        let base = parts();
+        let bytes = encode(&base.identity(), vec![(name(1), name(2))]);
+        for key in [
+            "VIbe_PLACE_MOVE", "VIbe_COPY_ADMIT_RESERVE_MB", "VIbe_COPY_SLAB_BUDGET", "VIbe_COPY_SLAB_BINS", "VIbe_COPY_SLAB_REUSE",
+            "VIbe_BIND_SPARE_TRIM", "VIbe_IDLE_INDIRECT_CAP_MB",
+            "VIbe_ASYNC_CLOSE", "VIbe_CBV_SCRATCH_REUSE", "VIbe_SECONDARY_MIP_BIAS",
+        ] {
+            assert!(affects_blobs(OsStr::new(&format!("{key}_EXTRA"))));
+            for spelling in [key.to_owned(), key.to_ascii_lowercase()] {
+                assert!(!affects_blobs(OsStr::new(&spelling)));
+                for value in ["0", "1", "auto", "dry", "16", "768"] {
+                    let mut changed = base.clone();
+                    changed.env.extend(blob_env([(OsString::from(&spelling), OsString::from(value))].into_iter()));
+                    assert_eq!(base.identity(), changed.identity());
+                    assert_eq!(decode(&bytes, &changed.identity()).unwrap().get(&name(1)), Some(&name(2)));
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn rt_memory_settings_preserve_blob_and_manifest_identity() {
+        let base = parts();
+        let bytes = encode(&base.identity(), vec![(name(1), name(2))]);
+        for key in ["VIbe_RT_COMPACT_PREBUILT", "VIbe_RT_COMPACT_MOST", "VIbe_RT_SLAB_HEAPS"] {
+            assert!(!affects_blobs(OsStr::new(key)));
+            for value in ["0", "1", "256"] {
+                let mut changed = base.clone();
+                changed.env.extend(blob_env([(OsString::from(key), OsString::from(value))].into_iter()));
+                assert_eq!(base.identity(), changed.identity());
+                assert_eq!(decode(&bytes, &changed.identity()).unwrap().get(&name(1)), Some(&name(2)));
+            }
         }
     }
 
