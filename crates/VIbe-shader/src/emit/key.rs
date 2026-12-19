@@ -36,6 +36,10 @@ pub const LATER_SWITCHES: &[&str] = &[
     "VIbe_AMD_FAST_FP",
     "VIbe_KILLS_GO_ON",
     "VIbe_SHADER_PROFILES",
+    "VIbe_CUBE_ARRAYS",
+    "VIbe_LOCAL_WAVE_BODY",
+    "VIbe_ROUNDED_POINT_SAMPLES",
+    "VIbe_SUBMERGED_VOLUME_COLUMNS",
     "VIbe_SUN_TILE_PACK",
     "VIbe_WATER_TAPS",
 ];

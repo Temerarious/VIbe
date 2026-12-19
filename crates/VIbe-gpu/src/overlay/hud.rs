@@ -4,8 +4,12 @@
 //! the frame rate and frame time, CPU, GPU, RAM, VRAM, the slowest
 //! hundredth of the last minute's frames, and how long the game has run.
 
+use std::sync::Arc;
+
+use VIbe_overlay::Picture;
+
 use super::sprite::{self, Paint, Rgb, Weight};
-use super::{Picture, blend, palette};
+use super::{DrawFor, Place, mix, palette, show_drawn};
 
 /// The launcher's graph colours (`launcher/src/vibe.css`, `--perf-*`).
 const FPS: Rgb = [0xe8, 0x39, 0x4a];
@@ -26,11 +30,19 @@ pub(crate) struct Figures {
     pub(crate) session_s: Option<u64>,
 }
 
-/// The card for an output `height` pixels high, `percent` the F9 size
-/// asked for in the launcher (75 to 200).
-pub(crate) fn draw(f: &Figures, height: u32, percent: u32) -> Picture {
+/// Shows the counter with `figures` in F9's corner from the next present
+/// on, in place of what shows there.
+pub(crate) fn show(figures: Figures) {
+    show_drawn(Place::Corner, Arc::new(move |at| Some(draw(&figures, at))));
+}
+
+/// The card for an output (its size follows the output's height and the
+/// F9 size asked for, 75 to 200; its fill lets the game through as F10's
+/// Overlay Opacity asks).
+pub(crate) fn draw(f: &Figures, at: DrawFor) -> Picture {
     let p = palette();
-    let u = (height as f32 / 1080.0).clamp(0.6, 3.0) * percent as f32 / 100.0;
+    let u = (at.height as f32 / 1080.0).clamp(0.6, 3.0) * at.percent as f32 / 100.0;
+    let fill = 0.94 * at.opacity as f32 / 100.0;
     let px = |v: f32| (v * u).round();
     let mut rows: Vec<(Rgb, &str, String)> = Vec::new();
     let pct = |v: f32| format!("{v:.0}%");
@@ -42,7 +54,7 @@ pub(crate) fn draw(f: &Figures, height: u32, percent: u32) -> Picture {
             rows.push((VRAM, "VRAM", format!("{:.1} / {:.1} GB", u.vram_gb, u.vram_budget_gb)));
         }
     }
-    let dim = blend(p.fg_muted, p.bg, 0.25);
+    let dim = mix(p.fg_muted, p.bg, 0.25);
     rows.push((dim, "1% low", f.low_fps.map_or("-".into(), |v| format!("{v:.0} FPS"))));
     if let Some(s) = f.session_s {
         rows.push((dim, "Running", format!("{}:{:02}:{:02}", s / 3600, s / 60 % 60, s % 60)));
@@ -52,7 +64,7 @@ pub(crate) fn draw(f: &Figures, height: u32, percent: u32) -> Picture {
     let head_h = px(36.0);
     let h = pad + head_h + px(4.0) + rows.len() as f32 * row_h + pad - px(4.0);
     let mut paint = Paint::new(w as usize, h as usize);
-    paint.round_rect([0.0, 0.0, w, h], px(12.0), 0.94, |_| p.bg);
+    paint.round_rect([0.0, 0.0, w, h], px(12.0), fill, |_| p.bg);
     paint.round_outline([0.0, 0.0, w, h], px(12.0), px(1.0).max(1.0), 0.8, p.border_strong);
 
     // The frame rate, large, with its unit, and the frame time at the right.
@@ -89,5 +101,5 @@ pub(crate) fn draw(f: &Figures, height: u32, percent: u32) -> Picture {
         paint.text(&v, (w - pad) as isize - v.w as isize + 2, text_y, p.fg);
         y += row_h;
     }
-    paint.picture(super::banner::backing())
+    paint.picture()
 }

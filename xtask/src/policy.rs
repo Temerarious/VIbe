@@ -16,8 +16,10 @@ const MAX_FILE_SIZE: usize = 1024 * 1024;
 /// are a few MiB of HLSL; owner's decision, 2026-12-12).
 const LARGE_FILE_FOLDERS: &[&str] = &["shaders/replace/"];
 /// Vendored third-party sources with their own licences (libdeflate, Opus,
-/// D3D12MA): C and C++ source and build files are allowed there.
-const VENDORED_FOLDERS: &[&str] = &["third-party/", "crates/VIbe-gpu/d3d12ma/"];
+/// D3D12MA, NVIDIA Image Scaling with its LICENSE.txt) and the Opus build's
+/// AVX2 unit: C and C++ source and build files are allowed there.
+const VENDORED_FOLDERS: &[&str] =
+    &["third-party/", "crates/VIbe-gpu/d3d12ma/", "crates/VIbe-gpu/src/nis/", "crates/VIbe-opus/src/"];
 const VENDORED_EXTENSIONS: &[&str] = &["c", "h", "cpp", "hpp", "inc", "mk", "in", "am", "ac", "cmake", "def", "s", "asm", "pc"];
 const MAX_ENCODED_RUN: usize = 512;
 

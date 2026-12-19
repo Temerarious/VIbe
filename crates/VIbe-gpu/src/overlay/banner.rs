@@ -4,8 +4,10 @@
 
 use std::sync::Arc;
 
+use VIbe_overlay::Picture;
+
 use super::sprite::{self, Paint, Weight};
-use super::{Picture, blend, palette};
+use super::{DrawFor, Place, hide_drawn, mix, palette, show_drawn};
 
 /// Shows the progress card from the next present on, in place of the one
 /// shown: `title`, what is being done (`crate::pipeline`'s activity, such
@@ -14,7 +16,7 @@ use super::{Picture, blend, palette};
 /// workers make them now (low memory), said after the count.
 pub(crate) fn show(title: &'static str, detail: Option<&'static str>, meter: bool, made: u64, of: u64, note: Option<String>) {
     let card = Card { title, detail, meter, made, of, note };
-    super::show_drawn(super::Place::Bottom, Arc::new(move |_, height| Some(draw(&card, height))));
+    show_drawn(Place::Bottom, Arc::new(move |at| Some(draw(&card, at))));
 }
 
 /// What the progress card says.
@@ -29,7 +31,7 @@ pub(super) struct Card {
 
 /// Hides the progress card from the next present on.
 pub(crate) fn hide() {
-    super::take_away(super::Place::Bottom);
+    hide_drawn(Place::Bottom);
 }
 
 /// `n` with a thin space between each three digits.
@@ -45,17 +47,18 @@ pub(super) fn grouped(n: u64) -> String {
     out
 }
 
-/// The card for an output `height` pixels high (its size follows it, as
-/// at 1080 rows).
-pub(super) fn draw(card: &Card, height: u32) -> Picture {
+/// The card for an output (its size follows the output's height, as at
+/// 1080 rows; its fill lets the game through as F10's Overlay Opacity asks).
+pub(super) fn draw(card: &Card, at: DrawFor) -> Picture {
     let Card { title, detail, meter, made, of, ref note } = *card;
     let p = palette();
-    let u = (height as f32 / 1080.0).clamp(0.6, 3.0);
+    let u = (at.height as f32 / 1080.0).clamp(0.6, 3.0);
+    let fill = 0.97 * at.opacity as f32 / 100.0;
     let px = |v: f32| (v * u).round();
     let (w, h) = (px(440.0), px(76.0));
     let mut paint = Paint::new(w as usize, h as usize);
-    let top = blend(p.bg_elevated, p.surface, 0.35);
-    paint.round_rect([0.0, 0.0, w, h], px(14.0), 0.97, |y| blend(top, p.bg, y as f32 / h));
+    let top = mix(p.bg_elevated, p.surface, 0.35);
+    paint.round_rect([0.0, 0.0, w, h], px(14.0), fill, |y| mix(top, p.bg, y as f32 / h));
     paint.round_outline([0.0, 0.0, w, h], px(14.0), px(1.0).max(1.0), 0.9, p.border_strong);
 
     let pct = if of == 0 { 100 } else { (u128::from(made.min(of)) * 100 / u128::from(of)) as u32 };
@@ -79,7 +82,7 @@ pub(super) fn draw(card: &Card, height: u32) -> Picture {
         paint.text(&line2, pad as isize - 2, line1 + title.h as isize - 1, p.fg_muted);
     }
     if !meter {
-        return paint.picture(backing());
+        return paint.picture();
     }
 
     // The bar: a dim track, the share done in the accent, brighter on top.
@@ -87,22 +90,17 @@ pub(super) fn draw(card: &Card, height: u32) -> Picture {
     paint.round_rect([bx, by, bw, bh], bh / 2.0, 1.0, |_| p.surface_hover);
     let done = bw * pct as f32 / 100.0;
     if done > 0.0 {
-        let light = blend(p.accent, p.fg, 0.25);
+        let light = mix(p.accent, p.fg, 0.25);
         paint.round_rect([bx, by, done.max(bh), bh], bh / 2.0, 1.0, |y| {
             if (y as f32) < by + bh / 2.0 { light } else { p.accent }
         });
     }
-    paint.picture(backing())
-}
-
-/// What a partly covered edge pixel is laid over: near black, as a shadow.
-pub(super) fn backing() -> [u8; 3] {
-    blend(palette().bg, [0, 0, 0], 0.6)
+    paint.picture()
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Card, draw, grouped};
+    use super::{Card, DrawFor, draw, grouped};
 
     fn card(meter: bool, made: u64, of: u64) -> Card {
         Card { title: "Loading shaders from cache...", detail: Some("Compiling missing shaders..."), meter, made, of, note: None }
@@ -111,13 +109,13 @@ mod tests {
     #[test]
     fn the_card_keeps_its_size_with_or_without_the_meter_and_for_extreme_counts() {
         let size = |c: &Card| {
-            let p = draw(c, 1080);
+            let p = draw(c, DrawFor { width: 1920, height: 1080, percent: 100, opacity: 80 });
             (p.width, p.height)
         };
         let normal = size(&card(true, 123_456, 654_321));
         assert_eq!(size(&card(true, u64::MAX, u64::MAX)), normal);
         assert_eq!(size(&card(false, 0, 0)), normal);
-        let low = Card { note: Some("Low available RAM - up to 1 worker".into()), ..card(true, 17, 42) };
+        let low = Card { note: Some("Low on free RAM, up to 1 worker".into()), ..card(true, 17, 42) };
         assert_eq!(size(&low), normal);
         assert_eq!(grouped(123_456), "123,456");
     }

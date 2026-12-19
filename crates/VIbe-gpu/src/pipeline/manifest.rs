@@ -61,6 +61,13 @@ const RECORD: usize = 32;
 /// runtime knobs, logging, UI/presentation toggles, stall and crash
 /// diagnostics, and this switch itself.
 const RUNTIME_ONLY: &[&str] = &[
+    // The view-age switch (`texevents`): whether a streamed texture's view
+    // is made ahead and its slot held, or the young ones only counted. It
+    // is read at record time and reaches no pipeline's description, so an
+    // A/B of it keeps the manifest.
+    "VIbe_VIEW_AGE",
+    // These waits affect command recording only, never the pipeline description.
+    "VIbe_RTAS_COPY_BARRIER",
     // Profile storage is independent of pipeline descriptions. The actual
     // post-processing settings are hashed separately in identity_now.
     "VIbe_DATA_DIR",
@@ -78,6 +85,34 @@ const RUNTIME_ONLY: &[&str] = &[
     "VIbe_TEXTURE_AT_CACHE",
     "VIbe_TEXHEAP_FAST_SEARCH",
     "VIbe_CARD_HEAP_MB",
+    "VIbe_GEOMETRY_CHUNK_MB",
+    "VIbe_GEOMETRY_FULLEST_FIRST",
+    "VIbe_FED_DIRECT",
+    "VIbe_RT_TRANSIENT_POOL",
+    "VIbe_RT_COMPACT_SEGREGATE",
+    "VIbe_RT_SCOPED_BARRIERS",
+    "VIbe_RT_PREBUILD_MEMO",
+    "VIbe_INDIRECT_ADAPTIVE_SPLIT",
+    "VIbe_TEXTURE_ASYNC_UPLOAD",
+    "VIbe_CARD_PRELUDE",
+    "VIbe_SAFECOPY_SSE2_CUTOFF",
+    "VIbe_DSTORAGE_STARVATION_GUARD",
+    "VIbe_OPUS_AVX2_SILK",
+    "VIbe_HOT_FLAGS_CACHE",
+    "VIbe_THIN_BOOST_CAP_STREAMING",
+    "VIbe_THIN_STEAL_SMALLEST",
+    "VIbe_THIN_PREFIX_FLUSH",
+    "VIbe_STAGE_QUICK_META",
+    "VIbe_COPY_SIMPLE_FAST_WRITE",
+    "VIbe_COMPACT_TRANSIENT_CACHE",
+    "VIbe_SWAP_BUFFERS",
+    "VIbe_BUFFER_SEQ_ISOLATE",
+    "VIbe_POOL_PACK",
+    "VIbe_UHD_PACK",
+    "VIbe_PLACED_UNMAP_EVICT",
+    "VIbe_EVIDENCE_TELEMETRY",
+    "VIbe_EVIDENCE_INVENTORY",
+    "VIbe_EVIDENCE_TEST_SOURCE_FALLBACK",
     "VIbe_TEX_BLOCK_MB",
     "VIbe_RECORD_PRIORITY",
     "VIbe_TITLE_PRIORITY_MAX",
@@ -93,6 +128,12 @@ const RUNTIME_ONLY: &[&str] = &[
     "VIbe_THIN_EARLY_PRIORITY",
     "VIbe_THIN_LARGEST_FIRST",
     "VIbe_THIN_STREAM_YIELD",
+    "VIbe_SL_REFLEX_LIMIT",
+    "VIbe_SL_REFLEX_MARKERS_OPT",
+    "VIbe_SL_REFLEX_SLEEP",
+    "VIbe_D3D12_BG_MODE",
+    "VIbe_REFLEX_WITH_XEFG",
+    "VIbe_REFLEX_CPU_SLEEP",
     "VIbe_THIN_TRACE_MS",
     "VIbe_PSO_BIND_TRACE_US",
     "VIbe_PSO_PREBIND",
@@ -118,6 +159,7 @@ const RUNTIME_ONLY: &[&str] = &[
     "VIbe_HITCH_MS",
     "VIbe_RR_PREWARM_SR",
     "VIbe_RR_FRESH_FRAMES",
+    "VIbe_PREPARE_FORCE_PIPELINES",
     "VIbe_PRELOAD",
     "VIbe_KEEP_GRAPHICS_PIPELINES",
     "VIbe_DRIVER_CACHE_TRIM", "VIbe_KEEP_MIN_FREE_MB",
@@ -162,6 +204,7 @@ const RUNTIME_ONLY: &[&str] = &[
     "VIbe_SUBMIT_AHEAD",
     "VIbe_HIDE_PIPELINE_BANNER",
     "VIbe_GAME_LANGUAGE",
+    "VIbe_WEATHER",
     "VIbe_WEATHER_FIX",
     "VIbe_RAIN_FIX",
     "VIbe_VSYNC",
@@ -172,12 +215,19 @@ const RUNTIME_ONLY: &[&str] = &[
     "VIbe_HDR_MAX_NITS",
     "VIbe_HDR_REFRESH",
     "VIbe_OVERLAY_THEME",
+    "VIbe_SHARPENING",
+    "VIbe_SHARPENER",
+    "VIbe_SHARPEN_RCAS_TILE",
     "VIbe_DLSS_PRESET",
     "VIbe_XESS_FG",
     // Frame pacing and memory reporting do not change pipeline descriptions.
     "VIbe_FRAME_RATE",
+    "VIbe_FRAME_CATCH_UP",
+    "VIbe_FLIP_REBASE",
+    "VIbe_PRESENT_MAX_INFLIGHT",
     "VIbe_MEM_LOG",
     "VIbe_INSTANCE_LIST_GUARD",
+    "VIbe_RECORD_POOL",
     "VIbe_NR_DIRECT_LEGACY",
     // Input and prompts. Keep these exact so an unrelated new switch
     // still participates in the identity by default.
@@ -386,6 +436,9 @@ pub(crate) fn load() {
     if MANIFEST.set(loaded).is_err() {
         return;
     }
+    if super::evidence::session().is_some() && found == "current" {
+        let _ = ORIGINAL_ENTRIES.set(count);
+    }
     let ms = began.elapsed().as_millis() as u64;
     if count > 0 {
         tracing::info!(
@@ -395,6 +448,9 @@ pub(crate) fn load() {
             ms,
             "pipeline warm manifest: loaded, pipelines with a blob on disk are passed over undescribed"
         );
+        if mode == Mode::On {
+            super::make::warm_manifest_loaded();
+        }
     } else {
         tracing::info!(file = found, ?mode, ms, "pipeline warm manifest: no entries");
     }
@@ -447,6 +503,14 @@ fn active() -> Option<&'static Loaded> {
     MANIFEST.get().filter(|loaded| {
         loaded.generation == VIbe_shader::emit::settings_generation() && crate::shader_cache::warm_index_allowed()
     })
+}
+
+// Never count entries built or published during this run as warm reuse.
+static ORIGINAL_ENTRIES: OnceLock<usize> = OnceLock::new();
+
+pub(super) fn original_entries() -> Option<usize> {
+    active()?;
+    ORIGINAL_ENTRIES.get().copied()
 }
 
 /// The mode of a loaded manifest; [`Mode::Off`] without one.
@@ -948,7 +1012,17 @@ mod tests {
             "VIbe_LOADED_DETILE", "VIbe_SDL", "VIbe_HDR_PAPER_WHITE", "VIbe_HDR_MAX_NITS",
             "VIbe_UPLOAD_ARENA_SHARED", "VIbe_UPLOAD_ARENA_AHEAD", "VIbe_HEAP_GROW_ONE", "VIbe_UPLOAD_HEAP_RETAIN",
             "VIbe_ASYNC_RESIDENT", "VIbe_MIPS_READ_POOL", "VIbe_TEXTURE_ALLOC_INFO_CACHE", "VIbe_TEXHEAP_FAST_SEARCH",
+            "VIbe_GEOMETRY_CHUNK_MB", "VIbe_GEOMETRY_FULLEST_FIRST",
+            "VIbe_FED_DIRECT", "VIbe_RT_TRANSIENT_POOL",
+            "VIbe_RT_COMPACT_SEGREGATE", "VIbe_RT_SCOPED_BARRIERS",
+            "VIbe_RT_PREBUILD_MEMO", "VIbe_INDIRECT_ADAPTIVE_SPLIT",
+            "VIbe_TEXTURE_ASYNC_UPLOAD", "VIbe_CARD_PRELUDE",
+            "VIbe_SAFECOPY_SSE2_CUTOFF", "VIbe_DSTORAGE_STARVATION_GUARD", "VIbe_OPUS_AVX2_SILK", "VIbe_HOT_FLAGS_CACHE",
+            "VIbe_THIN_BOOST_CAP_STREAMING", "VIbe_THIN_STEAL_SMALLEST", "VIbe_THIN_PREFIX_FLUSH",
+            "VIbe_STAGE_QUICK_META", "VIbe_COPY_SIMPLE_FAST_WRITE", "VIbe_COMPACT_TRANSIENT_CACHE",
+            "VIbe_EVIDENCE_TELEMETRY", "VIbe_EVIDENCE_INVENTORY", "VIbe_EVIDENCE_TEST_SOURCE_FALLBACK",
             "VIbe_CARD_HEAP_MB", "VIbe_TEX_BLOCK_MB", "VIbe_COMPACT_TIMING", "VIbe_COMPACT_TEXTURES",
+            "VIbe_PREPARE_FORCE_PIPELINES", "VIbe_WEATHER",
             "VIbe_PRELOAD", "VIbe_PRELOAD_FLUSH_S", "VIbe_KEEP_GRAPHICS_PIPELINES", "VIbe_KEEP_DRAWN_PIPELINES",
             "VIbe_KEEP_WORLD_LOAD", "VIbe_QUAD_PREWARM", "VIbe_QUAD_VARIANT_WAIT", "VIbe_PIPELINE_BLOBS_MEMORY_MB",
             "VIbe_PIPELINE_WAIT_MS", "VIbe_PIPELINE_HOLD_PRIORITY", "VIbe_WORKER_STACK_MB", "VIbe_LOG",
@@ -1002,6 +1076,7 @@ mod tests {
             "VIbe_DATA_DIR", "VIbe_TILES_AFTER_COPIES", "VIbe_COMPILER_GUARD", "VIbe_AMD_FAST_FP",
             "VIbe_SHADOW_SLABS", "VIbe_COPY_SLAB", "VIbe_DEFER_LISTS", "VIbe_ALLOCATOR_RESETS",
             "VIbe_DLSS_BIAS_MASK", "VIbe_ALIAS_SHARE", "VIbe_ALIAS_OWN", "VIbe_ALIAS_WHOLE", "VIbe_ALIAS_SHARE_MIN",
+            "VIbe_POOL_PACK", "VIbe_UHD_PACK", "VIbe_SWAP_BUFFERS", "VIbe_BUFFER_SEQ_ISOLATE", "VIbe_PLACED_UNMAP_EVICT",
             "VIbe_THIN_STREAM_YIELD", "VIbe_THIN_THREADS", "VIbe_THIN_EARLY_PRIORITY", "VIbe_THIN_LARGEST_FIRST", "VIbe_THIN_TRACE_MS",
             "VIbe_DRIVER_CACHE_TRIM", "VIbe_KEEP_MIN_FREE_MB", "VIbe_INFLATE_CACHE_MB", "VIbe_INFLATE_STATS", "VIbe_ARENA_KEEP",
             "VIbe_CAPTURE", "VIbe_CAPTURE_FULLRES", "VIbe_CAPTURE_WORLD", "VIbe_CAPTURE_WORLD_EVERY",
@@ -1009,8 +1084,10 @@ mod tests {
             "VIbe_REPLAY_CAPTURE", "VIbe_REPLAY_AFTER", "VIbe_REPLAY_LIVE", "VIbe_REPLAY_UNPACED",
             "VIbe_TABLE_REPLAY_CAPTURE", "VIbe_TABLE_REPLAY_AFTER",
             "VIbe_RR_FRESH_FRAMES", "VIbe_PSO_BIND_TRACE_US", "VIbe_PSO_PREBIND",
-            "VIbe_FRAME_RATE", "VIbe_MEM_LOG", "VIbe_LOG_FILE",
+            "VIbe_FRAME_RATE", "VIbe_FRAME_CATCH_UP", "VIbe_FLIP_REBASE", "VIbe_PRESENT_MAX_INFLIGHT",
+            "VIbe_MEM_LOG", "VIbe_LOG_FILE",
             "VIbe_TRANSITION_RUNS", "VIbe_COALESCE_LIST_BARRIERS",
+            "VIbe_SHARPENING", "VIbe_SHARPENER", "VIbe_SHARPEN_RCAS_TILE",
             "VIbe_DLSS_PATH", "VIbe_FSR_PATH", "VIbe_XESS_PATH",
             "VIbe_STRIPED_SWEEP", "VIbe_UPLOAD_TAILS",
             "VIbe_DISABLE_ECOQOS", "VIbe_PROMOTED_STAGE_CACHE",
@@ -1027,6 +1104,8 @@ mod tests {
             "VIbe_P11_SPLIT", "VIbe_RT_PHASE_BOOST",
             "VIbe_SEND_AS_PREPARED", "VIbe_SEND_AS_PREPARED_PARTS", "VIbe_SEND_AS_PREPARED_MIN_WEIGHT",
             "VIbe_SEND_AS_PREPARED_MAX_INFLIGHT",
+            "VIbe_SL_REFLEX_LIMIT", "VIbe_SL_REFLEX_MARKERS_OPT", "VIbe_SL_REFLEX_SLEEP",
+            "VIbe_D3D12_BG_MODE", "VIbe_REFLEX_WITH_XEFG", "VIbe_REFLEX_CPU_SLEEP",
         ] {
             let entries = with(key).unwrap_or_else(|| panic!("{key} invalidated the manifest"));
             assert_eq!(entries.get(&name(1)), Some(&name(2)));
@@ -1047,12 +1126,12 @@ mod tests {
     }
 
     #[test]
-    fn runtime_guards_and_splits_preserve_blob_and_manifest_identity() {
+    fn runtime_switches_preserve_blob_and_manifest_identity() {
         let base = parts();
         let bytes = encode(&base.identity(), vec![(name(1), name(2))]);
         for key in [
-            "VIbe_INSTANCE_LIST_GUARD", "VIbe_NR_DIRECT_LEGACY",
-            "VIbe_LIGHTING_SPLIT", "VIbe_P11_SPLIT",
+            "VIbe_INSTANCE_LIST_GUARD", "VIbe_RECORD_POOL", "VIbe_NR_DIRECT_LEGACY",
+            "VIbe_LIGHTING_SPLIT", "VIbe_P11_SPLIT", "VIbe_FRAME_CATCH_UP",
         ] {
             for spelling in [key.to_owned(), key.replace("VIbe_", "vibe_")] {
                 assert!(!affects_blobs(OsStr::new(&spelling)));
@@ -1106,8 +1185,33 @@ mod tests {
     }
 
     #[test]
+    fn view_age_and_rtas_copy_barrier_preserve_the_warm_manifest() {
+        for name in ["VIbe_VIEW_AGE", "VIbe_RTAS_COPY_BARRIER"] {
+            assert!(RUNTIME_ONLY.contains(&name));
+            assert!(!affects_blobs(OsStr::new(name)));
+        }
+    }
+
+    #[test]
+    fn worker_counts_preserve_the_warm_manifest() {
+        // A warm start adds workers unless one of the first three asks for a
+        // count. Asking must not itself make the next start a cold one.
+        for name in [
+            "VIbe_PIPELINE_WORKERS", "VIbe_PRELOAD_THREADS", "VIbe_PRELOAD_CPU",
+            "VIbe_IN_WORLD_PIPELINE_WORKERS", "VIbe_PIPELINE_RECOVERY",
+        ] {
+            assert!(!affects_blobs(OsStr::new(name)), "{name}");
+        }
+    }
+
+    #[test]
     fn runtime_knobs_never_name_a_description_input() {
-        let inputs = VIbe_shader::SWITCHES.iter().copied().chain(["VIbe_SHADER_REPLACE", "VIbe_PIPELINE_BLOBS"]);
+        let inputs = VIbe_shader::SWITCHES
+            .iter()
+            .chain(VIbe_shader::emit::key::LATER_SWITCHES)
+            .copied()
+            .filter(|&name| name != "VIbe_AMD_FAST_FP")
+            .chain(["VIbe_SHADER_REPLACE", "VIbe_PIPELINE_BLOBS"]);
         for input in inputs {
             assert!(affects_blobs(OsStr::new(input)), "{input} is left out of the identity");
             assert!(!RUNTIME_ONLY.contains(&input), "{input} is listed as runtime-only");

@@ -1,18 +1,12 @@
-//! Drawn overlays: pictures with soft shapes and real type (Windows' own
-//! Segoe UI through GDI), for the pipelines' banner, the compact F9
-//! counter and the start-up mark, where the panels of `super` are grids
-//! of the layer's own bitmap font.
+//! VIbe's drawn overlays: pictures with soft shapes and real type (Windows'
+//! own Segoe UI through GDI, as the launcher shows it), for the pipelines'
+//! progress card, the compact F9 counter and the start-up mark.
 //!
-//! The overlay copies its pictures into the back buffer
-//! (`CopyTextureRegion`), which cannot blend, so a drawn picture is opaque
-//! where it is kept and not copied at all elsewhere: [`Paint::picture`]
-//! keeps each pixel at least half covered, its colour laid over a dark
-//! backing by its coverage, and [`boxes`] cuts the kept pixels into the
-//! fewest rectangles to copy. Rounded corners and lettering without a
-//! panel behind it are made that way; their outer edge is hard, softened
-//! by the dark backing.
+//! [`Paint::picture`] hands the overlay a premultiplied picture with its
+//! coverage as alpha, blended over the frame as the F9 and F10 panels are:
+//! rounded corners, halos and lettering keep their soft edges.
 
-use super::Picture;
+use VIbe_overlay::Picture;
 
 /// How much of each pixel `text` covers, white on nothing: `w` x `h`, rows
 /// top to bottom, with `ascent` pixels above the baseline and the next
@@ -301,67 +295,14 @@ impl Paint {
         }
     }
 
-    /// The picture to copy: each pixel at least half covered kept, laid
-    /// over `backing` by its coverage; the others left out.
-    pub(crate) fn picture(&self, backing: Rgb) -> Picture {
-        let mut pixels = Vec::with_capacity(self.w * self.h);
-        let mut mask = Vec::with_capacity(self.w * self.h);
-        for (rgb, &a) in self.rgb.iter().zip(&self.a) {
-            mask.push(a >= 0.5);
-            pixels.push(std::array::from_fn(|c| {
-                (rgb[c] * a + f32::from(backing[c]) * (1.0 - a)).round().clamp(0.0, 255.0) as u8
-            }));
-        }
-        Picture { width: self.w as u32, height: self.h as u32, pixels, mask: Some(mask) }
+    /// The picture to blend: each pixel's colour premultiplied by its
+    /// coverage, and the coverage as alpha.
+    pub(crate) fn picture(&self) -> Picture {
+        let byte = |v: f32| v.round().clamp(0.0, 255.0) as u8;
+        let pixels = self.rgb.iter().zip(&self.a).map(|(rgb, &a)| rgb.map(|c| byte(c * a))).collect();
+        let alpha = self.a.iter().map(|&a| byte(a * 255.0)).collect();
+        Picture { width: self.w as u32, height: self.h as u32, pixels, alpha, corner: 0 }
     }
-}
-
-/// The kept pixels of a `w` x `h` mask as rectangles `[x0, y0, x1, y1)`:
-/// each row's runs, a run merged into the one above it where both rows'
-/// runs are the same, so a rounded panel is a few rectangles and a mark
-/// some hundreds. `None` when every pixel is kept (one copy of the whole).
-pub(crate) fn boxes(mask: &[bool], w: usize, h: usize) -> Option<Vec<[u32; 4]>> {
-    if mask.iter().all(|&m| m) {
-        return None;
-    }
-    let runs_of = |y: usize| {
-        let row = &mask[y * w..(y + 1) * w];
-        let mut runs = Vec::new();
-        let mut x = 0;
-        while x < w {
-            if row[x] {
-                let start = x;
-                while x < w && row[x] {
-                    x += 1;
-                }
-                runs.push((start as u32, x as u32));
-            } else {
-                x += 1;
-            }
-        }
-        runs
-    };
-    let mut out: Vec<[u32; 4]> = Vec::new();
-    // The rectangles still growing down: their place in `out`, and the
-    // runs of the row they last took.
-    let mut open: Vec<usize> = Vec::new();
-    let mut previous: Vec<(u32, u32)> = Vec::new();
-    for y in 0..h {
-        let runs = runs_of(y);
-        if runs == previous && !runs.is_empty() {
-            for &i in &open {
-                out[i][3] = y as u32 + 1;
-            }
-            continue;
-        }
-        open.clear();
-        for &(x0, x1) in &runs {
-            open.push(out.len());
-            out.push([x0, y as u32, x1, y as u32 + 1]);
-        }
-        previous = runs;
-    }
-    Some(out)
 }
 
 #[cfg(test)]
@@ -369,32 +310,15 @@ mod tests {
     use super::*;
 
     #[test]
-    fn boxes_cover_exactly_the_kept_pixels() {
+    fn pictures_are_premultiplied_with_their_coverage_as_alpha() {
         let (w, h) = (40, 24);
         let mut paint = Paint::new(w, h);
-        paint.round_rect([0.0, 0.0, w as f32, h as f32], 7.0, 1.0, |_| [10, 20, 30]);
-        let picture = paint.picture([0, 0, 0]);
-        let mask = picture.mask.as_ref().unwrap();
-        let boxes = boxes(mask, w, h).unwrap();
-        // A rounded panel: a handful of rectangles, not one per row.
-        assert!(boxes.len() < 20, "{}", boxes.len());
-        let mut covered = vec![0u8; w * h];
-        for [x0, y0, x1, y1] in boxes {
-            for y in y0..y1 {
-                for x in x0..x1 {
-                    covered[y as usize * w + x as usize] += 1;
-                }
-            }
-        }
-        for i in 0..w * h {
-            assert_eq!(covered[i], u8::from(mask[i]), "pixel {i}");
-        }
-        // The corners are cut, the middle kept.
-        assert!(!mask[0] && mask[(h / 2) * w + w / 2]);
-    }
-
-    #[test]
-    fn a_full_mask_is_one_copy() {
-        assert_eq!(boxes(&[true; 12], 4, 3), None);
+        paint.round_rect([0.0, 0.0, w as f32, h as f32], 7.0, 0.5, |_| [200, 100, 50]);
+        let picture = paint.picture();
+        assert_eq!((picture.width, picture.height, picture.pixels.len(), picture.alpha.len()), (40, 24, w * h, w * h));
+        // The corners are clear, the middle half covered and premultiplied.
+        assert_eq!((picture.alpha[0], picture.pixels[0]), (0, [0, 0, 0]));
+        let mid = (h / 2) * w + w / 2;
+        assert_eq!((picture.alpha[mid], picture.pixels[mid]), (128, [100, 50, 25]));
     }
 }

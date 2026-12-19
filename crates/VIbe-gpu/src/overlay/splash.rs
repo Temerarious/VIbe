@@ -39,8 +39,10 @@ mod art {
     }
 }
 
+use VIbe_overlay::Picture;
+
 use super::sprite::{self, Paint, Weight};
-use super::{Picture, Place, blend, palette};
+use super::{Place, hide_drawn, mix, palette, show_drawn};
 
 /// How long the mark shows.
 const SHOWN_FOR: Duration = Duration::from_secs(5);
@@ -63,13 +65,12 @@ pub(crate) fn frame(width: u32, height: u32) {
         // resize within the five seconds) draws it again at the present.
         let first = Arc::new((height, draw(height)));
         let drawn = first.clone();
-        super::show_drawn(
+        show_drawn(
             Place::Splash,
-            Arc::new(move |_, h| Some(if h == drawn.0 { drawn.1.clone() } else { draw(h) })),
+            Arc::new(move |at| Some(if at.height == drawn.0 { drawn.1.clone() } else { draw(at.height) })),
         );
         std::thread::sleep(SHOWN_FOR);
-        super::take_away(Place::Splash);
-        super::forget(Place::Splash);
+        hide_drawn(Place::Splash);
     });
     if let Err(error) = spawned {
         tracing::debug!(%error, "start-up mark: no thread to draw it");
@@ -95,7 +96,7 @@ fn draw(height: u32) -> Picture {
     let h = brand.h + gap + line_h + 2 * halo;
     let mut paint = Paint::new(w, h);
     paint.image(&brand_rgba, brand.w, brand.h, ((w - brand.w) / 2) as isize, 0);
-    let shade = blend(p.bg, [0, 0, 0], 0.7);
+    let shade = mix(p.bg, [0, 0, 0], 0.7);
     let mut x = ((w - line_w) / 2) as isize;
     let y = (brand.h + gap + halo) as isize;
     for (t, _) in &texts {
@@ -107,7 +108,7 @@ fn draw(height: u32) -> Picture {
         paint.text(t, x, y, *colour);
         x += t.advance as isize;
     }
-    paint.picture(shade)
+    paint.picture()
 }
 
 /// Gives the window `hwnd` the Victory V as its icon, big and small, from
