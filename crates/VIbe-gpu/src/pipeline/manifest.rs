@@ -79,7 +79,10 @@ const RUNTIME_ONLY: &[&str] = &[
     "VIbe_TEX_BLOCK_MB",
     "VIbe_RECORD_PRIORITY",
     "VIbe_TITLE_PRIORITY_MAX",
+    "VIbe_CORES",
+    "VIbe_AUDIO_CORES",
     "VIbe_AUDIO_LOGICAL_CAP",
+    "VIbe_AUDIO_MMCSS",
     "VIbe_AUDIO_TIMING",
     "VIbe_MIXER_CADENCE",
     "VIbe_THIN_PRIORITY",
@@ -87,6 +90,7 @@ const RUNTIME_ONLY: &[&str] = &[
     "VIbe_THIN_THREADS",
     "VIbe_THIN_EARLY_PRIORITY",
     "VIbe_THIN_LARGEST_FIRST",
+    "VIbe_THIN_STREAM_YIELD",
     "VIbe_THIN_TRACE_MS",
     "VIbe_PSO_BIND_TRACE_US",
     "VIbe_PSO_PREBIND",
@@ -95,6 +99,13 @@ const RUNTIME_ONLY: &[&str] = &[
     // Scheduling and input switches do not change a PSO (VTLE #1201).
     "VIbe_PIPELINE_WORKERS",
     "VIbe_PIPELINE_RECOVERY",
+    // How a submission is split for the queue (`host::sendprep`).
+    "VIbe_SEND_AS_PREPARED",
+    "VIbe_SEND_AS_PREPARED_PARTS",
+    "VIbe_SEND_AS_PREPARED_MIN_WEIGHT",
+    "VIbe_DEFER_CLOSE",
+    "VIbe_BATCH_DETILE",
+    "VIbe_SYNC_LOG",
     "VIbe_NV_COMPILER_PRIO",
     "VIbe_LAZY_PIPELINES",
     "VIbe_LAZY_DRAWN_REPLAY",
@@ -109,7 +120,7 @@ const RUNTIME_ONLY: &[&str] = &[
     "VIbe_DRIVER_CACHE_TRIM", "VIbe_KEEP_MIN_FREE_MB",
     "VIbe_TILES_AFTER_COPIES", "VIbe_COMPILER_GUARD",
     // Resource placement and which thread records the same command lists.
-    "VIbe_SHADOW_SLABS", "VIbe_COPY_SLAB", "VIbe_DEFER_LISTS",
+    "VIbe_SHADOW_SLABS", "VIbe_COPY_SLAB", "VIbe_DEFER_LISTS", "VIbe_ALLOCATOR_RESETS",
     "VIbe_KEEP_DRAWN_PIPELINES",
     "VIbe_KEEP_WORLD_LOAD",
     "VIbe_KEPT_MIPS_MB",
@@ -146,10 +157,14 @@ const RUNTIME_ONLY: &[&str] = &[
     "VIbe_HIDE_PIPELINE_BANNER",
     "VIbe_GAME_LANGUAGE",
     "VIbe_WEATHER_FIX",
+    "VIbe_RAIN_FIX",
     "VIbe_VSYNC",
     "VIbe_NO_TEARING",
     "VIbe_PERF_OVERLAY",
     "VIbe_PANEL_SCALE",
+    "VIbe_HDR_PAPER_WHITE",
+    "VIbe_HDR_MAX_NITS",
+    "VIbe_HDR_REFRESH",
     "VIbe_OVERLAY_THEME",
     "VIbe_DLSS_PRESET",
     "VIbe_XESS_FG",
@@ -185,6 +200,7 @@ const RUNTIME_ONLY: &[&str] = &[
     "VIbe_TRANSITION_RUNS",
     "VIbe_COALESCE_LIST_BARRIERS",
     "VIbe_STRIPED_SWEEP",
+    "VIbe_VIEW_STRIPES",
     "VIbe_UPLOAD_TAILS",
     "VIbe_SHED_DXIL",
     "VIbe_COMPACT_TEXTURES",
@@ -198,7 +214,30 @@ const RUNTIME_ONLY: &[&str] = &[
     "VIbe_ALIAS_OWN",
     "VIbe_ALIAS_WHOLE",
     "VIbe_ALIAS_SHARE_MIN",
+    // SDK discovery paths do not change the title's pipeline descriptions.
+    "VIbe_DLSS_PATH",
+    "VIbe_FSR_PATH",
+    "VIbe_XESS_PATH",
     "VIbe_LATEWARP_PATH",
+    // CPU scheduling, audio, streaming and promoted-stage cache knobs.
+    "VIbe_DISABLE_ECOQOS",
+    "VIbe_PROMOTED_STAGE_CACHE",
+    "VIbe_TEXEVENT_THREADS",
+    "VIbe_XMA_SIMD",
+    "VIbe_SUBRENDER_LPT",
+    "VIbe_SUBRENDER_FAST_POP",
+    "VIbe_SUBRENDER_A2_FIRST",
+    "VIbe_SUBRENDER_BOOST_PRIORITY",
+    "VIbe_LPT_HOIST_DEP",
+    "VIbe_LPT_DYNAMIC_POP",
+    "VIbe_LIGHTING_SPLIT",
+    "VIbe_LIGHTING_SPLIT_3WAY",
+    "VIbe_LIGHTING_SPLIT_4WAY",
+    "VIbe_LIGHTING_3WAY_SYNC",
+    "VIbe_LIGHTING_BOOST",
+    "VIbe_LIGHTING_PROF",
+    "VIbe_P11_SPLIT",
+    "VIbe_RT_PHASE_BOOST",
 ];
 /// Nor do those with these prefixes.
 const RUNTIME_ONLY_PREFIXES: [&str; 3] = ["VIbe_PRELOAD_", "VIbe_LOG_", "VIbe_FRAME_WARP"];
@@ -445,16 +484,16 @@ pub(crate) fn flush() -> Option<io::Result<usize>> {
 
 fn flush_loaded(loaded: &Loaded) -> Option<io::Result<usize>> {
     let _one = FLUSHING.lock().unwrap_or_else(|e| e.into_inner());
-    let entries: Vec<([u8; 16], [u8; 16])> = {
+    let (count, mut bytes) = {
         let mut state = state(loaded);
         if !state.dirty {
             return None;
         }
         state.dirty = false;
-        state.entries.iter().map(|(k, v)| (*k, *v)).collect()
+        let entries = state.entries.iter().map(|(k, v)| (*k, *v));
+        (entries.len(), snapshot(&loaded.identity, entries))
     };
-    let count = entries.len();
-    let bytes = encode(&loaded.identity, entries);
+    finish_snapshot(&mut bytes);
     match write_whole(&loaded.path, &bytes) {
         Ok(()) => {
             loaded.trimmed.call_once(|| trim_manifests(&loaded.path));
@@ -499,19 +538,32 @@ fn decode(bytes: &[u8], identity: &[u8; IDENTITY]) -> Option<Entries> {
     Some(entries)
 }
 
-/// The file of `entries` (in sorted order, so that one content is one file).
-fn encode(identity: &[u8; IDENTITY], mut entries: Vec<([u8; 16], [u8; 16])>) -> Vec<u8> {
-    entries.sort_unstable();
-    let mut bytes = Vec::with_capacity(HEADER + entries.len() * RECORD + blake3::OUT_LEN);
-    bytes.extend_from_slice(MAGIC);
-    bytes.extend_from_slice(identity);
-    for (key, name) in entries {
-        bytes.extend_from_slice(&key);
-        bytes.extend_from_slice(&name);
+/// Copy the records directly into the file buffer while holding the state lock.
+/// Allocate the digest space now so we can finish the snapshot in place.
+fn snapshot(
+    identity: &[u8; IDENTITY],
+    entries: impl ExactSizeIterator<Item = ([u8; 16], [u8; 16])>,
+) -> Vec<u8> {
+    let end = HEADER + entries.len() * RECORD;
+    let mut bytes = vec![0; end + blake3::OUT_LEN];
+    bytes[..MAGIC.len()].copy_from_slice(MAGIC);
+    bytes[MAGIC.len()..HEADER].copy_from_slice(identity);
+    let (records, _) = bytes[HEADER..end].as_chunks_mut::<RECORD>();
+    for (record, (key, name)) in records.iter_mut().zip(entries) {
+        record[..16].copy_from_slice(&key);
+        record[16..].copy_from_slice(&name);
     }
-    let digest = blake3::hash(&bytes);
-    bytes.extend_from_slice(digest.as_bytes());
     bytes
+}
+
+/// Sort and hash after releasing the state lock. Reading each unique key
+/// as big-endian preserves the v2 byte order without comparing blob names.
+fn finish_snapshot(bytes: &mut [u8]) {
+    let (body, digest) = bytes.split_at_mut(bytes.len() - blake3::OUT_LEN);
+    let (records, tail) = body[HEADER..].as_chunks_mut::<RECORD>();
+    debug_assert!(tail.is_empty());
+    records.sort_unstable_by_key(|record| u128::from_be_bytes(*record.first_chunk().unwrap()));
+    digest.copy_from_slice(blake3::hash(body).as_bytes());
 }
 
 /// Writes `bytes` to a temporary name beside `path`, renamed over it when
@@ -789,6 +841,28 @@ fn blob_env(vars: impl Iterator<Item = (OsString, OsString)>) -> Vec<(Vec<u8>, V
 mod tests {
     use super::*;
 
+    fn encode(identity: &[u8; IDENTITY], entries: Vec<([u8; 16], [u8; 16])>) -> Vec<u8> {
+        let mut bytes = snapshot(identity, entries.into_iter());
+        finish_snapshot(&mut bytes);
+        bytes
+    }
+
+    #[test]
+    fn checkpoint_sorts_by_the_full_key_and_preserves_key_name_pairs() {
+        let identity = [7; IDENTITY];
+        let entries = (0..513u32).rev().map(|n| {
+            let key = u128::from(n);
+            (key.to_be_bytes(), (!key).to_be_bytes())
+        });
+        let mut bytes = snapshot(&identity, entries);
+        finish_snapshot(&mut bytes);
+        let decoded = decode(&bytes, &identity).unwrap();
+        assert_eq!(decoded.len(), 513);
+        for key in 0..513u128 {
+            assert_eq!(decoded[&key.to_be_bytes()], (!key).to_be_bytes());
+        }
+    }
+
     fn parts() -> Parts {
         Parts {
             dir: b"F:/cache/pipelines/blobs".to_vec(),
@@ -851,12 +925,27 @@ mod tests {
             "VIbe_KEEP_WORLD_LOAD", "VIbe_QUAD_PREWARM", "VIbe_QUAD_VARIANT_WAIT", "VIbe_PIPELINE_BLOBS_MEMORY_MB",
             "VIbe_PIPELINE_WAIT_MS", "VIbe_PIPELINE_HOLD_PRIORITY", "VIbe_WORKER_STACK_MB", "VIbe_LOG",
             "VIbe_LOG_FILE", "VIbe_CARD_TIMES", "VIbe_WARM_MANIFEST", "VIbe_HIDE_PIPELINE_BANNER",
-            "VIbe_GAME_LANGUAGE", "VIbe_WEATHER_FIX", "VIbe_VSYNC", "VIbe_NO_TEARING", "VIbe_log", "PATH", "VIbeX",
+            "VIbe_GAME_LANGUAGE", "VIbe_WEATHER_FIX", "VIbe_RAIN_FIX", "VIbe_VSYNC", "VIbe_NO_TEARING", "VIbe_log", "PATH", "VIbeX",
             "VIbe_SHADER_REPLACE", "VKD3D_CONFIG", "VIbe_PRELOADX", "vibe_Pipeline_Blobs",
         ];
         let env = blob_env(vars.iter().rev().map(|k| (OsString::from(k), OsString::from("v"))));
         let names: Vec<&[u8]> = env.iter().map(|(k, _)| k.as_slice()).collect();
         assert_eq!(names, [&b"VIbe_PRELOADX"[..], b"VIbe_SHADER_REPLACE", b"VKD3D_CONFIG", b"vibe_Pipeline_Blobs"]);
+    }
+
+    #[test]
+    fn view_stripes_only_changes_runtime_locking() {
+        let base = parts();
+        let with = |key: &str, value: &str| {
+            let mut changed = base.clone();
+            changed.env.extend(blob_env([(OsString::from(key), OsString::from(value))].into_iter()));
+            changed.identity()
+        };
+        let absent = base.identity();
+        assert_eq!(with("VIbe_VIEW_STRIPES", "0"), absent);
+        assert_eq!(with("VIbe_VIEW_STRIPES", "1"), absent);
+        assert_eq!(with("VIbe_View_Stripes", "1"), absent);
+        assert_ne!(with("VIbe_VIEW_STRIPES_EXTRA", "1"), absent);
     }
 
     #[test]
@@ -869,21 +958,23 @@ mod tests {
             decode(&bytes, &changed.identity())
         };
         for key in [
+            "VIbe_HDR_PAPER_WHITE", "VIbe_HDR_MAX_NITS", "VIbe_HDR_REFRESH",
             "VIbe_NO_TEARING", "VIbe_PERF_OVERLAY", "VIbe_PANEL_SCALE", "VIbe_OVERLAY_THEME", "VIbe_DLSS_PRESET",
             "VIbe_XESS_FG", "VIbe_Input_Script", "VIbe_PROMPTS", "VIbe_MNK_BINDINGS", "VIbe_DS_TRIGGERS",
             "VIbe_DS_TRIGGER_STRENGTH", "VIbe_DS_TRIGGER_RUMBLE", "VIbe_DS_HAPTICS", "VIbe_DS_LIGHTBAR",
             "VIbe_DS_TOUCHPAD", "VIbe_DS_SDL", "VIbe_OWNED", "VIbe_DSTORAGE_CACHE_GB", "VIbe_DSTORAGE_PRIORITY",
             "VIbe_SUBRENDER_WORKERS", "VIbe_ADAPTIVE_MIP_LIMITS",
             "VIbe_ASYNC_COMPUTE", "VIbe_HOST_RAM_FLOOR_MB", "VIbe_RECORD_PRIORITY", "VIbe_TEXTURE_AT_CACHE",
-            "VIbe_TITLE_PRIORITY_MAX", "VIbe_AUDIO_LOGICAL_CAP", "VIbe_AUDIO_TIMING",
-            "VIbe_MIXER_CADENCE", "VIbe_PIPELINE_RECOVERY",
+            "VIbe_TITLE_PRIORITY_MAX", "VIbe_CORES", "VIbe_AUDIO_CORES", "VIbe_AUDIO_LOGICAL_CAP",
+            "VIbe_AUDIO_MMCSS", "VIbe_AUDIO_TIMING",
+            "VIbe_MIXER_CADENCE", "VIbe_PIPELINE_RECOVERY", "VIbe_RAIN_FIX",
             "VIbe_PIPELINE_WORKERS", "VIbe_IN_WORLD_PIPELINE_WORKERS", "VIbe_PRELOAD_THREADS", "VIbe_PRELOAD_CPU",
             "VIbe_CONTROLS", "VIbe_NV_COMPILER_PRIO", "VIbe_LAZY_PIPELINES", "VIbe_LAZY_DRAWN_REPLAY",
             "VIbe_CUT_PSO_PRELOAD", "VIbe_WARM_SIBLINGS",
             "VIbe_DATA_DIR", "VIbe_TILES_AFTER_COPIES", "VIbe_COMPILER_GUARD", "VIbe_AMD_FAST_FP",
-            "VIbe_SHADOW_SLABS", "VIbe_COPY_SLAB", "VIbe_DEFER_LISTS",
+            "VIbe_SHADOW_SLABS", "VIbe_COPY_SLAB", "VIbe_DEFER_LISTS", "VIbe_ALLOCATOR_RESETS",
             "VIbe_DLSS_BIAS_MASK", "VIbe_ALIAS_SHARE", "VIbe_ALIAS_OWN", "VIbe_ALIAS_WHOLE", "VIbe_ALIAS_SHARE_MIN",
-            "VIbe_THIN_THREADS", "VIbe_THIN_EARLY_PRIORITY", "VIbe_THIN_LARGEST_FIRST", "VIbe_THIN_TRACE_MS",
+            "VIbe_THIN_STREAM_YIELD", "VIbe_THIN_THREADS", "VIbe_THIN_EARLY_PRIORITY", "VIbe_THIN_LARGEST_FIRST", "VIbe_THIN_TRACE_MS",
             "VIbe_DRIVER_CACHE_TRIM", "VIbe_KEEP_MIN_FREE_MB", "VIbe_INFLATE_CACHE_MB", "VIbe_INFLATE_STATS", "VIbe_ARENA_KEEP",
             "VIbe_CAPTURE", "VIbe_CAPTURE_FULLRES", "VIbe_CAPTURE_WORLD", "VIbe_CAPTURE_WORLD_EVERY",
             "VIbe_CAPTURE_FRAMES",
@@ -892,7 +983,17 @@ mod tests {
             "VIbe_RR_FRESH_FRAMES", "VIbe_PSO_BIND_TRACE_US", "VIbe_PSO_PREBIND",
             "VIbe_FRAME_RATE", "VIbe_MEM_LOG", "VIbe_LOG_FILE",
             "VIbe_TRANSITION_RUNS", "VIbe_COALESCE_LIST_BARRIERS",
+            "VIbe_DLSS_PATH", "VIbe_FSR_PATH", "VIbe_XESS_PATH",
             "VIbe_STRIPED_SWEEP", "VIbe_UPLOAD_TAILS",
+            "VIbe_DISABLE_ECOQOS", "VIbe_PROMOTED_STAGE_CACHE",
+            "VIbe_TEXEVENT_THREADS", "VIbe_XMA_SIMD",
+            "VIbe_SUBRENDER_LPT", "VIbe_SUBRENDER_FAST_POP", "VIbe_SUBRENDER_A2_FIRST",
+            "VIbe_SUBRENDER_BOOST_PRIORITY",
+            "VIbe_LPT_HOIST_DEP", "VIbe_LPT_DYNAMIC_POP",
+            "VIbe_LIGHTING_SPLIT", "VIbe_LIGHTING_SPLIT_3WAY", "VIbe_LIGHTING_SPLIT_4WAY",
+            "VIbe_LIGHTING_3WAY_SYNC", "VIbe_LIGHTING_BOOST", "VIbe_LIGHTING_PROF",
+            "VIbe_P11_SPLIT", "VIbe_RT_PHASE_BOOST",
+            "VIbe_SEND_AS_PREPARED", "VIbe_SEND_AS_PREPARED_PARTS", "VIbe_SEND_AS_PREPARED_MIN_WEIGHT",
         ] {
             let entries = with(key).unwrap_or_else(|| panic!("{key} invalidated the manifest"));
             assert_eq!(entries.get(&name(1)), Some(&name(2)));
@@ -902,8 +1003,10 @@ mod tests {
             "VIbe_MODS_DIR", "VIbe_NO_MODS", "VIbe_MNK",
             "VIbe_CAPTURE_UNKNOWN", "VIbe_CAPTURE_WORLD_UNKNOWN", "VIbe_CAPTUREX",
             "VIbe_REPLAY_UNKNOWN", "VIbe_TABLE_REPLAY_UNKNOWN",
+            "VIbe_FSR_PATH_EXTRA",
             "VIbe_MIXER_CADENCE_UNKNOWN", "VIbe_PIPELINE_RECOVERY_UNKNOWN",
             "VIbe_FRAME_RATE_UNKNOWN", "VIbe_MEM_LOG_UNKNOWN",
+            "VIbe_SEND_AS_PREPARED_UNKNOWN",
             "VIbe_MFG_UNLOCKER", "VIbe_RT", "VIbe_AMD_GLASS_PREPASS", "VKD3D_CONFIG",
         ] {
             assert!(with(key).is_none(), "{key} must stay in the identity");
