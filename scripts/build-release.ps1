@@ -24,6 +24,8 @@ Packages a checkout with uncommitted changes, including untracked files (test bu
 [CmdletBinding()]
 param(
     [string]$TargetDir = $env:CARGO_TARGET_DIR,
+    [string]$PgoProfdata,
+    [string]$Toolchain,
     [switch]$SkipBuild,
     [switch]$SkipInstaller,
     [switch]$AllowDirty,
@@ -223,16 +225,32 @@ if ($SkipBuild) {
     Invoke-Build $launcherDir @{ COREPACK_ENABLE_AUTO_PIN = '0' } { & $pnpm[0] @pnpmArgs install --frozen-lockfile }
     Invoke-Build $launcherDir @{ COREPACK_ENABLE_AUTO_PIN = '0' } { & $pnpm[0] @pnpmArgs run build }
 
-    # VIbe.exe: fat LTO and one codegen unit, as the published builds are.
-    Invoke-Build $repo @{
+    # VIbe.exe: fat LTO and one codegen unit, as the published builds are,
+    # with optional LLVM PGO profile-use when -PgoProfdata is supplied.
+    $selector = @(if ($Toolchain) { "+$Toolchain" })
+    $flags = @('-C', 'target-cpu=x86-64-v3')
+    if ($PgoProfdata) {
+        $profilePath = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($PgoProfdata)
+        if (-not [IO.File]::Exists($profilePath)) {
+            throw "Missing -PgoProfdata file '$PgoProfdata'."
+        }
+        $pgoPath = $profilePath.Replace('\', '/')
+        $flags += @('-C', "profile-use=$pgoPath")
+    }
+    $runtimeEnv = @{
         DXC = $dxc
-        RUSTFLAGS = '-C target-cpu=x86-64-v3'
+        RUSTFLAGS = $flags -join ' '
         CARGO_ENCODED_RUSTFLAGS = $null
         CARGO_TARGET_DIR = $TargetDir
         CARGO_PROFILE_RELEASE_LTO = 'fat'
         CARGO_PROFILE_RELEASE_CODEGEN_UNITS = '1'
         VIbe_BUILD_ID = $buildId
-    } { cargo build --release --locked -p VIbe --target $targetTriple }
+    }
+    if ($PgoProfdata -and $pgoPath -match '\s') {
+        $runtimeEnv.RUSTFLAGS = $null
+        $runtimeEnv.CARGO_ENCODED_RUSTFLAGS = $flags -join [char]31
+    }
+    Invoke-Build $repo $runtimeEnv { cargo @selector build --release --locked -p VIbe --target $targetTriple }
 
     # Embed the web UI built above.
     Invoke-Build (Join-Path $launcherDir 'src-tauri') @{

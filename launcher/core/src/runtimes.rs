@@ -15,6 +15,16 @@ use zip::ZipArchive;
 
 const MAX_DOWNLOAD: u64 = 512 * 1024 * 1024;
 const MAX_MEMBER: u64 = 192 * 1024 * 1024;
+const NR_DLL: &str = "nvngx_dlssnr.dll";
+// Only the pinned NR archive and its two known DLLs need higher limits.
+const NR_ARCHIVE_SIZE: u64 = 745_405_590;
+const NR_MAX_MEMBER: u64 = 276_162_560;
+
+#[cfg(windows)]
+const NR_ARCHIVE: Source = Source::Archive {
+    url: "https://github.com/ShyVortex/dlss-unlocked/releases/download/NR-v0.10.11/dlss-unlocked-standalone-NR-v0.10.11.zip",
+    pin: Some("ccdaeed76f8a1cf4247909b11635b79aa23a727012a7baf867c8b4796f7488e4"),
+};
 
 struct Member {
     name: &'static str,
@@ -28,6 +38,14 @@ impl Member {
             name,
             in_archive,
             sha256,
+        }
+    }
+
+    fn size_limit(&self) -> u64 {
+        if self.name == NR_DLL {
+            NR_MAX_MEMBER
+        } else {
+            MAX_MEMBER
         }
     }
 }
@@ -49,6 +67,20 @@ struct Package {
     folder: &'static str,
     source: Source,
     members: &'static [Member],
+}
+
+impl Package {
+    fn is_nr(&self) -> bool {
+        matches!(self.id, "dlss-nr" | "dlss-nr-compat")
+    }
+
+    fn download_limit(&self) -> u64 {
+        if self.is_nr() {
+            NR_ARCHIVE_SIZE
+        } else {
+            MAX_DOWNLOAD
+        }
+    }
 }
 
 const PACKAGES: &[Package] = &[
@@ -122,6 +154,46 @@ const PACKAGES: &[Package] = &[
             "nvngx_dlssd.dll",
             "",
             "b49435ae346f227feafe7bbe937d88277ea0ee7323975ec06488f377fdb46cee",
+        )],
+    },
+    Package {
+        id: "dlss-latewarp",
+        title: "NVIDIA Reflex 2 Frame Warp 310.7",
+        detail: "Reduces camera input latency on RTX cards (optional).",
+        folder: "dlss",
+        source: Source::Files {
+            base: "https://github.com/skuza-oss/vodka-runtimes/releases/download/latewarp-310.7",
+        },
+        members: &[Member::new(
+            "nvngx_latewarp.dll",
+            "",
+            "4cd075c1602458f731480db39c8c84965fb15c36e77c5ecc3304a6c199a893d2",
+        )],
+    },
+    #[cfg(windows)]
+    Package {
+        id: "dlss-nr",
+        title: "DLSS 5 Neural Rendering 310.9.16 (RTX 50, NVIDIA-signed)",
+        detail: "Experimental",
+        folder: "dlss",
+        source: NR_ARCHIVE,
+        members: &[Member::new(
+            NR_DLL,
+            "OptiScaler/streamline/nvngx_dlssnr.dll",
+            "2bc19bc09a7b89dd44f73e2ac0108fcc586e2154bdd0830f242f4f040e28789f",
+        )],
+    },
+    #[cfg(windows)]
+    Package {
+        id: "dlss-nr-compat",
+        title: "DLSS 5 Neural Rendering 310.9.16 (RTX 20/30/40, unsigned openNR)",
+        detail: "Experimental",
+        folder: "dlss-nr-compat",
+        source: NR_ARCHIVE,
+        members: &[Member::new(
+            NR_DLL,
+            NR_DLL,
+            "cdfa6c1ec784867182164c7836f324f087b5c9f374d0c9fe46f54999feabf3ed",
         )],
     },
     Package {
@@ -339,9 +411,13 @@ fn progress(app: &AppHandle, package: &Package, message: &str, bytes: u64, total
 }
 
 fn hash(source: impl Read) -> Result<String> {
+    hash_limited(source, NR_ARCHIVE_SIZE)
+}
+
+fn hash_limited(source: impl Read, limit: u64) -> Result<String> {
     let mut hash = Sha256::new();
-    std::io::copy(&mut source.take(MAX_DOWNLOAD + 1), &mut hash).and_then(|bytes| {
-        if bytes > MAX_DOWNLOAD {
+    std::io::copy(&mut source.take(limit + 1), &mut hash).and_then(|bytes| {
+        if bytes > limit {
             Err(std::io::Error::other("File exceeds the download limit"))
         } else {
             Ok(bytes)
@@ -460,9 +536,10 @@ fn download(
         .send()
         .and_then(reqwest::blocking::Response::error_for_status)
         .map_err(|error| problem(&error))?;
+    let limit = package.download_limit();
     let total = response.content_length();
     ensure!(
-        total.is_none_or(|bytes| bytes <= MAX_DOWNLOAD),
+        total.is_none_or(|bytes| bytes <= limit),
         "{name} exceeds the download size limit"
     );
     let mut file = NamedTempFile::new_in(dir)?;
@@ -477,7 +554,7 @@ fn download(
         }
         bytes += read as u64;
         ensure!(
-            bytes <= MAX_DOWNLOAD,
+            bytes <= limit,
             "{name} exceeds the download size limit"
         );
         file.write_all(&buffer[..read])?;
@@ -493,15 +570,16 @@ fn download(
 
 fn stage(mut source: impl Read, parent: &Path, member: &Member) -> Result<NamedTempFile> {
     // Stage on the runtime filesystem so persisting into a subdirectory is atomic.
+    let limit = member.size_limit();
     let mut output = NamedTempFile::new_in(parent)?;
-    let bytes = std::io::copy(&mut source.by_ref().take(MAX_MEMBER + 1), &mut output)?;
+    let bytes = std::io::copy(&mut source.by_ref().take(limit + 1), &mut output)?;
     ensure!(
-        bytes <= MAX_MEMBER,
+        bytes <= limit,
         "{} exceeds the file size limit",
         member.name
     );
     output.seek(SeekFrom::Start(0))?;
-    verify(&hash(&mut output)?, member.sha256, member.name)?;
+    verify(&hash_limited(&mut output, limit)?, member.sha256, member.name)?;
     output.as_file().sync_all()?;
     Ok(output)
 }

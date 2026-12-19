@@ -448,6 +448,10 @@ export const graphicsTabFields: string[] = [
   'console',
   'display_mode',
   'hdr',
+  'hdr_peak_brightness',
+  'hdr_black_level',
+  'hdr_brightness',
+  'hdr_paper_white',
   'resolution',
   'ultrawide',
   'allowTearing',
@@ -459,6 +463,8 @@ export const graphicsTabFields: string[] = [
   'first_person_fov',
   'perfOverlay',
   'panel_scale',
+  'perf_alerts',
+  'rain_fix',
   'hidePipelineBanner',
 ]
 
@@ -483,11 +489,15 @@ export const upscalingTabFields: string[] = [
   'upscaler',
   'upscaler_mode',
   'ray_reconstruction',
+  'neural_rendering',
+  'neural_rendering_scale',
   'upscaler_sharpening',
   'frame_generation',
   'frame_generator',
   'useMfgUnlocker',
   'reflex',
+  'frame_warp',
+  'frame_warp_reach',
 ]
 
 /** Game & everyday paths tab (launch preference + core user directories). */
@@ -514,6 +524,10 @@ export const advancedEngineFields: string[] = [
   'motion_blur_limit',
   'motion_blur_scale',
   'sync_interval',
+  'left_stick_sensitivity',
+  'left_stick_curve',
+  'right_stick_sensitivity',
+  'right_stick_curve',
 ]
 
 export const advancedOverrideFields: string[] = ['mfgUnlocker', 'ownedAddons']
@@ -522,16 +536,24 @@ export const advancedOverrideFields: string[] = ['mfgUnlocker', 'ownedAddons']
 export const friendlyDescriptions: Record<string, string> = {
   display_mode: 'Press Alt+Enter to switch between windowed and borderless.',
   hdr: 'Turn on HDR in Windows first. Restart the game to apply.',
+  hdr_peak_brightness: 'Peak highlight brightness in HDR (nits). Match your display.',
+  hdr_black_level: 'Shadow depth in HDR. Lower values give deeper blacks.',
+  hdr_brightness: 'Overall image brightness in HDR.',
+  hdr_paper_white: 'HUD, menu and overlay brightness in HDR (nits).',
   resolution: 'Higher resolutions look sharper and use more video memory.',
   frame_rate: 'Limits FPS for steadier motion.',
   upscaler: 'Boosts FPS by rendering fewer pixels.',
   upscaler_mode: 'Choose Quality for detail, Performance for speed or DLAA for native resolution.',
   ray_reconstruction: 'Uses DLSS to reduce noise in reflections and lighting.',
+  neural_rendering: 'DLSS 5 Neural Rendering (experimental). Requires a Neural Rendering runtime.',
+  neural_rendering_scale: 'Internal model resolution for Neural Rendering.',
   upscaler_sharpening: 'Adjusts edge sharpness after upscaling.',
-  upscaler_sharpener: 'RCAS reduces halos. CAS brings out fine detail.',
+  upscaler_sharpener: 'RCAS reduces halos. CAS brings out fine detail (DLSS only). NIS works with DLSS and FSR.',
   frame_generation: 'Adds extra frames for smoother motion.',
   frame_generator: 'DLSS needs an RTX card. FSR works on most GPUs.',
   reflex: 'Reduces the delay between input and what you see.',
+  frame_warp: 'Experimental Reflex 2 Frame Warp. Warps the 3D view toward your latest aim.',
+  frame_warp_reach: 'Maximum angle in degrees Frame Warp may turn a frame.',
   texture_detail: 'Lower this if you run out of video memory.',
   motion_blur: 'Blurs movement to make it look smoother.',
   depth_of_field: 'Blurs objects outside the focus area.',
@@ -543,12 +565,18 @@ export const friendlyDescriptions: Record<string, string> = {
   crowd_density: 'Fewer pedestrians can improve FPS in busy areas.',
   traffic_density: 'Fewer vehicles can improve FPS in busy areas.',
   panel_scale: 'Size of the F9 performance overlay. Smaller covers less of the HUD.',
+  perf_alerts: 'Shows top-of-screen alerts when VRAM, memory or shader compiling limits FPS (F11 hides).',
+  rain_fix: 'Overrides rain behaviour live. Default follows the launcher.',
   gamma: 'Adjusts brightness in shadows and midtones.',
   scaling_mode: 'Sets the render resolution when upscaling is off.',
   taa: 'Smooths jagged edges over several frames.',
   motion_blur_limit: 'Limits how far moving objects blur.',
   motion_blur_scale: 'Adjusts the strength of motion blur.',
   sync_interval: 'How many screen refreshes each frame stays visible.',
+  left_stick_sensitivity: 'Controller left stick sensitivity scale.',
+  left_stick_curve: 'Controller left stick response curve.',
+  right_stick_sensitivity: 'Controller right stick camera sensitivity scale.',
+  right_stick_curve: 'Controller right stick response curve.',
 }
 
 export interface SegmentedOption {
@@ -565,6 +593,8 @@ export const titleSwitchOff: Partial<Record<string, string>> = {
   hdr: 'default',
   first_person: 'off',
   ray_reconstruction: 'off',
+  neural_rendering: 'off',
+  frame_warp: 'off',
 }
 
 export const automaticSwitchOptions: SegmentedOption[] = [
@@ -584,6 +614,7 @@ export const segmentedTitleControls: Record<string, SegmentedOption[]> = {
     { value: '30', label: '30' },
     { value: '40', label: '40' },
     { value: '60', label: '60' },
+    { value: '120', label: '120' },
   ],
   upscaler: [
     { value: 'default', label: 'Auto' },
@@ -595,7 +626,21 @@ export const segmentedTitleControls: Record<string, SegmentedOption[]> = {
   upscaler_sharpener: [
     { value: 'default', label: 'RCAS', matches: ['default', 'rcas'] },
     { value: 'cas', label: 'CAS' },
+    { value: 'nis', label: 'NIS' },
   ],
+  neural_rendering_scale: [
+    { value: 'default', label: 'Auto' },
+    { value: '100%', label: '100%' },
+    { value: '75%', label: '75%' },
+    { value: '50%', label: '50%' },
+    { value: '25%', label: '25%' },
+  ],
+  perf_alerts: [
+    { value: 'default', label: 'Auto' },
+    { value: 'always', label: 'Always' },
+    { value: 'off', label: 'Off' },
+  ],
+  rain_fix: automaticSwitchOptions,
   frame_generation: [
     { value: 'default', label: 'Off', matches: ['default', 'off'] },
     { value: '2x', label: '2×' },
@@ -659,6 +704,9 @@ export const runtimeHighlights: Record<string, string> = {
   sdl: 'Window & Input',
   dlss: 'RTX Upscaling',
   'dlss-rr': 'RTX Ray Reconstruction',
+  'dlss-latewarp': 'Reflex 2 Frame Warp',
+  'dlss-nr': 'Neural Rendering (RTX 50)',
+  'dlss-nr-compat': 'Neural Rendering (RTX 20/30/40)',
   'dlss-int8': 'RTX 20/30 INT8 Acceleration',
   fsr: 'Universal FSR',
   xess: 'Intel XeSS SR + FG',

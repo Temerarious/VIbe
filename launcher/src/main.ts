@@ -526,8 +526,13 @@ function getFieldDimState(key: string): { disabled: boolean; offHint?: string } 
   const fgOff = fg === 'default' || fg === 'off'
   const gen = settingValue('frame_generator')
 
-  if (!isNvidiaGpu() && ['dlssPreset', 'dlssInt8', 'ray_reconstruction', 'reflex', 'mfgUnlocker', 'useMfgUnlocker'].includes(key)) {
+  if (!isNvidiaGpu() && ['dlssPreset', 'dlssInt8', 'ray_reconstruction', 'neural_rendering', 'neural_rendering_scale', 'reflex', 'frame_warp', 'frame_warp_reach', 'mfgUnlocker', 'useMfgUnlocker'].includes(key)) {
     return { disabled: true, offHint: t('DLSS needs an RTX card. FSR works on most GPUs.') }
+  }
+  if (['hdr_peak_brightness', 'hdr_black_level', 'hdr_brightness', 'hdr_paper_white'].includes(key)) {
+    if (settingValue('hdr') !== 'on') {
+      return { disabled: true, offHint: t('Turn on HDR10 above to adjust this.') }
+    }
   }
   if (key === 'upscaler_mode' || key === 'upscaler_sharpening') {
     if (up === 'off') return { disabled: true, offHint: t('Choose DLSS, FSR or XeSS to adjust this.') }
@@ -537,9 +542,17 @@ function getFieldDimState(key: string): { disabled: boolean; offHint?: string } 
       return { disabled: true, offHint: t('Only when Upscaler is set to DLSS or Auto.') }
     }
   }
+  if (key === 'neural_rendering') {
+    if (up === 'off') return { disabled: true, offHint: t('Choose DLSS, FSR or XeSS to adjust this.') }
+  }
+  if (key === 'neural_rendering_scale') {
+    if (up === 'off' || settingValue('neural_rendering') !== 'on') {
+      return { disabled: true, offHint: t('Turn on Neural Rendering above to adjust this.') }
+    }
+  }
   if (key === 'upscaler_sharpener') {
-    if (up === 'off' || up === 'fsr' || up === 'xess') {
-      return { disabled: true, offHint: t('Only when Upscaler is set to DLSS or Auto (FSR/XeSS handle sharpening).') }
+    if (up === 'off' || up === 'xess') {
+      return { disabled: true, offHint: t('Only when Upscaler is set to DLSS, FSR or Auto.') }
     }
     const sharp = settingValue('upscaler_sharpening')
     if (sharp === 'off') {
@@ -552,6 +565,17 @@ function getFieldDimState(key: string): { disabled: boolean; offHint?: string } 
   if (key === 'useMfgUnlocker') {
     if (fgOff) return { disabled: true, offHint: t('Turn on Frame Generation above to use MFG-Unlocker.') }
     if (gen === 'fsr' || gen === 'xess') return { disabled: true, offHint: t('Only used with DLSS Frame Generation.') }
+  }
+  if (key === 'frame_warp') {
+    if (up === 'off') return { disabled: true, offHint: t('Choose DLSS, FSR or XeSS to adjust this.') }
+    if (!fgOff && (gen === 'fsr' || gen === 'xess')) {
+      return { disabled: true, offHint: t('Frame Warp works alone or with DLSS Frame Generation, not FSR/XeSS FG.') }
+    }
+  }
+  if (key === 'frame_warp_reach') {
+    if (settingValue('frame_warp') !== 'on') {
+      return { disabled: true, offHint: t('Turn on Reflex 2 Frame Warp above to adjust this.') }
+    }
   }
   return { disabled: false }
 }
@@ -1830,9 +1854,12 @@ function renderDlssRuntimeCallouts(): string {
   const fg = settingValue('frame_generation')
   const fgActive = fg !== 'default' && fg !== 'off'
   const wantsXess = settingValue('upscaler') === 'xess' || (fgActive && settingValue('frame_generator') === 'xess')
+  const isBlackwell = /\bRTX\s*50\d\d\b/i.test(hardware?.gpu ?? '')
   const features = [
     { enabled: wantsXess, id: 'xess', label: 'Intel XeSS 3.0.2' },
     { enabled: dlssAvailable && settingValue('ray_reconstruction') === 'on', id: 'dlss-rr', label: t('DLSS Ray Reconstruction') },
+    { enabled: isNvidiaGpu() && settingValue('neural_rendering') === 'on', id: isBlackwell ? 'dlss-nr' : 'dlss-nr-compat', label: t('Neural Rendering') },
+    { enabled: isNvidiaGpu() && settingValue('frame_warp') === 'on', id: 'dlss-latewarp', label: t('Reflex 2 Frame Warp') },
     { enabled: dlssAvailable && config.launch.dlssInt8 !== 'off', id: 'dlss-int8', label: t('DLSS INT8 Accelerator') },
   ]
   const unavailable = !config.paths.VIbeExe

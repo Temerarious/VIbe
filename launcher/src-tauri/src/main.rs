@@ -608,7 +608,23 @@ fn webview_guidance_only_appears_when_runtime_detection_fails() {
     assert!(!other.contains("WebView2"));
 }
 
+/// Keeps game mod proxy DLLs (`winmm.dll`, `dxgi.dll`, etc.) beside the
+/// launcher out of its own process. Process-local, so `VIbe.exe` keeps normal
+/// mod loading.
+#[cfg(windows)]
+fn restrict_dll_search() {
+    use windows::Win32::System::LibraryLoader::{
+        LOAD_LIBRARY_SEARCH_SYSTEM32, SetDefaultDllDirectories,
+    };
+    // SAFETY: documented process-local flag; not inherited by child processes.
+    unsafe {
+        let _ = SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32);
+    }
+}
+
 fn main() {
+    #[cfg(windows)]
+    restrict_dll_search();
     std::hint::black_box(BUILD_ID);
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())

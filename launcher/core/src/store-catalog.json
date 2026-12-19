@@ -612,6 +612,34 @@
       ]
     },
     {
+      "id": "vibestation5",
+      "name": "VIbeStation5",
+      "author": "Temerarious",
+      "repo": "Temerarious/VIbestation-5",
+      "summary": "22 classic consoles, from NES to Switch, on the living-room TV's console, playing your own games. Run get-cores.cmd in its VIbeStation5 folder once to fetch the emulators.",
+      "needs": [
+        "vise"
+      ],
+      "assets": [
+        "VIbeStation5-*.zip"
+      ],
+      "place": [
+        {
+          "from": "plugins/**",
+          "to": "plugins"
+        },
+        {
+          "from": "scripts/**",
+          "to": "scripts"
+        },
+        {
+          "from": "VIbeStation5/**",
+          "to": "runner/VIbeStation5"
+        }
+      ],
+      "category": "entertainment"
+    },
+    {
       "id": "yt-playlist-radio",
       "name": "YT Playlist Radio",
       "author": "dkznnsx",

@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "VIbe-launcher-core"
-version = "1.0.10"
+version = "1.3.0"
 dependencies = [
  "anyhow",
  "reqwest",
