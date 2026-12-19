@@ -67,11 +67,11 @@ jobs:
       # programs carry this run's build ID before packaging them.
       - name: Build VIbe, the launcher and VIbe-Setup.exe
         run: |
-          $args = @('-TargetDir', "$env:GITHUB_WORKSPACE\target")
+          $buildParams = @{ TargetDir = "$env:GITHUB_WORKSPACE\target" }
           if ('${{ inputs.pgo_profdata }}' -ne '') {
-            $args += @('-PgoProfdata', '${{ inputs.pgo_profdata }}')
+            $buildParams.PgoProfdata = '${{ inputs.pgo_profdata }}'
           }
-          .\scripts\build-release.ps1 @args
+          .\scripts\build-release.ps1 @buildParams
 
       - uses: actions/attest-build-provenance@v2
         with:
