@@ -1,0 +1,648 @@
+/* VIbe's look over the launcher's own styles: the theme's drawn scene
+ * (background.ts) behind every page, the panels see-through over it, and
+ * Windows' own font. Loaded last. */
+
+:root {
+  --font-sans: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --font-display: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  --frame: transparent;
+  --r: 10px;
+}
+
+html {
+  background: var(--bg-solid, #0e0816);
+}
+
+body,
+#app,
+.app-frame {
+  background: transparent !important;
+}
+
+#vibe-background {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  z-index: -1;
+  pointer-events: none;
+}
+
+/* Panels: a soft blur of the scene behind them, as glass. */
+.card,
+.rail,
+.titlebar,
+.footer,
+.slide-over,
+.modal {
+  backdrop-filter: blur(10px) saturate(1.1);
+}
+
+/* The control the controller is on (pad.ts): a plain white ring, as the
+ * egui launcher draws it. */
+.pad-focus {
+  outline: 2px solid #ffffff !important;
+  outline-offset: 2px !important;
+  border-radius: var(--r-in);
+}
+
+/* The glass V beside the name. */
+.wordmark {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.wordmark-logo {
+  width: 34px;
+  height: 34px;
+  flex: none;
+}
+
+.wordmark-logo:not([src]) {
+  visibility: hidden;
+}
+
+/* Fullscreen: no title bar (no minimise, restore or close; Shut Down and the
+ * fullscreen button sit at the rail's foot). Windowed (`is-windowed`, set
+ * from the window's state): a slim bar to move the window by, with the
+ * Windows buttons. */
+:root {
+  --titlebar-height: 0px;
+}
+
+.titlebar {
+  display: none;
+}
+
+.app-frame.is-windowed {
+  --titlebar-height: 32px;
+}
+
+.app-frame.is-windowed .titlebar {
+  display: flex;
+  height: var(--titlebar-height);
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  padding-inline-start: 12px;
+  background: color-mix(in srgb, var(--bg-elevated, #1a1224) 82%, transparent);
+  border-bottom: 1px solid var(--line);
+  user-select: none;
+  cursor: default;
+}
+
+.titlebar-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 100%;
+}
+
+.titlebar-name {
+  font-family: var(--font-display);
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--fg-muted);
+  pointer-events: none;
+}
+
+.app-frame.is-windowed .win-controls {
+  height: 100%;
+}
+
+.app-frame.is-windowed .win-btn {
+  height: 100%;
+}
+
+/* The mark on the theme's banner, as the egui launcher has it: the scene
+ * drawn through a strip, the obsidian mark standing out in front. */
+.brand-banner {
+  position: relative;
+  height: 112px;
+  flex-shrink: 0;
+  margin: 12px 0 12px;
+  border-radius: 14px;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fg) 10%, transparent);
+}
+
+.brand-banner-scene {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.brand-mark {
+  position: relative;
+  max-width: 88%;
+  max-height: 96px;
+  filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.7)) drop-shadow(0 0 14px rgba(0, 0, 0, 0.45));
+}
+
+.brand-mark:not([src]) {
+  visibility: hidden;
+}
+
+/* The menu: roomier, with the outline icons a little larger. */
+.nav-item {
+  height: 46px;
+  font-size: 15px;
+}
+
+.nav-item > svg {
+  width: 22px;
+  height: 22px;
+  flex: none;
+}
+
+/* "Download manager" is the longest entry: a smaller size keeps it whole on
+ * its line instead of ending in "..." (with its count beside it, too). */
+.nav-item[data-tab="Runtimes"] .nav-label {
+  font-size: 13px;
+  letter-spacing: -0.01em;
+}
+
+/* The version and the GitHub link, as plain text (updates are on the
+ * Download manager's Updates page). */
+.rail-meta {
+  font-family: var(--font-sans);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0 4px;
+  margin-bottom: 4px;
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--fg-subtle);
+}
+
+.rail-meta-version {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 650;
+  color: var(--fg-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.rail-text-link {
+  align-self: flex-start;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--fg-subtle);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 35%, transparent);
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.rail-text-link:hover,
+.rail-text-link:focus-visible {
+  color: var(--fg);
+  text-decoration-color: currentColor;
+}
+
+/* The controllers connected, as the egui launcher shows them. */
+.pad-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 2px 8px;
+  color: var(--fg-muted);
+  font-size: 12.5px;
+  min-width: 0;
+}
+
+.pad-status-icon svg {
+  width: 18px;
+  height: 18px;
+  display: block;
+  color: var(--fg-subtle);
+}
+
+.pad-status.is-connected .pad-status-icon svg {
+  color: var(--ok);
+}
+
+.pad-status-text {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Shut Down, a red button with its label on one line, and the fullscreen
+ * button beside it in blue. */
+.rail-power-row {
+  display: flex;
+  gap: 8px;
+}
+
+.rail-power,
+.rail-fullscreen {
+  height: 40px;
+  border: 0;
+  border-radius: 8px;
+  color: #ffffff;
+  cursor: pointer;
+  transition: background var(--dur, 120ms) ease, box-shadow var(--dur, 120ms) ease;
+}
+
+.rail-power {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 0 10px;
+  font-size: 12.5px;
+  font-weight: 650;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  background: #c8202f;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 1px 2px rgba(0, 0, 0, 0.4);
+}
+
+.rail-power-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rail-fullscreen {
+  width: 44px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  background: #2463d6;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 1px 2px rgba(0, 0, 0, 0.4);
+}
+
+.rail-power-icon svg {
+  width: 16px;
+  height: 16px;
+  display: block;
+}
+
+.rail-fullscreen svg {
+  width: 18px;
+  height: 18px;
+  display: block;
+}
+
+.rail-power:hover,
+.rail-power:focus-visible {
+  background: #e0283a;
+}
+
+.rail-fullscreen:hover,
+.rail-fullscreen:focus-visible {
+  background: #2f74f0;
+}
+
+.rail-power:active {
+  background: #a81a27;
+}
+
+.rail-fullscreen:active {
+  background: #1c52b5;
+}
+
+.rail-power:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* The Updates page: VIbe itself in a red frame, then each runtime. */
+.launcher-update-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 18px;
+  padding: 16px 18px;
+  border: 2px solid #c8202f;
+  border-radius: 8px;
+  background: color-mix(in srgb, #c8202f 9%, var(--raise));
+}
+
+.launcher-update-card.has-update {
+  box-shadow: 0 0 0 3px color-mix(in srgb, #c8202f 22%, transparent);
+}
+
+.launcher-update-info {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+.launcher-update-mark {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  flex: none;
+  border-radius: 8px;
+  background: #c8202f;
+  color: #ffffff;
+}
+
+.launcher-update-mark svg {
+  width: 20px;
+  height: 20px;
+}
+
+.launcher-update-copy h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--fg);
+}
+
+.launcher-update-ver {
+  margin-inline-start: 6px;
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--fg-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.launcher-update-copy p {
+  margin: 3px 0 0;
+  font-size: 12.5px;
+  color: var(--fg-muted);
+}
+
+.launcher-update-copy strong {
+  color: var(--fg);
+  font-weight: 650;
+}
+
+.launcher-update-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-inline-start: auto;
+}
+
+.launcher-update-actions .update-banner-track {
+  width: 220px;
+}
+
+.update-state {
+  font-size: 11.5px;
+  font-weight: 650;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--raise-hi);
+  color: var(--fg-muted);
+}
+
+.update-state[data-state="Verified"] {
+  color: var(--ok);
+}
+
+.update-state[data-state="Installed"] {
+  color: #ffffff;
+  background: color-mix(in srgb, var(--accent) 70%, transparent);
+}
+
+.underline-tab .dot {
+  margin-inline-start: 6px;
+  vertical-align: middle;
+}
+
+/* The live performance graph on the Library page while the game runs
+ * (perfGraphs.ts): one quiet plot of coloured lines, and their figures in a
+ * boxed list on its right. */
+:root {
+  --perf-fps: #e8394a;
+  --perf-cpu: #4f8cff;
+  --perf-gpu: #3ccf7a;
+  --perf-ram: #f2b33d;
+  --perf-vram: #b77dff;
+}
+
+.perf-graphs {
+  display: flex;
+  align-items: stretch;
+  gap: 12px;
+  padding: 12px;
+  background: var(--raise);
+}
+
+.perf-plot {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 104px;
+  align-self: center;
+}
+
+.perf-plot canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.perf-cursor {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: color-mix(in srgb, var(--fg) 40%, transparent);
+  pointer-events: none;
+}
+
+.perf-box {
+  flex: none;
+  width: 232px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--bg, #0e0816) 55%, transparent);
+}
+
+.perf-running {
+  padding: 4px 10px;
+  background: #1f8f4e;
+  color: #ffffff;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.perf-values {
+  margin: 0;
+  padding: 6px 10px 8px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 3px;
+  font-size: 12px;
+}
+
+.perf-box:has(.is-past) {
+  border-color: color-mix(in srgb, var(--fg) 25%, transparent);
+}
+
+.perf-when {
+  min-height: 14px;
+  font-size: 11px;
+  color: var(--fg-subtle);
+  margin-bottom: 2px;
+}
+
+.perf-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.perf-row dt {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--fg-muted);
+  font-weight: 600;
+}
+
+.perf-row dt i {
+  width: 10px;
+  height: 3px;
+  border-radius: 2px;
+  display: inline-block;
+}
+
+.perf-row dd {
+  margin: 0;
+  color: var(--fg);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+@media (max-width: 900px) {
+  .perf-box {
+    width: 200px;
+  }
+}
+
+/* The live panel holds only the graph now. */
+.live-panel {
+  display: block;
+}
+
+/* Tab rows above the Console and the Download manager's pages. */
+.tabs-row + .console-shell,
+.tabs-row + * {
+  margin-top: 14px;
+}
+
+/* Compact rounded Profile badge on the left sidebar, two lines above Library. */
+.rail-profile-badge {
+  flex-shrink: 0;
+  margin: 0 0 2rem;
+  padding: 7px 10px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.rail-profile-label {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--fg-subtle);
+  line-height: 1.1;
+}
+
+.rail-profile-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.rail-profile-select-wrap {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.rail-profile-select {
+  width: 100%;
+  appearance: none;
+  background: transparent;
+  color: var(--fg);
+  border: 1px solid transparent;
+  border-radius: 7px;
+  padding: 3px 22px 3px 4px;
+  font-size: 13px;
+  font-weight: 650;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rail-profile-select:hover:not(:disabled),
+.rail-profile-select:focus-visible {
+  background: var(--bg-elevated);
+  border-color: var(--border);
+}
+
+.rail-profile-select-wrap .select-chevron {
+  position: absolute;
+  right: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+  color: var(--fg-subtle);
+}
+
+/* Translation Base selector in Library (replacing the old Profile line). */
+.play-base {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--surface) 84%, transparent);
+  border: 1px solid var(--border);
+}
+
+.play-base-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.play-base-label {
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--fg);
+}
+
+.play-base-hint {
+  margin: 0;
+  font-size: 12px;
+  color: var(--fg-muted);
+}

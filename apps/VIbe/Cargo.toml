@@ -1,0 +1,56 @@
+[package]
+name = "VIbe"
+description = "Command-line front end: inspect, census, convert, run."
+version = "1.5.4"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "VIbe"
+path = "src/main.rs"
+
+[dependencies]
+VIbe-core.workspace = true
+VIbe-pe.workspace = true
+VIbe-loader.workspace = true
+VIbe-hle.workspace = true
+VIbe-shader = { workspace = true, features = ["host"] }
+VIbe-game.workspace = true
+# Only for the diagnostics build's counting allocator (`main.rs` `HEAP`).
+VIbe-gpu.workspace = true
+mimalloc.workspace = true
+anyhow.workspace = true
+blake3.workspace = true
+memchr.workspace = true
+clap.workspace = true
+walkdir.workspace = true
+VIbe-tracy.workspace = true
+VIbe-ultrawide.workspace = true
+tracing.workspace = true
+
+[features]
+replay = ["VIbe-gpu/replay"]
+# Debug-level logs and the debugging switches (frame capture, stack dumps,
+# the host debug layer, scripted keys). Off in a plain release build.
+diagnostics = [
+    "VIbe-core/diagnostics",
+    "VIbe-gpu/diagnostics",
+    "VIbe-hle/diagnostics",
+    "VIbe-loader/diagnostics",
+    "VIbe-shader/diagnostics",
+]
+# A Tracy profiler client (`VIbe-tracy`): zones, frame marks, plots and
+# thread names for `tracy-profiler` or `tracy-capture` to read. Off in the
+# release and diag builds.
+tracy = ["VIbe-tracy/tracy"]
+# NVIDIA's Aftermath on Windows (`VIbe-gpu` `aftermath.rs`, `VIbe_AFTERMATH`): built only
+# when asked for (`--features aftermath`).
+aftermath = ["VIbe-hle/aftermath"]
+# Periodically flush LLVM PGO counters during -Cprofile-generate training runs
+# (VIbe exits via TerminateProcess so atexit handlers do not run).
+pgo-flush = []
+
+[lints]
+workspace = true

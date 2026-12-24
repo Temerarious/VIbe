@@ -1,0 +1,1545 @@
+{
+  "schema": "vibe.mod-store.v1",
+  "components": [
+    {
+      "id": "vise",
+      "name": "VISE",
+      "author": "letilav0",
+      "repo": "letilav0/VISE",
+      "provides": "vise",
+      "summary": "The script extender most store mods run on: it loads .asi plugins from its plugins folder and Luau scripts from its scripts folder.",
+      "assets": [
+        "VISE-Runner-Bundle-*-windows-x64.zip"
+      ],
+      "root": "vise_core.dll",
+      "place": [
+        {
+          "from": "*.dll",
+          "to": "runner"
+        },
+        {
+          "from": "vise.ini",
+          "to": "runner"
+        },
+        {
+          "from": "*.json",
+          "to": "runner"
+        },
+        {
+          "from": "plugins/**",
+          "to": "plugins"
+        },
+        {
+          "from": "scripts/**",
+          "to": "scripts"
+        },
+        {
+          "from": "profiles/**",
+          "to": "runner/profiles"
+        }
+      ]
+    },
+    {
+      "id": "vicehook",
+      "name": "ViceHook",
+      "author": "0x000NULL",
+      "repo": "0x000NULL/vicehook",
+      "provides": "vicehook",
+      "summary": "The ASI host VIbe loads from its mods folder; it loads the .asi mods placed beside it.",
+      "shared": [
+        "ViceHook.dll"
+      ],
+      "assets": [
+        "ViceHook-*-windows-x64.zip"
+      ],
+      "place": [
+        {
+          "from": "**/ViceHook.dll",
+          "to": "mods"
+        },
+        {
+          "from": "**/ViceMenu.asi",
+          "to": "mods"
+        }
+      ]
+    }
+  ],
+  "mods": [
+    {
+      "id": "palmline",
+      "name": "Palmline",
+      "author": "Raxu14",
+      "repo": "Raxu14/palmline",
+      "summary": "A trainer-style menu over the game, opened with F8.",
+      "assets": [
+        "palmline*.dll"
+      ],
+      "place": [
+        {
+          "from": "palmline_core.dll",
+          "to": "mods/palmline"
+        },
+        {
+          "from": "palmline.dll",
+          "to": "mods"
+        }
+      ],
+      "category": "mod-menus"
+    },
+    {
+      "id": "kerosene",
+      "name": "Kerosene",
+      "author": "ACDevkit",
+      "repo": "ACDevkit/Kerosene",
+      "summary": "A full mod menu for player, vehicles and the world, opened with F4. Ships its own ViceHook.",
+      "assets": [
+        "Kerosene-*-victory-darner.zip",
+        "Kerosene-*-larp.zip"
+      ],
+      "shared": [
+        "ViceHook.dll"
+      ],
+      "place": [
+        {
+          "from": "mods/**",
+          "to": "mods"
+        }
+      ],
+      "category": "mod-menus"
+    },
+    {
+      "id": "vimenu",
+      "name": "VImenu",
+      "author": "PEVsufferer",
+      "repo": "PEVsufferer/VImenu",
+      "summary": "A single-player trainer: god mode, super jump, vehicles, weapons, weather and teleports.",
+      "needs": [
+        "vise"
+      ],
+      "assets": [
+        "VImenu-*-win64.zip"
+      ],
+      "category": "mod-menus"
+    },
+    {
+      "id": "workshopvi-trainer",
+      "name": "WorkshopVI Trainer",
+      "author": "wqwda44",
+      "repo": "wqwda44/WorkshopVI-Trainer",
+      "category": "mod-menus",
+      "manual": true,
+      "summary": "A story-mode trainer with hundreds of options in one menu, installed by its own setup."
+    },
+    {
+      "id": "kerosene-es",
+      "name": "Kerosene (español)",
+      "author": "cizana9804",
+      "repo": "cizana9804/kerosene-es",
+      "category": "mod-menus",
+      "manual": true,
+      "summary": "A community Latin American Spanish translation of Kerosene."
+    },
+    {
+      "id": "training-rate",
+      "name": "TrainingRate",
+      "author": "huanyu-QAQ",
+      "repo": "huanyu-QAQ/TrainingRate",
+      "category": "mod-menus",
+      "target": "mods",
+      "assets": [
+        "TrainingRate-VODKA-native.zip"
+      ],
+      "summary": "Strength, Cardio, and Focus progress multipliers with an optional no-decay toggle."
+    },
+    {
+      "id": "octane",
+      "name": "Octane",
+      "author": "Nihtmaere",
+      "repo": "Nihtmaere/Octane",
+      "category": "mod-menus",
+      "needs": [
+        "vicehook"
+      ],
+      "assets": [
+        "Octane-*.zip"
+      ],
+      "summary": "Story-mode trainer on ViceHook: Mod Shop, My Garage, wardrobes, street races, 1,400 teleports, and speedometer."
+    },
+    {
+      "id": "skyline-menu",
+      "name": "Skyline",
+      "author": "IamN4m3l3ss",
+      "repo": "IamN4m3l3ss/Skyline-Menu",
+      "category": "mod-menus",
+      "needs": [
+        "vise"
+      ],
+      "assets": [
+        "Skyline-VISE.zip"
+      ],
+      "summary": "In-game mod menu with Lua scripts and themes."
+    },
+    {
+      "id": "completionist-vi",
+      "name": "CompletionistVI",
+      "author": "bigFloofster",
+      "repo": "bigFloofster/completionistVI",
+      "category": "mod-menus",
+      "needs": [
+        "vise"
+      ],
+      "assets": [
+        "CompletionistVI-v*.zip"
+      ],
+      "summary": "Live in-game 100% completion menu showing what is left and routing you to it."
+    },
+    {
+      "id": "vi-trainer",
+      "name": "VI Trainer",
+      "author": "IkBrian",
+      "repo": "IkBrian/VI-Trainer",
+      "category": "mod-menus",
+      "target": "mods",
+      "assets": [
+        "VITrainer.dll"
+      ],
+      "summary": "Open-source single-player ImGui trainer: god mode, noclip, vehicle spawner, gravity gun, weapons, money, and teleports."
+    },
+    {
+      "id": "mktrainer-vi",
+      "name": "MKTrainerVI",
+      "author": "mikakod",
+      "repo": "mikakod/MKTrainerVI",
+      "category": "mod-menus",
+      "target": "mods",
+      "assets": [
+        "mktrainervi.dll"
+      ],
+      "summary": "Single-DLL Rust trainer with glassmorphic UI, 7 themes, 11 languages, gamepad support, and ESP."
+    },
+    {
+      "id": "riptide",
+      "name": "Riptide",
+      "author": "Dev-gu",
+      "repo": "Dev-gu/Riptide",
+      "category": "mod-menus",
+      "needs": [
+        "vicehook"
+      ],
+      "assets": [
+        "Riptide-*-vodka.zip"
+      ],
+      "summary": "All-in-one story-mode menu: Builder Mode, live spawner previews, Superhuman, teleports, ESP, and hitboxes."
+    },
+    {
+      "id": "ez-kerosene",
+      "name": "EZ Kerosene",
+      "author": "HexAbyss",
+      "repo": "HexAbyss/ez-kerosene",
+      "category": "mod-menus",
+      "assets": [
+        "EZKerosene.zip"
+      ],
+      "shared": [
+        "ViceHook.dll"
+      ],
+      "conflicts": [
+        "kerosene"
+      ],
+      "summary": "Simplified two-file drop-in fork of Kerosene opened with F4."
+    },
+    {
+      "id": "splitpath-kerosene",
+      "name": "splitpath-kerosene",
+      "author": "splitpath-mods",
+      "repo": "splitpath-mods/splitpath-kerosene",
+      "category": "mod-menus",
+      "assets": [
+        "splitpath-kerosene-*-victory-darner.zip",
+        "splitpath-kerosene-*-larp.zip"
+      ],
+      "shared": [
+        "ViceHook.dll"
+      ],
+      "place": [
+        {
+          "from": "mods/**",
+          "to": "mods"
+        }
+      ],
+      "conflicts": [
+        "kerosene",
+        "ez-kerosene"
+      ],
+      "summary": "Kerosene fork adding Lua scripts, Bodyguards & Peds, Duel, Police Traffic, and Increased Mass."
+    },
+    {
+      "id": "karma-control",
+      "name": "Karma Control",
+      "author": "fartcannon420",
+      "repo": "fartcannon420/karma-control",
+      "category": "mod-menus",
+      "needs": [
+        "vise"
+      ],
+      "assets": [
+        "KarmaControl-*.zip"
+      ],
+      "summary": "View and edit sanity/karma directly from the VISE menu."
+    },
+    {
+      "id": "worldsmith-prone-firing",
+      "name": "WorldSmith Prone Firing",
+      "author": "Zyder99",
+      "repo": "Zyder99/worldsmith-prone-firing",
+      "category": "mod-menus",
+      "needs": [
+        "vise"
+      ],
+      "assets": [
+        "prone-firing-vise-*.zip"
+      ],
+      "summary": "Modified WorldSmith edition adding prone movement and firing while prone."
+    },
+    {
+      "id": "larp-trainer",
+      "name": "larp-trainer",
+      "author": "Yoshi-233",
+      "repo": "Yoshi-233/larp-trainer",
+      "category": "mod-menus",
+      "manual": true,
+      "summary": "Standalone Windows keyboard trainer (English and Simplified Chinese) for money, stats, and wanted level."
+    },
+    {
+      "id": "vibe-together",
+      "name": "VIbe Together",
+      "author": "Temerarious",
+      "repo": "Temerarious/VIbe-Together",
+      "summary": "Play together in one world: open or join a lobby from the VIbe app on the phone.",
+      "needs": [
+        "vise"
+      ],
+      "assets": [
+        "VIbe-Together-*.zip"
+      ],
+      "conflicts": [
+        "modmee"
+      ],
+      "category": "multiplayer"
+    },
+    {
+      "id": "menyoo-dx12",
+      "name": "Menyoo DX12",
+      "author": "joeplenty",
+      "repo": "joeplenty/menyoo-dx12",
+      "summary": "A trainer with object spooner, outfits and saved vehicles, plus an online co-op mode.",
+      "assets": [
+        "Menyoo-DX12-*-Windows-x64.zip"
+      ],
+      "place": [
+        {
+          "from": "dxgi.dll",
+          "to": "mods",
+          "as": "MenyooDX12.dll"
+        },
+        {
+          "from": "menyooStuff/**",
+          "to": "mods/menyooStuff"
+        }
+      ],
+      "category": "multiplayer"
+    },
+    {
+      "id": "vi-mp",
+      "name": "VI:MP for VIbe",
+      "author": "bcortezf, Temerarious",
+      "repo": "Temerarious/VIbe-Together",
+      "summary": "VI:MP's dedicated servers, joined from VIbe Together's app while you play: its client built with VIbe Together's way in, and the ViceHook it needs. Idle until you pick a server.",
+      "category": "multiplayer",
+      "assets": [
+        "VI-MP-for-VIbe-*.zip"
+      ],
+      "shared": [
+        "ViceHook.dll"
+      ],
+      "replace": [
+        "ViceHook.dll"
+      ]
+    },
+    {
+      "id": "scarlett-server",
+      "name": "ScarlettServer",
+      "author": "JAlquezar",
+      "repo": "JAlquezar/ScarlettServer",
+      "category": "multiplayer",
+      "manual": true,
+      "summary": "A dedicated and community server host for the Scarlett Launcher."
+    },
+    {
+      "id": "smp-launcher",
+      "name": "6MP (SMP Launcher)",
+      "author": "SMP-Development",
+      "repo": "SMP-Development/SMP-Launcher",
+      "category": "multiplayer",
+      "manual": true,
+      "summary": "Rust/Tauri multiplayer launcher and server browser for SMP."
+    },
+    {
+      "id": "larp-coop",
+      "name": "larp-coop",
+      "author": "d1ll3x3",
+      "repo": "d1ll3x3/larp-coop",
+      "category": "multiplayer",
+      "manual": true,
+      "summary": "Cross-platform Rust co-op mod: share vehicles, explore together, and revive teammates."
+    },
+    {
+      "id": "xel-framework",
+      "name": "XEL Framework",
+      "author": "xel-framework",
+      "repo": "xel-framework/xel",
+      "category": "multiplayer",
+      "manual": true,
+      "summary": "Roleplay framework for FasterMP servers: characters, money, jobs, items, vehicles, and scripting SDK."
+    },
+    {
+      "id": "sixm-launcher",
+      "name": "SixM (sixm.win)",
+      "author": "PlaySixM",
+      "repo": "PlaySixM/launcher",
+      "category": "multiplayer",
+      "manual": true,
+      "summary": "Multiplayer platform and Windows installer for shared freeroam."
+    },
+    {
+      "id": "brokestar-mp",
+      "name": "Brokestar MP",
+      "author": "napalen0",
+      "repo": "napalen0/brokestar-launcher",
+      "category": "multiplayer",
+      "manual": true,
+      "summary": "Self-updating multiplayer launcher with Drift and community servers in 19 languages."
+    },
+    {
+      "id": "sawgrass",
+      "name": "Sawgrass",
+      "author": "grass-mp",
+      "repo": "grass-mp/sawgrass",
+      "category": "multiplayer",
+      "manual": true,
+      "summary": "Multiplayer platform and launcher for hosting servers and custom game modes."
+    },
+    {
+      "id": "vi-mp-upstream",
+      "name": "VI:MP",
+      "author": "VI-MP",
+      "repo": "VI-MP/VI-MP",
+      "category": "multiplayer",
+      "manual": true,
+      "summary": "Upstream FiveM-style multiplayer with dedicated servers, Lua resources, and self-updating launcher."
+    },
+    {
+      "id": "four-players-coop",
+      "name": "4 Players Co-op",
+      "author": "vyksav",
+      "repo": "vyksav/4PlayersCoop",
+      "category": "multiplayer",
+      "manual": true,
+      "summary": "2-4 player shared-screen local or remote co-op for Story Mode."
+    },
+    {
+      "id": "kerosene-multiplayer",
+      "name": "Kerosene Multiplayer",
+      "author": "Satanas1275",
+      "repo": "Satanas1275/Kerosene-multiplayer",
+      "category": "multiplayer",
+      "needs": [
+        "vicehook"
+      ],
+      "assets": [
+        "kerosene-multiplayer-*.zip"
+      ],
+      "summary": "Free-roam co-op addon (Multi.asi) for Kerosene and ViceHook."
+    },
+    {
+      "id": "hdr-larp",
+      "name": "HDR for ReShade",
+      "author": "sov87",
+      "repo": "sov87/hdr-larp",
+      "category": "graphics",
+      "manual": true,
+      "summary": "A ReShade 6.8+ add-on that unlocks and fixes native HDR10 / scRGB output."
+    },
+    {
+      "id": "vibrant",
+      "name": "VIbrant",
+      "author": "properrrr",
+      "repo": "properrrr/VIbrant",
+      "category": "graphics",
+      "summary": "Emergency vehicle lighting.",
+      "place": [
+        {
+          "from": "**/VIbrant.dll",
+          "to": "mods"
+        },
+        {
+          "from": "**/VIbrant.ini",
+          "to": "mods"
+        }
+      ]
+    },
+    {
+      "id": "neon-weapon-wheel",
+      "name": "Neon Weapon Wheel",
+      "author": "lima-ux",
+      "repo": "lima-ux/neon-weapon-wheel",
+      "category": "graphics",
+      "manual": true,
+      "summary": "Neon ring or improved default weapon wheel (VISE plugin)."
+    },
+    {
+      "id": "nofilter",
+      "name": "NoFilter",
+      "author": "keiranross",
+      "repo": "keiranross/nofilter",
+      "category": "graphics",
+      "needs": [
+        "vise"
+      ],
+      "assets": [
+        "nofilter.luau"
+      ],
+      "summary": "Removes the dark screen vignette and yellow-green tint."
+    },
+    {
+      "id": "vi-copblips",
+      "name": "VI-CopBlips",
+      "author": "IkBrian",
+      "repo": "IkBrian/VI-CopBlips",
+      "category": "graphics",
+      "target": "mods",
+      "assets": [
+        "VI-CopBlips.dll"
+      ],
+      "summary": "Restores red and blue police blips on the minimap."
+    },
+    {
+      "id": "speedo-menyoo",
+      "name": "Speedometer for Menyoo DX12",
+      "author": "Fantastic-Dave",
+      "repo": "Fantastic-Dave/speedo-menyoo",
+      "category": "graphics",
+      "manual": true,
+      "summary": "12-style speedometer HUD plugin for Menyoo DX12 (Most Wanted, Horizon, Minimal, Sport)."
+    },
+    {
+      "id": "evail-drivehud",
+      "name": "Evail's DriveHUD",
+      "author": "evaildev",
+      "repo": "evaildev/vodka-evail",
+      "category": "graphics",
+      "target": "mods",
+      "assets": [
+        "evail-drivehud-*.zip"
+      ],
+      "summary": "4-style speedometer, GPS route HUD and world turn arrows, key panel, and F3 menu."
+    },
+    {
+      "id": "lards-speedometer",
+      "name": "Lard's Speedometer",
+      "author": "larbob1",
+      "repo": "larbob1/Lards-Speedometer",
+      "category": "graphics",
+      "manual": true,
+      "summary": "Customizable C++17 speedometer for Story Mode."
+    },
+    {
+      "id": "show-me-the-logos",
+      "name": "Show Me The Logos",
+      "author": "rubidadium",
+      "repo": "rubidadium/show-me-the-logos",
+      "category": "graphics",
+      "needs": [
+        "vicehook"
+      ],
+      "assets": [
+        "show-me-the-logos.asi"
+      ],
+      "summary": "Always displays district logos every time you enter a district."
+    },
+    {
+      "id": "gamesub-overlay",
+      "name": "GameSub Overlay",
+      "author": "jimokulou2-ops",
+      "repo": "jimokulou2-ops/gamesub-overlay",
+      "category": "graphics",
+      "manual": true,
+      "summary": "Standalone real-time audio-fingerprint subtitle overlay for radio, podcasts, songs, peds, and police radio."
+    },
+    {
+      "id": "insidefm",
+      "name": "insideFM",
+      "author": "JoJohanse",
+      "repo": "JoJohanse/insideFM-local-zh",
+      "category": "graphics",
+      "needs": [
+        "vicehook"
+      ],
+      "assets": [
+        "insidefm.*"
+      ],
+      "summary": "Real-time bilingual (ZH/EN) subtitle overlay launched automatically with the game."
+    },
+    {
+      "id": "radio-subs",
+      "name": "radio-subs",
+      "author": "Kronik19",
+      "repo": "Kronik19/radio-subs",
+      "category": "graphics",
+      "manual": true,
+      "summary": "Real-time Spanish and English radio and podcast subtitles."
+    },
+    {
+      "id": "quicksilver",
+      "name": "Quicksilver",
+      "author": "ApolloVulpez",
+      "repo": "ApolloVulpez/QuicksilverVI",
+      "summary": "Slows the world to a crawl while the player keeps moving at full speed.",
+      "needs": [
+        "vise"
+      ],
+      "place": [
+        {
+          "from": "**/quicksilver.asi",
+          "to": "plugins"
+        },
+        {
+          "from": "**/quicksilver.ini",
+          "to": "runner"
+        }
+      ],
+      "category": "script-hooks"
+    },
+    {
+      "id": "persistent-bodyguard",
+      "name": "Persistent Bodyguard",
+      "author": "affifuddin-hazam",
+      "repo": "affifuddin-hazam/persistent-bodyguard",
+      "summary": "Hire up to seven bodyguards who follow you, ride with you and fight for you.",
+      "needs": [
+        "vicehook"
+      ],
+      "category": "script-hooks"
+    },
+    {
+      "id": "open-vault",
+      "name": "OpenVault",
+      "author": "S3RAPH-1M",
+      "repo": "S3RAPH-1M/OpenVault",
+      "summary": "Keeps the bank vault door open.",
+      "needs": [
+        "vise"
+      ],
+      "category": "script-hooks"
+    },
+    {
+      "id": "native-quit",
+      "name": "Native Quit",
+      "author": "0xAuro",
+      "repo": "0xAuro/NativeQuit",
+      "category": "script-hooks",
+      "needs": [
+        "vise"
+      ],
+      "assets": [
+        "NativeQuit-*.zip"
+      ],
+      "summary": "Adds a native-style Quit Game option and confirmation modal to the Pause Menu."
+    },
+    {
+      "id": "native-first-person",
+      "name": "Native First Person",
+      "author": "0xAuro",
+      "repo": "0xAuro/NativeFirstPerson",
+      "category": "script-hooks",
+      "needs": [
+        "vise"
+      ],
+      "assets": [
+        "NativeFirstPerson-*.zip"
+      ],
+      "summary": "Native first-person camera toggle and horizontal FOV (70-120) in the Pause Menu."
+    },
+    {
+      "id": "simple-camera",
+      "name": "Simple Camera",
+      "author": "crxhvrd",
+      "repo": "crxhvrd/simplecameraVI",
+      "category": "script-hooks",
+      "needs": [
+        "vise"
+      ],
+      "assets": [
+        "SimpleCamera_*.zip"
+      ],
+      "summary": "Free camera and camera-sequence tool."
+    },
+    {
+      "id": "fp-drivecam",
+      "name": "fp-drivecam",
+      "author": "reqlay",
+      "repo": "reqlay/fp-drivecam",
+      "category": "script-hooks",
+      "target": "mods",
+      "assets": [
+        "fp_drivecam.dll"
+      ],
+      "summary": "Dynamic first-person driving camera mod."
+    },
+    {
+      "id": "vise-tobii",
+      "name": "VISE Tobii",
+      "author": "dedmuus",
+      "repo": "dedmuus/VISE-Tobii",
+      "category": "script-hooks",
+      "needs": [
+        "vise"
+      ],
+      "assets": [
+        "tobii-first-person.asi"
+      ],
+      "summary": "Tobii head and eye tracking for first-person mode in VISE."
+    },
+    {
+      "id": "safe-exit",
+      "name": "SafeExit",
+      "author": "hamzahadu",
+      "repo": "hamzahadu/SafeExit",
+      "category": "script-hooks",
+      "target": "mods",
+      "assets": [
+        "SafeExit.dll"
+      ],
+      "summary": "Alt+F4 save protection and clean exit menu."
+    },
+    {
+      "id": "rotating-quicksave",
+      "name": "Rotating Quicksave & Autosave",
+      "author": "JiggsNephron",
+      "repo": "JiggsNephron/rotating-quicksave",
+      "category": "script-hooks",
+      "target": "mods",
+      "assets": [
+        "rotating-quicksave-*-win64.zip"
+      ],
+      "summary": "F6 quicksave and optional timed autosave with configurable rotating save history."
+    },
+    {
+      "id": "mimis-police-overhaul",
+      "name": "Mimi's Police Overhaul",
+      "author": "Mimiasfff",
+      "repo": "Mimiasfff/Mimis-police-overhall",
+      "category": "script-hooks",
+      "needs": [
+        "vise"
+      ],
+      "assets": [
+        "Mimi-Police-Settings-*-Complete.zip"
+      ],
+      "summary": "Police behavior and pursuit overhaul for VISE."
+    },
+    {
+      "id": "help-me",
+      "name": "Help Me!",
+      "author": "keiranross",
+      "repo": "keiranross/HelpMe",
+      "category": "script-hooks",
+      "needs": [
+        "vise"
+      ],
+      "assets": [
+        "HelpMe-*.zip"
+      ],
+      "summary": "Call 911 from the phone for police, fire, or an ambulance to respond."
+    },
+    {
+      "id": "sorry-officer",
+      "name": "Sorry Officer!",
+      "author": "keiranross",
+      "repo": "keiranross/SorryOfficer",
+      "category": "script-hooks",
+      "needs": [
+        "vise"
+      ],
+      "assets": [
+        "sorryofficer.luau"
+      ],
+      "summary": "Police pull you over for speeding, running red lights, and reckless driving."
+    },
+    {
+      "id": "snapgun-quick",
+      "name": "Snap Gun Quick",
+      "author": "YeokiNoewChi",
+      "repo": "YeokiNoewChi/snapgun-quick",
+      "category": "script-hooks",
+      "manual": true,
+      "summary": "Simplifies the snap gun lock minigame to a single button (VISE Luau)."
+    },
+    {
+      "id": "volume-tiers",
+      "name": "VolumeTiers",
+      "author": "realdegrees",
+      "repo": "realdegrees/VolumeTiers",
+      "category": "script-hooks",
+      "needs": [
+        "vicehook"
+      ],
+      "assets": [
+        "VolumeTiers.asi"
+      ],
+      "summary": "Low, medium, and high volume presets for car radios and headphones."
+    },
+    {
+      "id": "keep-headphones",
+      "name": "KeepHeadphones",
+      "author": "realdegrees",
+      "repo": "realdegrees/KeepHeadphones",
+      "category": "script-hooks",
+      "needs": [
+        "vicehook"
+      ],
+      "assets": [
+        "KeepHeadphones.asi"
+      ],
+      "summary": "Keep your headphones on when entering vehicles with a radio."
+    },
+    {
+      "id": "radio-volume-control",
+      "name": "Radio Volume Control",
+      "author": "SpurgtFuglen",
+      "repo": "SpurgtFuglen/Radio-Volume-Control",
+      "category": "script-hooks",
+      "target": "mods",
+      "assets": [
+        "RadioVolumeControl-*.zip"
+      ],
+      "summary": "Turn the in-car radio up and down without opening a menu."
+    },
+    {
+      "id": "vi-dualsense-audio",
+      "name": "VI DualSense Audio",
+      "author": "Gooreek",
+      "repo": "Gooreek/VI-DualSense-Audio",
+      "category": "script-hooks",
+      "target": "mods",
+      "assets": [
+        "VI-DualSenseAudio-*.zip"
+      ],
+      "summary": "Routes selected in-game audio through the DualSense controller speaker."
+    },
+    {
+      "id": "gallery-exporter",
+      "name": "GalleryExporter",
+      "author": "kzolka",
+      "repo": "kzolka/GalleryExporter",
+      "category": "script-hooks",
+      "target": "mods",
+      "assets": [
+        "GalleryExporter.zip"
+      ],
+      "summary": "Exports in-game phone gallery photos to your Windows Pictures folder."
+    },
+    {
+      "id": "after-hours-save-lab",
+      "name": "After Hours Save Lab",
+      "author": "Luckyyx02",
+      "repo": "Luckyyx02/After-Hours-Save-Editor",
+      "category": "script-hooks",
+      "manual": true,
+      "summary": "Standalone local Windows save editor for PC-port saves."
+    },
+    {
+      "id": "xbox-save-sync",
+      "name": "Xbox Save Sync",
+      "author": "lukemarshburn",
+      "repo": "lukemarshburn/xbox-save-sync",
+      "category": "script-hooks",
+      "manual": true,
+      "summary": "Tray app that syncs Xbox cloud saves with PC port saves."
+    },
+    {
+      "id": "french-touch",
+      "name": "French Touch",
+      "author": "frenchievi",
+      "repo": "frenchievi/french-touch",
+      "category": "script-hooks",
+      "manual": true,
+      "summary": "Community French fan-dub voice mod."
+    },
+    {
+      "id": "german-touch",
+      "name": "German Touch",
+      "author": "jonathansigg",
+      "repo": "jonathansigg/german-touch",
+      "category": "script-hooks",
+      "manual": true,
+      "summary": "WIP German fan-dub voice mod forked from French Touch."
+    },
+    {
+      "id": "modmee",
+      "name": "Modmee Character Editor",
+      "author": "Modmee",
+      "repo": "Modmee/modmee-character-editor",
+      "summary": "Edit the playable characters' face, body and look, and save them as presets.",
+      "needs": [
+        "vise"
+      ],
+      "assets": [
+        "ModmeeCharacterEditor-*.zip"
+      ],
+      "conflicts": [
+        "vibe-together"
+      ],
+      "category": "character"
+    },
+    {
+      "id": "mandy-love",
+      "name": "Mandy Love",
+      "author": "Cosatal",
+      "repo": "Cosatal/Mandy-love",
+      "branch": "main",
+      "summary": "Replaces the female lead with Mandy in play, missions and cutscenes.",
+      "needs": [
+        "vise"
+      ],
+      "place": [
+        {
+          "from": "mod/*.asi",
+          "to": "plugins"
+        }
+      ],
+      "conflicts": [
+        "protagonist-swap"
+      ],
+      "category": "character"
+    },
+    {
+      "id": "vicky-love",
+      "name": "Vicky Love",
+      "author": "Cosatal",
+      "repo": "Cosatal/Vicky-Love",
+      "branch": "main",
+      "summary": "Replaces the female lead with Vicky in play, missions and cutscenes.",
+      "needs": [
+        "vise"
+      ],
+      "place": [
+        {
+          "from": "mod/*.asi",
+          "to": "plugins"
+        }
+      ],
+      "conflicts": [
+        "protagonist-swap"
+      ],
+      "category": "character"
+    },
+    {
+      "id": "protagonist-swap",
+      "name": "Protagonist Swap",
+      "author": "Sweet-Victory",
+      "repo": "Sweet-Victory/protagonist-swap-mod",
+      "summary": "Play as other characters, with its own menu on F5.",
+      "conflicts": [
+        "mandy-love",
+        "vicky-love"
+      ],
+      "place": [
+        {
+          "from": "for-VODKA/protagonist-swap.dll",
+          "to": "mods"
+        }
+      ],
+      "category": "character"
+    },
+    {
+      "id": "heavy-weight-kerosene",
+      "name": "Heavy Weight",
+      "author": "sweetbellly",
+      "repo": "sweetbellly/heavy-weight-kerosene",
+      "category": "character",
+      "manual": true,
+      "summary": "An addon for Kerosene."
+    },
+    {
+      "id": "outfit-body-manager",
+      "name": "Outfit & Body Manager",
+      "author": "relevant3131",
+      "repo": "relevant3131/outfit-body-manager",
+      "category": "character",
+      "manual": true,
+      "summary": "Standalone community outfit and body manager for publishing and sharing presets."
+    },
+    {
+      "id": "npc-clothing-filter",
+      "name": "NPC Clothing Filter",
+      "author": "schr5500",
+      "repo": "schr5500/npc-clothing-filter",
+      "category": "character",
+      "manual": true,
+      "summary": "Customize NPC clothing with configurable filters for men and women."
+    },
+    {
+      "id": "x3gps",
+      "name": "x3GPS",
+      "author": "Alexr03",
+      "repo": "Alexr03/x3GPS",
+      "summary": "Makes the GPS take a sensible way to your waypoint and lets you set the minimap zoom.",
+      "target": "mods",
+      "category": "vehicles"
+    },
+    {
+      "id": "lightbar",
+      "name": "Lightbar",
+      "author": "keiranross",
+      "repo": "keiranross/lightbar",
+      "summary": "Emergency light bars on police and service vehicles you drive.",
+      "needs": [
+        "vise"
+      ],
+      "assets": [
+        "lightbar.luau"
+      ],
+      "category": "vehicles"
+    },
+    {
+      "id": "rocket-motorcycle-glider",
+      "name": "Rocket Motorcycle Glider",
+      "author": "codeswooten",
+      "repo": "codeswooten/rocket-powered-motorcycle-glider",
+      "category": "vehicles",
+      "needs": [
+        "vise"
+      ],
+      "summary": "Glide wings and a rocket boost for any motorcycle."
+    },
+    {
+      "id": "eq-transmission-control",
+      "name": "Eq Transmission Control",
+      "author": "MonolithBI",
+      "repo": "MonolithBI/Eq-Transmission-control",
+      "category": "vehicles",
+      "needs": [
+        "vicehook"
+      ],
+      "assets": [
+        "ManualTransmission.*"
+      ],
+      "summary": "Manual transmission plugin with INI configuration."
+    },
+    {
+      "id": "manual-6",
+      "name": "Manual-6",
+      "author": "jackonick",
+      "repo": "jackonick/Manual-6",
+      "category": "vehicles",
+      "manual": true,
+      "summary": "Semi-realistic controller manual gearbox driving the game's own gearbox."
+    },
+    {
+      "id": "wheel-bridge",
+      "name": "Wheel Bridge",
+      "author": "maruyamajin",
+      "repo": "maruyamajin/wheel-bridge",
+      "category": "vehicles",
+      "needs": [
+        "vicehook"
+      ],
+      "assets": [
+        "WheelBridge-*.zip"
+      ],
+      "summary": "Racing wheel support with FFB, manual gearbox/clutch/H-shifter, 7 driving presets, and telemetry HUD."
+    },
+    {
+      "id": "larp-ffb-mod",
+      "name": "Larp FFB mod",
+      "author": "gorys4121",
+      "repo": "gorys4121/Larp-FFB-mod",
+      "category": "vehicles",
+      "target": "mods",
+      "assets": [
+        "WheelFFB-*.zip"
+      ],
+      "summary": "Universal DirectInput wheel, multi-device pedals/H-shifter, physics FFB, dynamic DriveCam, and sim HUD."
+    },
+    {
+      "id": "bikestripper",
+      "name": "BikeStripper",
+      "author": "admmurph",
+      "repo": "admmurph/BikeStripper",
+      "category": "vehicles",
+      "target": "mods",
+      "assets": [
+        "BikeStripper-*.zip"
+      ],
+      "summary": "Adds \"No Mirrors\" and \"No Plate\" options to the bike mod shops."
+    },
+    {
+      "id": "vanity-plates",
+      "name": "VanIty – Custom License Plates",
+      "author": "properrrr",
+      "repo": "properrrr/VanIty",
+      "category": "vehicles",
+      "target": "mods",
+      "assets": [
+        "VanIty-*.zip"
+      ],
+      "summary": "Custom license plate editor with persistent vehicle plates."
+    },
+    {
+      "id": "vi-stance",
+      "name": "VI-Stance",
+      "author": "embrayage",
+      "repo": "embrayage/VI-Stance",
+      "category": "vehicles",
+      "manual": true,
+      "summary": "Independent front/rear ride height and track width with F6 panel and Stance phone app (VISE)."
+    },
+    {
+      "id": "persistent-cars",
+      "name": "Persistent Cars",
+      "author": "affifuddin-hazam",
+      "repo": "affifuddin-hazam/persistent-cars",
+      "category": "vehicles",
+      "needs": [
+        "vicehook"
+      ],
+      "assets": [
+        "PersistentCars-*.zip"
+      ],
+      "summary": "Your kept cars return parked at your safehouse every load, with all their mods."
+    },
+    {
+      "id": "real-garages-vi",
+      "name": "Real Garages VI",
+      "author": "korpsicle",
+      "repo": "korpsicle/real-garages-vi",
+      "category": "vehicles",
+      "needs": [
+        "vise"
+      ],
+      "assets": [
+        "real-garages-vi-*.zip"
+      ],
+      "summary": "Buy garage lots via phone app, park registered cars persistently, and have them delivered repaired."
+    },
+    {
+      "id": "allgarages99",
+      "name": "AllGarages99",
+      "author": "psd8p9czyk-lang",
+      "repo": "psd8p9czyk-lang/AllGarages99",
+      "category": "vehicles",
+      "manual": true,
+      "summary": "Expands base garage capacity to 99 slots for VISE-based runners."
+    },
+    {
+      "id": "larp-fpv",
+      "name": "LarpFPV",
+      "author": "Printathan",
+      "repo": "Printathan/LarpFPV",
+      "category": "vehicles",
+      "target": "mods",
+      "assets": [
+        "LarpFPV-v*.zip"
+      ],
+      "summary": "Fly an FPV quad, TBS Chupito, or TBS Mojito GT through the city with radio or gamepad."
+    },
+    {
+      "id": "vault-breach",
+      "name": "Vault Breach",
+      "author": "YeokiNoewChi",
+      "repo": "YeokiNoewChi/vault-sticky-bombs",
+      "category": "missions",
+      "needs": [
+        "vise"
+      ],
+      "assets": [
+        "vault-sticky-bombs-*.zip"
+      ],
+      "summary": "Plant two shaped charges on a bank vault door and detonate to blow it open."
+    },
+    {
+      "id": "dispatch-life",
+      "name": "Dispatch Life",
+      "author": "HUKZSH",
+      "repo": "HUKZSH/Dispatch-Life",
+      "category": "missions",
+      "target": "mods",
+      "assets": [
+        "DispatchLife-*.zip"
+      ],
+      "summary": "Jobs, car showrooms, and a garage for Story Mode (menu on F4)."
+    },
+    {
+      "id": "zoelife",
+      "name": "ZoeLife",
+      "author": "kingsupreme89",
+      "repo": "kingsupreme89/ZoeLife",
+      "category": "missions",
+      "target": "mods",
+      "assets": [
+        "ZoeLife-Build*.zip"
+      ],
+      "summary": "Single-player street corners, turf, crew, and the Trap Phone."
+    },
+    {
+      "id": "vibestation5",
+      "name": "VIbeStation5",
+      "author": "Temerarious",
+      "repo": "Temerarious/VIbestation-5",
+      "summary": "22 classic consoles, from NES to Switch, on the living-room TV's console, playing your own games. Run get-cores.cmd in its VIbeStation5 folder once to fetch the emulators.",
+      "needs": [
+        "vise"
+      ],
+      "assets": [
+        "VIbeStation5-*.zip"
+      ],
+      "place": [
+        {
+          "from": "plugins/**",
+          "to": "plugins"
+        },
+        {
+          "from": "scripts/**",
+          "to": "scripts"
+        },
+        {
+          "from": "VIbeStation5/**",
+          "to": "runner/VIbeStation5"
+        }
+      ],
+      "category": "entertainment"
+    },
+    {
+      "id": "yt-playlist-radio",
+      "name": "YT Playlist Radio",
+      "author": "dkznnsx",
+      "repo": "dkznnsx/yt-playlist-radio",
+      "summary": "A radio station that plays your own YouTube or YouTube Music playlists in the car.",
+      "needs": [
+        "vise"
+      ],
+      "category": "entertainment"
+    },
+    {
+      "id": "meritline",
+      "name": "Meritline",
+      "author": "iamdopamine",
+      "repo": "iamdopamine/Meritline",
+      "summary": "Achievements with an overlay, themes and progress kept on your PC.",
+      "assets": [
+        "Achievements.dll"
+      ],
+      "target": "mods",
+      "conflicts": [
+        "sumonoir-achievements"
+      ],
+      "category": "entertainment"
+    },
+    {
+      "id": "sumonoir-achievements",
+      "name": "SumoNoir Achievements",
+      "author": "Sumo1433",
+      "repo": "Sumo1433/SumoNoir-Achievements",
+      "summary": "Achievements read from the game itself, with a 100% checklist.",
+      "assets": [
+        "Achievements.dll"
+      ],
+      "target": "mods",
+      "conflicts": [
+        "meritline"
+      ],
+      "category": "entertainment"
+    },
+    {
+      "id": "local-achievements",
+      "name": "Local Achievements",
+      "author": "Kindeeer",
+      "repo": "Kindeeer/Local-Interactive",
+      "summary": "Achievements kept only on your PC, in one file.",
+      "category": "entertainment"
+    },
+    {
+      "id": "extended-shops",
+      "name": "ExtendedShops",
+      "author": "iMex6K",
+      "repo": "iMex6K/ExtendedShops",
+      "category": "entertainment",
+      "manual": true,
+      "summary": "Every clothing style in every shop, installed by its own setup."
+    },
+    {
+      "id": "florinida-fr",
+      "name": "Florinida FR",
+      "author": "ItsMK1",
+      "repo": "ItsMK1/florinida-fr",
+      "category": "entertainment",
+      "manual": true,
+      "summary": "Patrol Key Lento: dispatch calls, traffic stops, backup and court cases, installed by its own setup."
+    },
+    {
+      "id": "vi-radio-apple-music",
+      "name": "VI Radio for Apple Music",
+      "author": "Emerydomic",
+      "repo": "Emerydomic/VI-Radio-Apple-Music",
+      "category": "entertainment",
+      "manual": true,
+      "summary": "Apple Music as an in-game radio station, with its own control panel."
+    },
+    {
+      "id": "yt-playlist-radio-vodka",
+      "name": "YT Playlist Radio bridge",
+      "author": "cizana9804",
+      "repo": "cizana9804/yt-playlist-radio-vodka",
+      "category": "entertainment",
+      "manual": true,
+      "summary": "A compatibility bridge for YT Playlist Radio on Vodka-based launchers."
+    },
+    {
+      "id": "ofhorse",
+      "name": "Ofhorse",
+      "author": "keiranross",
+      "repo": "keiranross/Ofhorse",
+      "category": "entertainment",
+      "needs": [
+        "vise"
+      ],
+      "assets": [
+        "Ofhorse-*.zip"
+      ],
+      "summary": "Call a horse, climb into the saddle, walk, trot, and gallop."
+    },
+    {
+      "id": "zpefm",
+      "name": "Zero Point Energy Field Manipulator",
+      "author": "NickStemerdink",
+      "repo": "NickStemerdink/ZPEFM",
+      "category": "entertainment",
+      "target": "mods",
+      "assets": [
+        "ZPEFM-*.zip"
+      ],
+      "summary": "Gravity gun for offline free roam: pull, carry, and launch vehicles, pedestrians, and objects."
+    },
+    {
+      "id": "vise-skate",
+      "name": "vise-skate",
+      "author": "xdyujx",
+      "repo": "xdyujx/vise-skate",
+      "category": "entertainment",
+      "needs": [
+        "vise"
+      ],
+      "assets": [
+        "vise-skate-*.zip"
+      ],
+      "summary": "Skate 3-style skateboarding in Story Mode with pushing, flick tricks, grinds, and falls."
+    },
+    {
+      "id": "groove-anywhere",
+      "name": "GrooveAnywhere",
+      "author": "realdegrees",
+      "repo": "realdegrees/GrooveAnywhere",
+      "category": "entertainment",
+      "needs": [
+        "vicehook"
+      ],
+      "assets": [
+        "GrooveAnywhere.asi"
+      ],
+      "summary": "Dance anywhere to your headphones or car radios."
+    },
+    {
+      "id": "ai-npcs",
+      "name": "AI NPCs",
+      "author": "AvixWinner",
+      "repo": "AvixWinner/ai-npcs",
+      "category": "entertainment",
+      "manual": true,
+      "summary": "Talk to anyone on the street with your own voice and hear them reply in character (Gemini + ElevenLabs)."
+    },
+    {
+      "id": "scamduel",
+      "name": "ScamDuel",
+      "author": "dadsmallbuk1",
+      "repo": "dadsmallbuk1/ScamDuel",
+      "category": "entertainment",
+      "target": "mods",
+      "assets": [
+        "ScamDuel-*-win64.zip"
+      ],
+      "summary": "Online casino app on the in-game phone: Slots, Plinko, Rocket, Mines, and Roulette."
+    },
+    {
+      "id": "larp-bot",
+      "name": "Larp Bot (Hacking/CCTV)",
+      "author": "YeokiNoewChi",
+      "repo": "YeokiNoewChi/larp-bot",
+      "category": "entertainment",
+      "needs": [
+        "vise"
+      ],
+      "assets": [
+        "larp-bot-*.zip"
+      ],
+      "summary": "Hacker OS on the in-game phone: hack car trackers, blackout lights, drop wanted stars, and watch CCTV."
+    },
+    {
+      "id": "app-dock",
+      "name": "App Dock",
+      "author": "alladeen321123",
+      "repo": "alladeen321123/app-dock",
+      "category": "entertainment",
+      "needs": [
+        "vise"
+      ],
+      "assets": [
+        "App-Dock-*.zip"
+      ],
+      "summary": "Puts compatible VISE phone mod apps behind one unified Apps tile on the in-game phone."
+    },
+    {
+      "id": "ifruit-store",
+      "name": "iFruit Store",
+      "author": "ScymicX",
+      "repo": "ScymicX/iFruit-Store",
+      "category": "entertainment",
+      "manual": true,
+      "summary": "Native iFruit phone apps, local store, and SDK."
+    },
+    {
+      "id": "fruitbowl",
+      "name": "FruitBowl + iFruit IRL Companion",
+      "author": "lethaltoast",
+      "repo": "lethaltoast/FruitBowl",
+      "category": "entertainment",
+      "manual": true,
+      "summary": "Custom in-game phone apps plus IRL companion to mirror and control the phone from your real phone."
+    },
+    {
+      "id": "better-settings",
+      "name": "BetterSettings",
+      "author": "Nagatito",
+      "repo": "Nagatito/bsvi",
+      "category": "entertainment",
+      "target": "mods",
+      "assets": [
+        "BetterSettings.dll"
+      ],
+      "summary": "Customize the in-game phone with your own wallpapers and ringtones."
+    },
+    {
+      "id": "ringtone6",
+      "name": "Ringtone6",
+      "author": "itzdaimy",
+      "repo": "itzdaimy/Ringtone6",
+      "category": "entertainment",
+      "manual": true,
+      "summary": "Small Windows app to set any WAV or MP3 as your default in-game phone ringtone."
+    },
+    {
+      "id": "jacked-music-player",
+      "name": "Jacked Music Player App",
+      "author": "jurrebuunk",
+      "repo": "jurrebuunk/jacked",
+      "category": "entertainment",
+      "manual": true,
+      "summary": "In-game phone remote for Custom Radio (Subsonic, Plex, YouTube, and local music)."
+    },
+    {
+      "id": "scorpion-youtube-phone",
+      "name": "Scorpion YouTube Phone",
+      "author": "therealencryptedstudios",
+      "repo": "therealencryptedstudios/scorpion-youtube-phone",
+      "category": "entertainment",
+      "manual": true,
+      "summary": "Adds a YouTube app to the in-game phone with controller navigation."
+    },
+    {
+      "id": "own-radio",
+      "name": "Own-Radio",
+      "author": "Cosatal",
+      "repo": "Cosatal/Own-Radio",
+      "category": "entertainment",
+      "target": "mods",
+      "assets": [
+        "own-radio-*-windows-x64.zip"
+      ],
+      "summary": "Adds a radio wheel station that plays local music files from a folder."
+    },
+    {
+      "id": "radio-swap-vi",
+      "name": "Radio Swap VI",
+      "author": "ThiagoTodeschini",
+      "repo": "ThiagoTodeschini/radio-swap-vi",
+      "category": "entertainment",
+      "manual": true,
+      "summary": "Tool to replace songs, station names, and logos on existing radio stations."
+    },
+    {
+      "id": "vi-presence",
+      "name": "VI-Presence",
+      "author": "IkBrian",
+      "repo": "IkBrian/VI-Presence",
+      "category": "entertainment",
+      "target": "mods",
+      "assets": [
+        "VI-Presence.dll"
+      ],
+      "summary": "Live Discord Rich Presence showing your mission, vehicle, wanted stars, and character."
+    },
+    {
+      "id": "vexar-discordport-vi",
+      "name": "Vexar DiscordPort VI",
+      "author": "aliabdolalinezhad-boop",
+      "repo": "aliabdolalinezhad-boop/Vexar-DiscordPort-VI",
+      "category": "entertainment",
+      "manual": true,
+      "summary": "Discord Rich Presence for PC ports."
+    },
+    {
+      "id": "open-all-interiors",
+      "name": "Open All Interiors",
+      "author": "AvixWinner",
+      "repo": "AvixWinner/open-all-interiors",
+      "summary": "Unlocks doors as you walk up and opens places the story keeps closed.",
+      "needs": [
+        "vise"
+      ],
+      "category": "maps"
+    },
+    {
+      "id": "imz-map-editor",
+      "name": "IMZ Map Editor",
+      "author": "TheImZguy",
+      "repo": "TheImZguy/IMZMapEditor",
+      "category": "maps",
+      "needs": [
+        "vicehook"
+      ],
+      "assets": [
+        "IMZMapEditor-*.zip"
+      ],
+      "summary": "In-game map editor to place props, vehicles, and peds with a free camera."
+    },
+    {
+      "id": "lootgoblin-tracker",
+      "name": "LootGoblin Tracker",
+      "author": "Matotoru",
+      "repo": "Matotoru/LootGoblinTracker",
+      "category": "maps",
+      "manual": true,
+      "summary": "100% auto-tracker and HiDPI second-screen interactive map with car collection album."
+    }
+  ]
+}

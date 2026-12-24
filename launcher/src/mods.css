@@ -1,0 +1,200 @@
+.mods-page {
+  display: grid;
+  gap: 22px;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.mods-page .card { min-width: 0; }
+.mod-head, .mod-row, .mod-folder, .mod-buttons {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.mod-head, .mod-folder { flex-wrap: wrap; }
+.mod-head > :first-child, .mod-folder > div { flex: 1 1 200px; min-width: 0; }
+.mod-head { padding-block: 12px; }
+.mod-head:first-child { padding-block-start: 0; }
+.mod-head p, .mod-folder p { margin: 0; line-height: 1.5; }
+.mod-folder, .mod-row {
+  min-height: 48px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line);
+}
+.mod-folder { background: var(--surface); border-radius: var(--r); }
+.mod-row { cursor: pointer; }
+.mod-row:has(input:disabled) { cursor: default; }
+.mod-row:has(input:enabled):hover, .mod-row:focus-within { background: var(--surface-hover); }
+.mod-row > span:first-child, .mod-path, .mod-warning { overflow-wrap: anywhere; min-width: 0; }
+.mod-row > .switch, .mod-buttons, .mods-page .btn { flex-shrink: 0; }
+.mod-path, .mod-row small { display: block; margin-block-start: 4px; font-size: 12px; color: var(--fg-muted); }
+.mod-row:first-child { font-size: 15px; font-weight: 700; }
+.mod-warning { padding: 10px 12px; border-inline-start: 3px solid var(--warn); }
+.mod-warning summary { cursor: pointer; }
+.mod-buttons { flex-wrap: wrap; }
+@media (max-width: 580px) {
+  .mod-head, .mod-folder { align-items: flex-start; gap: 8px; }
+  .mod-row, .mod-folder { padding-inline: 6px; }
+}
+
+/* The Mod Manager: two large tabs, then Installed or the Mod Store. */
+.mods-installed { display: grid; gap: 22px; min-width: 0; }
+.mm-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.mm-tab {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 64px;
+  padding: 14px 18px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--fg-muted);
+  font: inherit;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  transition: background 120ms, border-color 120ms, color 120ms;
+}
+.mm-tab:hover { background: var(--surface-hover); color: var(--fg); }
+.mm-tab[aria-selected="true"] {
+  color: var(--fg);
+  border-color: var(--accent);
+  box-shadow: inset 0 -3px 0 var(--accent);
+}
+.mm-badge {
+  min-width: 22px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-fg);
+  font-size: 12px;
+  line-height: 18px;
+}
+.store-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 15px;
+}
+.store-count { color: var(--fg-muted); font-weight: 500; }
+.store-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 14px;
+}
+.store-card {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr);
+  gap: 14px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+  min-width: 0;
+}
+.store-card.is-installed { border-color: color-mix(in srgb, var(--ok) 45%, var(--border)); }
+.store-art {
+  display: grid;
+  place-items: center;
+  width: 96px;
+  height: 96px;
+  border-radius: 12px;
+  background: radial-gradient(circle at 30% 25%, color-mix(in srgb, var(--accent) 35%, transparent), transparent 70%), var(--bg-elevated);
+  border: 1px solid var(--border);
+  overflow: hidden;
+}
+.store-art img { width: 72%; height: 72%; object-fit: contain; }
+.store-art span { font-size: 44px; font-weight: 800; color: var(--accent); }
+.store-body { display: grid; gap: 6px; min-width: 0; align-content: start; }
+.store-body header { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.store-body h3 { margin: 0; font-size: 16px; overflow-wrap: anywhere; }
+.store-body p { margin: 0; }
+.store-author, .store-version { font-size: 12px; color: var(--fg-muted); }
+.store-summary { font-size: 13px; line-height: 1.45; }
+.store-badges { display: flex; flex-wrap: wrap; gap: 6px; }
+.store-badge {
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  font-size: 11px;
+  color: var(--fg-muted);
+}
+.store-badge.missing { border-color: var(--warn); color: var(--warn); }
+.store-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--fg-muted);
+}
+.store-state svg { width: 13px; height: 13px; }
+.store-state.ok { color: var(--ok); }
+.store-state.update { color: var(--accent); font-weight: 700; }
+.store-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-block-start: 4px; }
+.store-progress { font-size: 12px; color: var(--accent); }
+.store-loaders { display: grid; gap: 0; }
+.store-loader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px;
+  border-bottom: 1px solid var(--border);
+}
+.store-loader:last-child { border-bottom: 0; }
+.store-loader > div:first-child { flex: 1 1 260px; min-width: 0; }
+.store-loader strong { margin-inline-end: 8px; }
+.store-loader .setting-desc { margin: 4px 0 0; }
+@media (max-width: 580px) {
+  .store-card { grid-template-columns: 64px minmax(0, 1fr); }
+  .store-art { width: 64px; height: 64px; }
+  .mm-tab { font-size: 15px; min-height: 52px; }
+}
+/* The install button once the current version is in place. */
+.store-actions .btn.store-installed:disabled {
+  color: var(--ok);
+  border-color: color-mix(in srgb, var(--ok) 40%, transparent);
+  background: color-mix(in srgb, var(--ok) 10%, transparent);
+  opacity: 1;
+  cursor: default;
+}
+.store-actions .btn.store-installed svg { width: 14px; height: 14px; }
+
+/* Signing in to GitHub, at the top of the store. */
+.store-github {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.store-github .setting-desc {
+  flex: 1 1 260px;
+  margin: 0;
+}
+
+.store-token {
+  width: 240px;
+  max-width: 100%;
+}
+
+/* The category tabs above the mods. */
+.store-categories {
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.store-categories .store-count {
+  margin-inline-start: 4px;
+  opacity: 0.7;
+}

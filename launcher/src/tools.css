@@ -1,0 +1,84 @@
+/* The Tools section: Profiles, Save Garage and Saves. */
+
+.profile-row { align-items: center; }
+.profile-row.is-active .runtime-title { color: var(--fg); }
+.profile-main { display: flex; gap: 14px; align-items: flex-start; min-width: 0; }
+.profile-main .runtime-info { min-width: 0; }
+.profile-description { color: var(--fg-muted); overflow-wrap: anywhere; }
+
+.profile-avatar {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 50%;
+  object-fit: cover;
+  background: color-mix(in srgb, var(--accent) 22%, var(--surface));
+  border: 1px solid var(--line);
+  color: var(--fg);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  user-select: none;
+}
+.profile-avatar.lg { width: 52px; height: 52px; font-size: 18px; }
+.profile-avatar.sm { width: 22px; height: 22px; font-size: 10px; }
+.profile-avatar svg { width: 22px; height: 22px; }
+
+.btn.danger { color: var(--danger); }
+.btn.danger:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--danger) 55%, transparent);
+  background: color-mix(in srgb, var(--danger) 12%, transparent);
+}
+.version-picker .btn.danger {
+  background: var(--danger);
+  border-color: var(--danger);
+  color: #fff;
+}
+
+.btn-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.btn-link:hover { color: var(--fg); }
+
+.profile-dialog { width: min(480px, 92vw); }
+.profile-form { display: grid; gap: 14px; margin-top: 16px; }
+.profile-field { display: grid; gap: 6px; }
+.profile-field > span { font-size: 12.5px; font-weight: 650; color: var(--fg-muted); }
+.profile-field small { color: var(--fg-subtle); font-size: 11.5px; line-height: 1.4; }
+.profile-textarea { height: auto; min-height: 64px; padding: 8px 10px; resize: vertical; line-height: 1.45; font: inherit; font-size: 12.5px; }
+.profile-picture-row { display: flex; gap: 14px; align-items: center; }
+.profile-picture-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.profile-picture-actions [hidden] { display: none; }
+.profile-picture-name { display: block; color: var(--fg-subtle); font-size: 11.5px; margin-top: 4px; overflow-wrap: anywhere; }
+.profile-error { margin: 0; color: var(--danger); font-size: 12.5px; }
+
+.play-profile {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--fg-muted);
+  font-size: 12.5px;
+}
+.play-profile bdi { color: var(--fg); font-weight: 650; }
+
+.sg-stack { gap: 12px; }
+.sg-frame {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 320px;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: color-mix(in srgb, var(--surface) 60%, transparent);
+  color: var(--fg-subtle);
+  font-size: 13px;
+  overflow: hidden;
+}
+.sg-frame.is-away { gap: 10px; align-content: center; padding: 40px 24px; text-align: center; }
+.sg-frame p { margin: 0; }
