@@ -1696,6 +1696,10 @@ mod tests {
 
     #[test]
     fn rrraw_resolve_output_takes_what_the_program_writes_and_refuses_views_and_counters() {
+        if crate::host::host().is_none() {
+            eprintln!("skipped: no host GPU here");
+            return;
+        }
         let host = crate::host::host().unwrap();
         let list = host.new_list().unwrap();
         let mut fixture = energy::tests::Fixture::on_device(host.device.clone());
@@ -1724,6 +1728,10 @@ mod tests {
 
     #[test]
     fn a_layout_comes_from_the_list_and_its_program_never_from_another_list() {
+        if crate::host::host().is_none() {
+            eprintln!("skipped: no host GPU here");
+            return;
+        }
         use crate::barriers::{ACCESS_COPY_SOURCE, ACCESS_SHADER_RESOURCE, ACCESS_UNORDERED_ACCESS, LAYOUT_COMMON,
             LAYOUT_COPY_DEST, LAYOUT_COPY_SOURCE, LAYOUT_SHADER_RESOURCE, LAYOUT_UNORDERED_ACCESS, holds};
         const ALL: [u32; 6] = [u32::MAX, 0, 0, 0, 0, 0];
@@ -1755,6 +1763,10 @@ mod tests {
 
     #[test]
     fn rrraw_gpu_water_bias_uses_a_dedicated_snapshot() {
+        if crate::host::host().is_none() {
+            eprintln!("skipped: no host GPU here");
+            return;
+        }
         let host = crate::host::host().unwrap();
         let list = host.new_list().unwrap();
         let size = surfaces::BIAS_BYTES as u64;
@@ -1908,6 +1920,10 @@ mod tests {
 
     #[test]
     fn an_input_is_the_first_subresource_and_nothing_that_was_written_through_an_alias() {
+        if crate::host::host().is_none() {
+            eprintln!("skipped: no host GPU here");
+            return;
+        }
         let texture = stable_texture([4, 4], DXGI_FORMAT_R32_UINT).unwrap();
         let copy = Arc::new(HostTexture::new_for_test(texture, crate::barriers::LAYOUT_COMMON));
         const TITLE: usize = 0x1000;
@@ -1930,6 +1946,10 @@ mod tests {
 
     #[test]
     fn a_texture_read_through_bindings_that_disagree_needs_a_barrier_of_the_list() {
+        if crate::host::host().is_none() {
+            eprintln!("skipped: no host GPU here");
+            return;
+        }
         use crate::barriers::{LAYOUT_COMMON, LAYOUT_SHADER_RESOURCE, LAYOUT_UNORDERED_ACCESS};
         const ALL: [u32; 6] = [u32::MAX, 0, 0, 0, 0, 0];
         let host = crate::host::host().unwrap();
@@ -1962,6 +1982,10 @@ mod tests {
     /// of before stay, and the count says so, which leaves the frame without rays of its own.
     #[test]
     fn a_copy_behind_a_count_of_zero_leaves_its_target_and_is_not_counted() {
+        if crate::host::host().is_none() {
+            eprintln!("skipped: no host GPU here");
+            return;
+        }
         use energy::tests::{Fixture, bytes_u32};
         let host = crate::host::host().unwrap();
         let list = host.new_list().unwrap();

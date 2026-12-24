@@ -822,6 +822,10 @@ pub(super) mod tests {
 
     #[test]
     fn rrraw_finish_reports_serial_when_the_list_drops_after_signal_hooks() {
+        if crate::host::host().is_none() {
+            eprintln!("skipped: no host GPU here");
+            return;
+        }
         let host = crate::host::host().unwrap();
         let ring = mismatch_ring().unwrap();
         let before = gpu_stamp_mismatches();
@@ -898,6 +902,10 @@ pub(super) mod tests {
 
     #[test]
     fn rrraw_present_prunes_routes_past_eight_frames() {
+        if crate::host::host().is_none() {
+            eprintln!("skipped: no host GPU here");
+            return;
+        }
         use crate::rrraw::energy::tests::{READ, bytes_u32};
         let host = crate::host::host().unwrap();
         let mut f = Fixture::on_device(host.device.clone());

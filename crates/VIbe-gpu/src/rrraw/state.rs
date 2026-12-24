@@ -3825,6 +3825,10 @@ pub(crate) mod tests {
 
     #[test]
     fn own_layer_outputs_record_water_and_alpha_successes() {
+        if crate::host::host().is_none() {
+            eprintln!("skipped: no host GPU here");
+            return;
+        }
         use super::super::{Binding, Bound, LAYER_OUTPUTS, Layered, boot_layer, energy, layer_outputs, layers, output_view};
         use crate::descriptor::View;
         use crate::resource::HostTexture;

@@ -424,6 +424,10 @@ mod tests {
 
     #[test]
     fn rrraw_glass_attenuates_room_albedo_at_two_roughnesses() {
+        if crate::host::host().is_none() {
+            eprintln!("skipped: no host GPU here");
+            return;
+        }
         let panes = [
             [0x077ff7ff, 0.8f32.to_bits()],
             [0x1a7ff7ff, 0.8f32.to_bits()],
@@ -438,11 +442,19 @@ mod tests {
 
     #[test]
     fn rrraw_glass_preserves_room_albedo_without_a_pane() {
+        if crate::host::host().is_none() {
+            eprintln!("skipped: no host GPU here");
+            return;
+        }
         assert_eq!(read_panes(&[[0, 0]]).0, ROOM);
     }
 
     #[test]
     fn rrraw_glass_roughness_reads_five_bits_above_the_low_x_normal() {
+        if crate::host::host().is_none() {
+            eprintln!("skipped: no host GPU here");
+            return;
+        }
         let pane = |high: u32| [high << 24 | 0x7f_fbff, 0.8f32.to_bits()];
         let panes = [pane(0xff), pane(0xe0), pane(0x0f), [0, 0]];
         let (_, normals, reflector) = read_panes(&panes);

@@ -1917,6 +1917,10 @@ pub(super) mod tests {
 
     #[test]
     fn rrraw_energy_blends_toward_unit_factor() {
+        if crate::host::host().is_none() {
+            eprintln!("skipped: no host GPU here");
+            return;
+        }
         let host = crate::host::host().unwrap();
         let list = host.new_list().unwrap();
         let mut f = Fixture::on_device(host.device.clone());

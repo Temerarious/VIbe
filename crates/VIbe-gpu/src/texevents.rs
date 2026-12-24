@@ -8679,6 +8679,10 @@ mod arena_tests {
         ) {
             return;
         }
+        if crate::host::host().is_none() {
+            eprintln!("skipped: no host GPU here");
+            return;
+        }
         let len = PLACEMENT + 1;
         for (shared, spare, allowed) in [
             (true, true, true),

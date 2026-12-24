@@ -340,6 +340,10 @@ pub(super) mod tests {
 
     #[test]
     fn rrraw_indirect_predicate_skips_zero_gpu_counts_and_reports_nonzero() {
+        if crate::host::host().is_none() {
+            eprintln!("skipped: no host GPU here");
+            return;
+        }
         use super::super::energy::{GUIDES_READ, OutputState, WriteView, tests::{Fixture, bytes_u32}};
         use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_R32_UINT;
 
@@ -404,6 +408,10 @@ pub(super) mod tests {
 
     #[test]
     fn rrraw_indirect_counts_a_dispatch_only_with_groups_in_all_three_dimensions() {
+        if crate::host::host().is_none() {
+            eprintln!("skipped: no host GPU here");
+            return;
+        }
         use super::super::energy::tests::Fixture;
         const NOTHING: u32 = 0;
         let host = host().unwrap();
@@ -450,6 +458,10 @@ pub(super) mod tests {
     /// slots, twice over. None may get its slot: the card may read both at a time, on two queues.
     #[test]
     fn a_slot_is_one_dispatchs_until_its_list_has_run_or_was_thrown_away() {
+        if crate::host::host().is_none() {
+            eprintln!("skipped: no host GPU here");
+            return;
+        }
         if !state::tests::alone("VIbe_TEST_RR_RAW_INDIRECT_SLOTS", &[]) {
             return;
         }
@@ -500,6 +512,10 @@ pub(super) mod tests {
     /// older frame's, and must not be stamped as this one's.
     #[test]
     fn a_compute_trace_of_the_cards_own_count_is_neither_copied_nor_stamped() {
+        if crate::host::host().is_none() {
+            eprintln!("skipped: no host GPU here");
+            return;
+        }
         use std::cell::Cell;
         if !state::tests::alone("VIbe_TEST_RR_RAW_INDIRECT_TRACE", &[]) {
             return;

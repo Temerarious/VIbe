@@ -371,6 +371,10 @@ mod tests {
 
     #[test]
     fn rrraw_record_chain_refuses_each_late_plan_before_recording() {
+        if crate::host::host().is_none() {
+            eprintln!("skipped: no host GPU here");
+            return;
+        }
         use super::super::{
             energy::{
                 Constants,
@@ -546,6 +550,10 @@ mod tests {
 
     #[test]
     fn rrraw_record_chain_layers_water_then_glass_and_keeps_other_pixels() {
+        if crate::host::host().is_none() {
+            eprintln!("skipped: no host GPU here");
+            return;
+        }
         let texel = |guides: &[Vec<u16>; 3], pixel: usize| {
             [
                 guides[0][pixel * 4..][..4].to_vec(),

@@ -432,6 +432,10 @@ mod tests {
 
     #[test]
     fn rrraw_water_roughness_masks_six_bits_and_adds_the_card_bias_at_0x264() {
+        if crate::host::host().is_none() {
+            eprintln!("skipped: no host GPU here");
+            return;
+        }
         let texels = [
             [0xff, 0xf7, 0xbf, 0x60],
             [0xff, 0xf7, 0xbf, 0xc0],
