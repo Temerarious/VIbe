@@ -1,5 +1,9 @@
 // English keys are also the fallback strings used by the launcher.
 export default {
+  "{0} is no longer available online. Open its project page, or import a copy you already have.": "{0} больше недоступен в интернете. Откройте страницу проекта или импортируйте имеющуюся копию.",
+  "Open Project Page": "Открыть страницу проекта",
+  "Connection lost. Retrying…": "Соединение потеряно. Повторная попытка…",
+  "Trying another source…": "Пробуем другой источник…",
   "Aircraft Pitch Forward": "Опустить нос",
   "Lower the nose. Bind both pitch directions to use forward/back for throttle.": "Опускает нос. Назначьте обе клавиши тангажа, чтобы управлять тягой клавишами движения вперёд и назад.",
   "Aircraft Pitch Back": "Поднять нос",
@@ -1567,7 +1571,7 @@ export default {
   "Install or update mod loaders (VISE, ViceHook) and manage updates or removal of downloaded mods.": "Устанавливайте и обновляйте загрузчики модов (VISE, ViceHook), а также управляйте обновлением и удалением скачанных модов.",
   "Downloaded mods": "Скачанные моды",
   "No mods downloaded from the Mod Store yet.": "Из магазина модов ещё ничего не скачано.",
-  "Raw reflections (experimental)": "Необработанные отражения (экспериментально)",
+  "Raw reflections": "Необработанные отражения",
   "Experimental. Gives Ray Reconstruction the game's raw reflections. Takes effect at start.": "Экспериментально. Передаёт Ray Reconstruction необработанные отражения игры. Применяется при запуске.",
   "Turn on Ray Reconstruction above to adjust this.": "Включите DLSS Ray Reconstruction выше, чтобы настроить этот параметр.",
   "F1": "F1",

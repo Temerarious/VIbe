@@ -1,6 +1,14 @@
-VIbe 1.0.0
+VIbe 1.0.1
 
-Initial release of VIbe, an independent compatibility layer bundled with a user-friendly launcher translating RDNA2 to NVIDIA backends. It was developed against a test title.
+New in this version:
+- Runtime downloads pick up where they stopped after a lost connection, and a download that stands still is tried again after a minute.
+- A runtime can have more than one source. The DLSS INT8 Accelerator now has a second one.
+- Download links can be updated without a new version. Every file is still checked against the checksums built into the launcher.
+- When GitHub does not answer, updates and the list of download links come from a mirror of this repository.
+- When a runtime is no longer available online, the launcher says so and offers its project page and Import. The other runtimes still install.
+- VIbe.exe and the launcher now report the same version.
+
+VIbe is an independent compatibility layer bundled with a user-friendly launcher translating RDNA2 to NVIDIA backends. It was developed against a test title.
 
 VIbe comes with no title. You supply your own copy, and you should use VIbe only with a title you own.
 

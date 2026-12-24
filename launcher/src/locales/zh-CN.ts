@@ -1,5 +1,9 @@
 // Simplified Chinese launcher translations.
 export default {
+  "{0} is no longer available online. Open its project page, or import a copy you already have.": "{0} 已无法在线获取。请打开其项目页面，或导入您已有的副本。",
+  "Open Project Page": "打开项目页面",
+  "Connection lost. Retrying…": "连接中断，正在重试…",
+  "Trying another source…": "正在尝试其他来源…",
   "Aircraft Pitch Forward": "机头下俯",
   "Lower the nose. Bind both pitch directions to use forward/back for throttle.": "压低机头。为两个俯仰方向都绑定按键后，即可用前进和后退键控制油门。",
   "Aircraft Pitch Back": "机头上仰",
@@ -1507,7 +1511,7 @@ export default {
   "Install or update mod loaders (VISE, ViceHook) and manage updates or removal of downloaded mods.": "安装或更新模组加载器（VISE、ViceHook），并管理已下载模组的更新或移除。",
   "Downloaded mods": "已下载的模组",
   "No mods downloaded from the Mod Store yet.": "尚未从模组商店下载模组。",
-  "Raw reflections (experimental)": "原始反射（实验性）",
+  "Raw reflections": "原始反射",
   "Experimental. Gives Ray Reconstruction the game's raw reflections. Takes effect at start.": "实验性。把游戏的原始反射交给 Ray Reconstruction。启动时生效。",
   "Turn on Ray Reconstruction above to adjust this.": "开启上方的光线重建后即可调整此项。",
   "F1": "F1",

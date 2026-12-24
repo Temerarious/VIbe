@@ -266,6 +266,8 @@ function requiredMessages() {
     "Downloading official archive",
     "Verifying archive files",
     "Installing verified files",
+    "Connection lost. Retrying…",
+    "Trying another source…",
     "Another launcher operation is in progress",
     "Stop the current operation before importing saves.",
     "Choose a save folder separate from the current VIbe saves.",
@@ -522,6 +524,8 @@ test('catalogs cover launcher controls, messages and runtime descriptions', asyn
       assert.ok(message.includes('SDL3 3.4.20') && !message.includes(reason), code + ' ' + message)
       if (reason.startsWith('HTTP')) assert.ok(message.includes('503'))
     }
+    const gone = backendText('SDL3 3.4.20 is no longer available online. Open its project page, or import a copy you already have.')
+    assert.ok(gone.includes('SDL3 3.4.20') && !gone.includes('no longer'), code + ' ' + gone)
   }
 })
 

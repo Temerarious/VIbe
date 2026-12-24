@@ -1,0 +1,39 @@
+name: Runtime links
+
+# Downloads every runtime from every address in launcher/core/runtime-sources.json
+# with the launcher's own code and checks the files, each week and whenever the
+# list changes. A failed run names the address to replace; GitHub emails it.
+
+on:
+  schedule:
+    - cron: '17 6 * * 1'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - launcher/core/runtime-sources.json
+      - launcher/core/src/runtimes.rs
+      - .github/workflows/runtime-links.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: runtime-links
+  cancel-in-progress: true
+
+jobs:
+  check:
+    # Windows, as some runtimes are only offered there.
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      # The version pinned in rust-toolchain.toml.
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: launcher/core
+      - name: Download and check every runtime
+        working-directory: launcher/core
+        run: cargo test --lib --locked every_source_delivers_its_runtime -- --ignored --nocapture

@@ -1,0 +1,52 @@
+{
+  "about": "Where the launcher downloads each runtime from, tried in order. It reads this file from the main branch, so a changed link here reaches everyone without a new release. An address ending in .zip or .nupkg is an archive; any other is a folder the files are in. The launcher only installs files that match the checksums built into it (src/runtimes.rs).",
+  "runtimes": {
+    "agility": {
+      "page": "https://www.nuget.org/packages/Microsoft.Direct3D.D3D12/1.620.2",
+      "sources": ["https://api.nuget.org/v3-flatcontainer/microsoft.direct3d.d3d12/1.620.2/microsoft.direct3d.d3d12.1.620.2.nupkg"]
+    },
+    "sdl": {
+      "page": "https://github.com/libsdl-org/SDL",
+      "sources": ["https://github.com/libsdl-org/SDL/releases/download/release-3.4.20/SDL3-3.4.20-win32-x64.zip"]
+    },
+    "dlss": {
+      "page": "https://github.com/NVIDIA/DLSS",
+      "sources": ["https://github.com/NVIDIA/DLSS/raw/9981c6350dc58c0ce21f024fd65e31e851c31689/lib/Windows_x86_64/rel"]
+    },
+    "dlss-rr": {
+      "page": "https://github.com/NVIDIA/DLSS",
+      "sources": ["https://github.com/NVIDIA/DLSS/raw/9981c6350dc58c0ce21f024fd65e31e851c31689/lib/Windows_x86_64/rel"]
+    },
+    "dlss-nr": {
+      "page": "https://github.com/ShyVortex/dlss-unlocked",
+      "sources": ["https://github.com/ShyVortex/dlss-unlocked/releases/download/NR-v0.10.11/dlss-unlocked-standalone-NR-v0.10.11.zip"]
+    },
+    "dlss-nr-compat": {
+      "page": "https://github.com/ShyVortex/dlss-unlocked",
+      "sources": ["https://github.com/ShyVortex/dlss-unlocked/releases/download/NR-v0.10.11/dlss-unlocked-standalone-NR-v0.10.11.zip"]
+    },
+    "dlss-int8": {
+      "page": "https://github.com/sdli1995/dlssg_for_sm86",
+      "sources": [
+        "https://github.com/sdli1995/dlssg_for_sm86/releases/download/0.4.3-bugfix2/dlssg-release-0.4.3-bugfix2-x64.zip",
+        "https://github.com/ShyVortex/dlss-unlocked/releases/download/NR-v0.10.11/dlss-unlocked-standalone-NR-v0.10.11.zip"
+      ]
+    },
+    "fsr": {
+      "page": "https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK",
+      "sources": ["https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/raw/7539ae8b6568ad29ed78a753404351daf3b5cca7/Kits/FidelityFX/signedbin"]
+    },
+    "xess": {
+      "page": "https://github.com/intel/xess",
+      "sources": ["https://github.com/intel/xess/releases/download/v3.0.2/XeSS_SDK_3.0.2.zip"]
+    },
+    "streamline": {
+      "page": "https://github.com/NVIDIA-RTX/Streamline",
+      "sources": ["https://github.com/NVIDIA-RTX/Streamline/releases/download/v2.14.16/streamline-sdk-v2.14.16.zip"]
+    },
+    "mfg": {
+      "page": "https://github.com/dashdogy/MFG-Unlocker",
+      "sources": ["https://github.com/dashdogy/MFG-Unlocker/releases/download/v1.7.3/MFGUnlocker-v1.7.3.zip"]
+    }
+  }
+}

@@ -291,7 +291,9 @@ mod tests {
         let tag = "v0.5.0";
         assert!(info(mirror, fixture(mirror, tag), Some(tag)).is_ok());
         assert!(info(mirror, fixture(mirror, tag), Some("v0.5.1")).is_err());
-        // (The second try is GitHub itself, so GitHub's own URLs are its own.)
+        // Neither source may name the other's files.
+        assert!(info(mirror, fixture(Source::GitHub, tag), Some(tag)).is_err());
+        assert!(info(Source::GitHub, fixture(mirror, tag), Some(tag)).is_err());
         let mut dup = fixture(mirror, tag);
         dup.assets.push(fixture(mirror, tag).assets.remove(0));
         assert!(info(mirror, dup, Some(tag)).is_err());

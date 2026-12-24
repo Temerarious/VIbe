@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict'
 import { registerHooks } from 'node:module'
 import test from 'node:test'
+import { readFileSync } from 'node:fs'
+import { runInNewContext } from 'node:vm'
+import ts from 'typescript'
 import {
   fovSlider, fovSetting, graphicsTabFields, automaticSwitchOptions, isBinarySwitchDef, launchFields, pathsReady,
   segmentedTitleControls, titleSwitchOff,
@@ -121,4 +124,46 @@ test('first-person FOV includes default and every angle in both slider direction
   assert.equal(fovSlider(choices, '120', 'Default').pct, 100)
   assert.equal(fovSlider(choices, 'invalid', 'Default').index, 0)
   assert.equal(fovSetting(choices, 52), 'default')
+})
+
+test('a runtime that is gone does not hold up the others and offers its page and Import', async () => {
+  const main = ts.createSourceFile('main.ts', readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8'), ts.ScriptTarget.Latest, true)
+  const names = ['showRuntimeFailures', 'installRuntimeIds']
+  const source = main.statements.filter(node => ts.isFunctionDeclaration(node) && names.includes(node.name?.text))
+    .map(node => node.getText(main)).join('\n')
+  const run = async answers => {
+    const asked = []
+    const notices = []
+    const context = {
+      runtimeBusy: false, runtimeRequest: 0, runtimeLoading: false, runtimeProgress: undefined, runtimesChecked: false,
+      runtimeUnavailable: undefined, packages: [], tab: 'Mods', config: { paths: { VIbeExe: 'VIbe.exe' } },
+      isBusyProcess: () => false, updateChrome() {}, drawRuntimeProgress() {}, refreshRuntimes: async () => {},
+      t: text => text, backendText: text => text,
+      setNotice: (...args) => { if (args.length) notices.push(args) },
+      invoke: async (_command, { id }) => {
+        asked.push(id)
+        if (answers[id]) throw answers[id]
+        return []
+      },
+    }
+    const code = ts.transpileModule(source + '\ninstallRuntimeIds', {
+      compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None },
+    }).outputText
+    await runInNewContext(code, context)(['mfg', 'fsr', 'xess'])
+    assert.equal(context.runtimeBusy, false)
+    return { asked, notice: notices.at(-1), context }
+  }
+
+  const gone = 'MFG is no longer available online. Open its project page, or import a copy you already have.'
+  const missing = await run({ mfg: gone })
+  assert.deepEqual(missing.asked, ['mfg', 'fsr', 'xess'])
+  assert.equal(missing.context.runtimeUnavailable, 'mfg')
+  assert.equal(missing.notice[0], gone)
+  assert.equal(missing.notice[2].map(a => a.action).join(), 'notice-runtime-page,notice-runtime-import')
+
+  const offline = await run({ mfg: 'Could not download MFG. DNS lookup failed.', fsr: 'x' })
+  assert.deepEqual(offline.asked, ['mfg'])
+  assert.equal(offline.notice[2], undefined)
+
+  assert.deepEqual((await run({})).notice, ['Runtime installation complete.'])
 })

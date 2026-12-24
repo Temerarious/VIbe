@@ -400,16 +400,26 @@ fn open_link(name: String) -> Reply<()> {
             .find(|(key, _)| *key == name)
             .map(|(_, url)| *url)
             .context("Unknown link")?;
-        let explorer = std::env::var_os("WINDIR")
-            .map(PathBuf::from)
-            .context("The Windows folder could not be located")?
-            .join("explorer.exe");
-        process::command(explorer)
-            .arg(url)
-            .spawn()
-            .context("Opening the link in your browser")?;
-        Ok(())
+        open_in_browser(url)
     })())
+}
+
+/// The project page of a runtime, by its id: the page never gives an address.
+#[tauri::command]
+fn open_runtime_page(id: String) -> Reply<()> {
+    reply(runtimes::page(&id).and_then(|url| open_in_browser(&url)))
+}
+
+fn open_in_browser(url: &str) -> Result<()> {
+    let explorer = std::env::var_os("WINDIR")
+        .map(PathBuf::from)
+        .context("The Windows folder could not be located")?
+        .join("explorer.exe");
+    process::command(explorer)
+        .arg(url)
+        .spawn()
+        .context("Opening the link in your browser")?;
+    Ok(())
 }
 
 #[tauri::command]
@@ -776,6 +786,7 @@ fn main() {
             bases_remove,
             bases_open_page,
             open_link,
+            open_runtime_page,
             pc_checks,
             pc_fix,
             find_saves,

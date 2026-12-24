@@ -22,8 +22,8 @@ pub use history::previous_releases;
 
 pub const REPO: &str = "Temerarious/VIbe";
 
-/// Where releases are published: GitHub. `Mirror` is a second try at the
-/// same place, for when the first read or download fails.
+/// Where releases are published: GitHub, and a copy of the repository
+/// (Forgejo, with the same release API) for when GitHub does not answer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Source {
     GitHub,
@@ -34,21 +34,21 @@ impl Source {
     fn name(self) -> &'static str {
         match self {
             Source::GitHub => "GitHub",
-            Source::Mirror => "GitHub (second try)",
+            Source::Mirror => "VIbe mirror",
         }
     }
 
     fn api(self) -> &'static str {
         match self {
             Source::GitHub => "https://api.github.com/repos/Temerarious/VIbe/releases",
-            Source::Mirror => "https://api.github.com/repos/Temerarious/VIbe/releases",
+            Source::Mirror => "https://git.gtahub.st/api/v1/repos/Temerarious/VIbe/releases",
         }
     }
 
     fn page(self) -> String {
         match self {
             Source::GitHub => format!("https://github.com/{REPO}/releases"),
-            Source::Mirror => format!("https://github.com/{REPO}/releases"),
+            Source::Mirror => format!("https://git.gtahub.st/{REPO}/releases"),
         }
     }
 }
@@ -238,7 +238,19 @@ fn allowed_update_url(url: &str) -> bool {
     let Some(rest) = url.strip_prefix("https://") else {
         return false;
     };
-    let host = rest.split('/').next().unwrap_or("");
+    let (host, path) = rest.split_once('/').unwrap_or((rest, ""));
+    // The mirror and the storage it sends downloads to hold other people's
+    // files too: only this repository's.
+    let own = |prefix: &str| {
+        path.strip_prefix(prefix)
+            .and_then(|path| path.strip_prefix(REPO))
+            .is_some_and(|path| path.starts_with('/') && !path.contains(".."))
+    };
+    match host {
+        "git.gtahub.st" => return own("") || own("api/v1/repos/"),
+        "lucia.st" => return own("git/"),
+        _ => {}
+    }
     matches!(
         host,
         "api.github.com"
@@ -288,7 +300,7 @@ pub fn check() -> Result<UpdateInfo> {
     match check_source(Source::GitHub) {
         Ok(info) => Ok(info),
         Err(github) => check_source(Source::Mirror).map_err(|mirror| {
-            anyhow!("Could not check for updates. GitHub: {github:#}. Second try: {mirror:#}")
+            anyhow!("Could not check for updates. GitHub: {github:#}. Mirror: {mirror:#}")
         }),
     }
 }
@@ -893,6 +905,24 @@ mod tests {
         assert!(!allowed_update_url("http://github.com/Temerarious/VIbe"));
         assert!(!allowed_update_url("https://github.com.evil.example/x.zip"));
         assert!(!allowed_update_url("https://evil.example.com/vibe-win64.zip"));
+        // The mirror: this repository's files, and no one else's.
+        for good in [
+            "https://git.gtahub.st/api/v1/repos/Temerarious/VIbe/releases/latest",
+            "https://git.gtahub.st/Temerarious/VIbe/releases/download/v1.0.0/vibe-win64.zip",
+            "https://lucia.st/git/Temerarious/VIbe/v1.0.0/1/vibe-win64.zip",
+        ] {
+            assert!(allowed_update_url(good), "{good}");
+        }
+        for bad in [
+            "http://git.gtahub.st/Temerarious/VIbe/releases/latest",
+            "https://git.gtahub.st/Someone/VIbe/releases/download/v1.0.0/vibe-win64.zip",
+            "https://git.gtahub.st/Temerarious/VIbe-other/vibe-win64.zip",
+            "https://git.gtahub.st/Temerarious/VIbe/../../Someone/x.zip",
+            "https://lucia.st/git/Someone/VIbe/v1.0.0/1/vibe-win64.zip",
+            "https://lucia.st/Temerarious/VIbe/vibe-win64.zip",
+        ] {
+            assert!(!allowed_update_url(bad), "{bad}");
+        }
     }
 
     /// Network: `cargo test -- --ignored mirror_release_is_usable`.
@@ -900,9 +930,22 @@ mod tests {
     #[ignore]
     fn mirror_release_is_usable() {
         let info = check_source(Source::Mirror).expect("mirror answers");
-        assert_eq!(info.source, "GitHub (second try)");
+        assert_eq!(info.source, "VIbe mirror");
         assert!(info.asset_url.as_deref().is_some_and(allowed_update_url));
         assert!(info.checksums_url.as_deref().is_some_and(allowed_update_url));
         println!("mirror latest v{} {:?}", info.latest_version, info.asset_url);
+    }
+
+    /// Network: checks for updates and downloads the release from whichever
+    /// source answers. With GitHub blocked (HTTPS_PROXY to a closed port,
+    /// NO_PROXY for the mirror's hosts), that is the mirror.
+    #[test]
+    #[ignore]
+    fn latest_release_downloads_from_whichever_source_answers() {
+        let info = check().expect("a source answers");
+        let temp = tempfile::tempdir().unwrap();
+        let client = http_client(Duration::from_secs(60)).unwrap();
+        let file = download_verified_zip(&AppHandle::new(|_| {}), &client, &info, temp.path()).unwrap();
+        println!("v{} from {}: {} bytes, verified", info.latest_version, info.source, file.as_file().metadata().unwrap().len());
     }
 }

@@ -30,6 +30,7 @@ const formattedMessages: readonly [RegExp, string][] = [
   [/^Found (\d+) unrecognized extra file\(s\) in shader-replace\. Clean them so only VIbe's shipped shaders remain\.$/, "Found {0} unrecognized extra file(s) in shader-replace. Clean them so only VIbe's shipped shaders remain."],
   [/^Clean \((\d+) VIbe shader files, no foreign shader packs\)\.$/, "Clean ({0} VIbe shader files, no foreign shader packs)."],
   [/^Removed (\d+) foreign file\(s\) from shader-replace\. Run Prepare Shaders once if needed\.$/, "Removed {0} foreign file(s) from shader-replace. Run Prepare Shaders once if needed."],
+  [/^(.+) is no longer available online\. Open its project page, or import a copy you already have\.$/, '{0} is no longer available online. Open its project page, or import a copy you already have.'],
   [/^Downloading (.+)$/, "Downloading {0}"],
   [/^SHA-256 mismatch: (.+) does not match a file for (.+)$/, "SHA-256 mismatch: {0} does not match a file for {1}"],
   [/^SHA-256 mismatch for (.+)\. Expected (.+), received (.+)$/, "SHA-256 mismatch for {0}. Expected {1}, received {2}"],

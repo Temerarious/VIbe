@@ -1,4 +1,8 @@
 export default {
+  "{0} is no longer available online. Open its project page, or import a copy you already have.": "{0} ist online nicht mehr verfügbar. Öffne die Projektseite oder importiere eine Kopie, die du bereits hast.",
+  "Open Project Page": "Projektseite öffnen",
+  "Connection lost. Retrying…": "Verbindung unterbrochen. Neuer Versuch…",
+  "Trying another source…": "Andere Quelle wird versucht…",
   "Aircraft Pitch Forward": "Flugzeugnase senken",
   "Lower the nose. Bind both pitch directions to use forward/back for throttle.": "Senkt die Nase. Belege beide Nickrichtungen, um den Schub mit Vorwärts/Rückwärts zu steuern.",
   "Aircraft Pitch Back": "Flugzeugnase heben",
@@ -1309,7 +1313,7 @@ export default {
   "Install or update mod loaders (VISE, ViceHook) and manage updates or removal of downloaded mods.": "Installiere oder aktualisiere Mod-Loader (VISE, ViceHook) und verwalte Updates oder das Entfernen heruntergeladener Mods.",
   "Downloaded mods": "Heruntergeladene Mods",
   "No mods downloaded from the Mod Store yet.": "Noch keine Mods aus dem Mod Store heruntergeladen.",
-  "Raw reflections (experimental)": "Rohe Reflexionen (experimentell)",
+  "Raw reflections": "Rohe Reflexionen",
   "Experimental. Gives Ray Reconstruction the game's raw reflections. Takes effect at start.": "Experimentell. Gibt Ray Reconstruction die rohen Reflexionen des Spiels. Wirkt ab dem Start.",
   "Turn on Ray Reconstruction above to adjust this.": "Aktiviere oben „Ray Reconstruction“, um das einzustellen.",
   "F1": "F1",

@@ -1,4 +1,8 @@
 export default {
+  "{0} is no longer available online. Open its project page, or import a copy you already have.": "لم يعد {0} متاحًا على الإنترنت. افتح صفحة المشروع أو استورد نسخة لديك.",
+  "Open Project Page": "فتح صفحة المشروع",
+  "Connection lost. Retrying…": "انقطع الاتصال. جارٍ إعادة المحاولة…",
+  "Trying another source…": "جارٍ تجربة مصدر آخر…",
   "Aircraft Pitch Forward": "خفض مقدمة الطائرة",
   "Lower the nose. Bind both pitch directions to use forward/back for throttle.": "اخفض مقدمة الطائرة. عيّن مفتاحين للتحكم في الميل لاستخدام مفتاحي التقدم والتراجع للتحكم في الدفع.",
   "Aircraft Pitch Back": "رفع مقدمة الطائرة",
@@ -1309,7 +1313,7 @@ export default {
   "Install or update mod loaders (VISE, ViceHook) and manage updates or removal of downloaded mods.": "ثبّت محمّلات التعديلات (VISE وViceHook) أو حدّثها، وأدِر تحديثات التعديلات المنزّلة أو إزالتها.",
   "Downloaded mods": "التعديلات المنزّلة",
   "No mods downloaded from the Mod Store yet.": "لم تُنزَّل أي تعديلات من متجر التعديلات بعد.",
-  "Raw reflections (experimental)": "الانعكاسات الخام (تجريبي)",
+  "Raw reflections": "الانعكاسات الخام",
   "Experimental. Gives Ray Reconstruction the game's raw reflections. Takes effect at start.": "تجريبي. يمرر إلى Ray Reconstruction الانعكاسات الخام للعبة. يسري عند التشغيل.",
   "Turn on Ray Reconstruction above to adjust this.": "فعّل «إعادة بناء الأشعة» أعلاه لضبط هذا الخيار.",
   "F1": "F1",

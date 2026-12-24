@@ -1,4 +1,8 @@
 export default {
+  "{0} is no longer available online. Open its project page, or import a copy you already have.": "{0} artık çevrimiçi olarak sunulmuyor. Proje sayfasını açın veya elinizdeki bir kopyayı içe aktarın.",
+  "Open Project Page": "Proje Sayfasını Aç",
+  "Connection lost. Retrying…": "Bağlantı koptu. Yeniden deneniyor…",
+  "Trying another source…": "Başka bir kaynak deneniyor…",
   "Aircraft Pitch Forward": "Burnu aşağı indir",
   "Lower the nose. Bind both pitch directions to use forward/back for throttle.": "Burnu aşağı indirir. İleri ve geri tuşlarıyla gazı ayarlamak için her iki yunuslama yönüne de tuş atayın.",
   "Aircraft Pitch Back": "Burnu yukarı kaldır",
@@ -1309,7 +1313,7 @@ export default {
   "Install or update mod loaders (VISE, ViceHook) and manage updates or removal of downloaded mods.": "Mod yükleyicilerini (VISE, ViceHook) yükleyin veya güncelleyin; indirilen modların güncellemelerini ve kaldırılmasını yönetin.",
   "Downloaded mods": "İndirilen modlar",
   "No mods downloaded from the Mod Store yet.": "Mod Mağazasından henüz mod indirilmedi.",
-  "Raw reflections (experimental)": "Ham yansımalar (deneysel)",
+  "Raw reflections": "Ham yansımalar",
   "Experimental. Gives Ray Reconstruction the game's raw reflections. Takes effect at start.": "Deneysel. Ray Reconstruction'a oyunun ham yansımalarını verir. Başlangıçta etkinleşir.",
   "Turn on Ray Reconstruction above to adjust this.": "Bunu ayarlamak için yukarıdaki Işın yeniden yapılandırma ayarını açın.",
   "F1": "F1",

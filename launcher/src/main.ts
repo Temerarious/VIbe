@@ -3872,6 +3872,22 @@ async function refreshRuntimes(rerender = true): Promise<void> {
   }
 }
 
+/** The runtime the notice's Open Project Page and Import buttons are for. */
+let runtimeUnavailable: string | undefined
+
+/** Shows why runtimes could not be installed. For one that is gone from the
+ * internet, the notice offers its project page and Import. */
+function showRuntimeFailures(failures: { id: string; error: unknown }[]): void {
+  runtimeUnavailable = failures.find(({ error }) => / is no longer available online\. /.test(String(error)))?.id
+  const actions = runtimeUnavailable
+    ? [
+        { label: 'Open Project Page', action: 'notice-runtime-page', primary: true },
+        { label: 'Import', action: 'notice-runtime-import' },
+      ]
+    : undefined
+  setNotice(failures.map(({ error }) => failures.length > 1 ? backendText(String(error)) : String(error)).join(' '), true, actions)
+}
+
 async function installRuntimeIds(ids: string[]): Promise<void> {
   if (runtimeBusy || isBusyProcess() || !config.paths.VIbeExe || !ids.length) return
   runtimeBusy = true
@@ -3882,17 +3898,26 @@ async function installRuntimeIds(ids: string[]): Promise<void> {
 
   try {
     const VIbeExe = config.paths.VIbeExe
+    const failures: { id: string; error: unknown }[] = []
     for (const id of ids) {
       runtimeProgress = { id, message: t('Installing {0}…', id), bytes: 0, total: null }
       updateChrome()
       drawRuntimeProgress()
-      packages = await invoke<Package[]>('install_runtimes', { vibeExe: VIbeExe, id })
+      try {
+        packages = await invoke<Package[]>('install_runtimes', { vibeExe: VIbeExe, id })
+      } catch (error) {
+        failures.push({ id, error })
+        // One missing download does not hold up the others; no connection does.
+        if (/(Connection timed out|Connection failed|DNS lookup failed|Network request failed|Certificate verification failed)\.$/.test(String(error))) break
+      }
     }
-    runtimesChecked = true
-    setNotice(t('Runtime installation complete.'))
-  } catch (error) {
-    setNotice(error, true)
-    await refreshRuntimes(false)
+    if (failures.length) {
+      showRuntimeFailures(failures)
+      await refreshRuntimes(false)
+    } else {
+      runtimesChecked = true
+      setNotice(t('Runtime installation complete.'))
+    }
   } finally {
     runtimeBusy = false
     runtimeProgress = undefined
@@ -3948,7 +3973,7 @@ async function runRuntimeAction(act: string, id?: string): Promise<void> {
     runtimesChecked = true
     setNotice(act === 'import' ? t('Verified and imported runtime files.') : t('Runtime installation complete.'))
   } catch (error) {
-    setNotice(error, true)
+    showRuntimeFailures([{ id: id ?? act, error }])
     await refreshRuntimes(false)
   } finally {
     runtimeBusy = false
@@ -4716,6 +4741,12 @@ async function runAction(name: string, triggerBtn?: HTMLButtonElement): Promise<
     }
     case 'open-logs':
       await invoke<void>('open_logs')
+      break
+    case 'notice-runtime-page':
+      await invoke<void>('open_runtime_page', { id: runtimeUnavailable ?? '' })
+      break
+    case 'notice-runtime-import':
+      await runRuntimeAction('import', runtimeUnavailable)
       break
     case 'open-link':
       await invoke<void>('open_link', { name: triggerBtn?.dataset.link ?? '' })

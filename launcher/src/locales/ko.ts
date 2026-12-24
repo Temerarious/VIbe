@@ -1,6 +1,10 @@
 // Full Korean (ko) launcher translations for VIbe.
 // English source text is the fallback and the lookup key. Keep numbered placeholders ({0}, {1}, ...) intact.
 export default {
+  "{0} is no longer available online. Open its project page, or import a copy you already have.": "{0}은(는) 더 이상 온라인에서 받을 수 없습니다. 프로젝트 페이지를 열거나 이미 가지고 있는 파일을 가져오세요.",
+  "Open Project Page": "프로젝트 페이지 열기",
+  "Connection lost. Retrying…": "연결이 끊겼습니다. 다시 시도하는 중…",
+  "Trying another source…": "다른 소스를 시도하는 중…",
   "Aircraft Pitch Forward": "기수 내리기",
   "Lower the nose. Bind both pitch directions to use forward/back for throttle.": "기수를 내립니다. 두 피치 방향에 모두 키를 지정하면 전진과 후진 키로 추력을 조절합니다.",
   "Aircraft Pitch Back": "기수 올리기",
@@ -1523,7 +1527,7 @@ export default {
   "Install or update mod loaders (VISE, ViceHook) and manage updates or removal of downloaded mods.": "모드 로더(VISE, ViceHook)를 설치하거나 업데이트하고, 내려받은 모드의 업데이트와 제거를 관리합니다.",
   "Downloaded mods": "내려받은 모드",
   "No mods downloaded from the Mod Store yet.": "아직 모드 스토어에서 내려받은 모드가 없습니다.",
-  "Raw reflections (experimental)": "원본 반사 (실험적)",
+  "Raw reflections": "원본 반사",
   "Experimental. Gives Ray Reconstruction the game's raw reflections. Takes effect at start.": "실험적 기능. 게임의 원본 반사를 Ray Reconstruction에 전달합니다. 시작할 때 적용됩니다.",
   "Turn on Ray Reconstruction above to adjust this.": "위에서 레이 리컨스트럭션을 켜야 조정할 수 있습니다.",
   "F1": "F1",

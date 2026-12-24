@@ -1,4 +1,8 @@
 export default {
+  "{0} is no longer available online. Open its project page, or import a copy you already have.": "{0} non è più disponibile online. Apri la pagina del progetto o importa una copia che hai già.",
+  "Open Project Page": "Apri la pagina del progetto",
+  "Connection lost. Retrying…": "Connessione persa. Nuovo tentativo…",
+  "Trying another source…": "Tentativo con un’altra fonte…",
   "Aircraft Pitch Forward": "Picchiata",
   "Lower the nose. Bind both pitch directions to use forward/back for throttle.": "Abbassa il muso. Assegna entrambi i comandi di beccheggio per regolare la spinta con i tasti avanti e indietro.",
   "Aircraft Pitch Back": "Cabrata",
@@ -1309,7 +1313,7 @@ export default {
   "Install or update mod loaders (VISE, ViceHook) and manage updates or removal of downloaded mods.": "Installa o aggiorna i caricatori di mod (VISE, ViceHook) e gestisci aggiornamenti o rimozione delle mod scaricate.",
   "Downloaded mods": "Mod scaricate",
   "No mods downloaded from the Mod Store yet.": "Nessuna mod scaricata dal Mod Store.",
-  "Raw reflections (experimental)": "Riflessi grezzi (sperimentale)",
+  "Raw reflections": "Riflessi grezzi",
   "Experimental. Gives Ray Reconstruction the game's raw reflections. Takes effect at start.": "Sperimentale. Dà a Ray Reconstruction i riflessi grezzi del gioco. Ha effetto all'avvio.",
   "Turn on Ray Reconstruction above to adjust this.": "Attiva Ray Reconstruction qui sopra per regolarlo.",
   "F1": "F1",

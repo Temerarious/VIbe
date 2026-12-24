@@ -1,4 +1,8 @@
 export default {
+  "{0} is no longer available online. Open its project page, or import a copy you already have.": "{0} ya no está disponible en línea. Abre la página del proyecto o importa una copia que ya tengas.",
+  "Open Project Page": "Abrir página del proyecto",
+  "Connection lost. Retrying…": "Conexión perdida. Reintentando…",
+  "Trying another source…": "Probando otra fuente…",
   "Aircraft Pitch Forward": "Bajar el morro",
   "Lower the nose. Bind both pitch directions to use forward/back for throttle.": "Baja el morro. Asigna ambas direcciones de cabeceo para controlar el empuje con las teclas de avance y retroceso.",
   "Aircraft Pitch Back": "Subir el morro",
@@ -1309,7 +1313,7 @@ export default {
   "Install or update mod loaders (VISE, ViceHook) and manage updates or removal of downloaded mods.": "Instala o actualiza cargadores de mods (VISE, ViceHook) y gestiona las actualizaciones o la eliminación de los mods descargados.",
   "Downloaded mods": "Mods descargados",
   "No mods downloaded from the Mod Store yet.": "Todavía no has descargado mods de la Tienda de mods.",
-  "Raw reflections (experimental)": "Reflejos sin procesar (experimental)",
+  "Raw reflections": "Reflejos sin procesar",
   "Experimental. Gives Ray Reconstruction the game's raw reflections. Takes effect at start.": "Experimental. Da a Ray Reconstruction los reflejos sin procesar del juego. Se aplica al iniciar.",
   "Turn on Ray Reconstruction above to adjust this.": "Activa Reconstrucción de rayos más arriba para ajustar esto.",
   "F1": "F1",

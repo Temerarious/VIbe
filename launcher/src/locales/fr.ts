@@ -1,6 +1,10 @@
 // Traduction française du lanceur VIbe.
 // La clé est le texte anglais source ; utilisez les mêmes arguments numérotés ({0}, {1}…) dans la traduction.
 export default {
+  "{0} is no longer available online. Open its project page, or import a copy you already have.": "{0} n’est plus disponible en ligne. Ouvrez la page du projet ou importez une copie que vous possédez déjà.",
+  "Open Project Page": "Ouvrir la page du projet",
+  "Connection lost. Retrying…": "Connexion perdue. Nouvelle tentative…",
+  "Trying another source…": "Essai d’une autre source…",
   "Aircraft Pitch Forward": "Piquer",
   "Lower the nose. Bind both pitch directions to use forward/back for throttle.": "Baisse le nez de l’appareil. Assignez les deux sens du tangage pour régler la poussée avec les touches avancer et reculer.",
   "Aircraft Pitch Back": "Cabrer",
@@ -1551,7 +1555,7 @@ export default {
   "Install or update mod loaders (VISE, ViceHook) and manage updates or removal of downloaded mods.": "Installez ou mettez à jour les chargeurs de mods (VISE, ViceHook) et gérez les mises à jour ou la suppression des mods téléchargés.",
   "Downloaded mods": "Mods téléchargés",
   "No mods downloaded from the Mod Store yet.": "Aucun mod téléchargé depuis la Boutique de mods pour l’instant.",
-  "Raw reflections (experimental)": "Reflets bruts (expérimental)",
+  "Raw reflections": "Reflets bruts",
   "Experimental. Gives Ray Reconstruction the game's raw reflections. Takes effect at start.": "Expérimental. Donne à Ray Reconstruction les reflets bruts du jeu. Pris en compte au démarrage.",
   "Turn on Ray Reconstruction above to adjust this.": "Activez Ray Reconstruction ci-dessus pour régler ce paramètre.",
   "F1": "F1",
