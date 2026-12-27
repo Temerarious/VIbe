@@ -1,0 +1,42 @@
+/* ============================================================================
+ * VIbe Launcher — Monochrome Design Token System
+ * ----------------------------------------------------------------------------
+ * Edit any block below (or use the in-app Palette Studio) to re-skin the
+ * entire desktop launcher. Every surface, border, ink, control, and status
+ * indicator inherits directly from these 14 tokens.
+ *
+ * Tokens:
+ *   --bg             Primary window canvas
+ *   --bg-elevated    Cards, side rail, top bar, slide-over panels
+ *   --surface        Inputs, buttons, segmented tracks, badges
+ *   --surface-hover  Hover state for interactive surfaces
+ *   --border         Hairline 1px structural dividers
+ *   --border-strong  Emphasized borders, active outlines, focus frames
+ *   --fg             Primary typography & high-emphasis icons
+ *   --fg-muted       Secondary labels, descriptions, metadata
+ *   --fg-subtle      Tertiary captions, placeholders, inactive glyphs
+ *   --accent         Primary interactive fill (Play button, active ticks)
+ *   --accent-fg      Foreground ink on top of --accent
+ *   --ok             Configured / verified readiness indicator
+ *   --warn           Missing / caution / stderr indicator
+ *   --danger         Error / destructive indicator
+ * ============================================================================ */
+
+/* The default theme (Night Coast); each theme sets these from palette.ts. */
+:root {
+  color-scheme: dark;
+  --bg: #0e0816;
+  --bg-elevated: #1a1224;
+  --surface: #281c36;
+  --surface-hover: #382c45;
+  --border: #2f2739;
+  --border-strong: #544960;
+  --fg: #eee8f6;
+  --fg-muted: #9e92b2;
+  --fg-subtle: #6c627b;
+  --accent: #c82834;
+  --accent-fg: #ffffff;
+  --ok: #34c45c;
+  --warn: #fbbf24;
+  --danger: #de4848;
+}

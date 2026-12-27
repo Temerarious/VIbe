@@ -1,0 +1,27 @@
+[package]
+name = "VIbe-runtime"
+description = "The library the game's own PC program begins in, and the tool that makes that program (docs/PC_SYSTEM.md)."
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+name = "VIbe_runtime"
+crate-type = ["cdylib"]
+# (The start of a program, called by Windows: nothing a test could call.)
+test = false
+doctest = false
+
+[[bin]]
+name = "VIbe-maker"
+path = "src/main.rs"
+
+[dependencies]
+blake3.workspace = true
+VIbe-pc.workspace = true
+mimalloc.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,2955 @@
+{
+ "schema": "vibe.mod-rules.v1",
+ "components": [
+  {
+   "id": "vise",
+   "name": "VISE",
+   "author": "letilav0",
+   "repo": "letilav0/VISE",
+   "provides": "vise",
+   "summary": "The script extender most store mods run on: it loads .asi plugins from its plugins folder and Luau scripts from its scripts folder.",
+   "assets": [
+    "VISE-Runner-Bundle-*-windows-x64.zip"
+   ],
+   "root": "vise_core.dll",
+   "skip": [
+    "plugins/vise-mnk*"
+   ],
+   "place": [
+    {
+     "from": "*.dll",
+     "to": "runner"
+    },
+    {
+     "from": "vise.ini",
+     "to": "runner"
+    },
+    {
+     "from": "*.json",
+     "to": "runner"
+    },
+    {
+     "from": "plugins/**",
+     "to": "plugins"
+    },
+    {
+     "from": "scripts/**",
+     "to": "scripts"
+    },
+    {
+     "from": "profiles/**",
+     "to": "runner/profiles"
+    }
+   ]
+  },
+  {
+   "id": "vicehook",
+   "name": "ViceHook",
+   "author": "0x000NULL",
+   "repo": "0x000NULL/vicehook",
+   "provides": "vicehook",
+   "summary": "The ASI host VIbe loads from its mods folder; it loads the .asi mods placed beside it.",
+   "shared": [
+    "ViceHook.dll"
+   ],
+   "assets": [
+    "ViceHook-*-windows-x64.zip"
+   ],
+   "place": [
+    {
+     "from": "**/ViceHook.dll",
+     "to": "mods"
+    },
+    {
+     "from": "**/ViceMenu.asi",
+     "to": "mods"
+    }
+   ]
+  }
+ ],
+ "mods": {
+  "00446775bb614b1514ca30b5add8b029d65e794d2df338d3fa9c213458960c45": {
+   "needs": [
+    "vise"
+   ],
+   "assets": [
+    "KeepHeadphones.asi"
+   ],
+   "target": "plugins"
+  },
+  "0193b5a3048b763236909b087ee98f87431726f767657ce31a35337b5d37f6b3": {
+   "needs": [
+    "vicehook"
+   ],
+   "assets": [
+    "Tempo-*-win64.zip"
+   ],
+   "place": [
+    {
+     "from": "**/Tempo.asi",
+     "to": "mods"
+    },
+    {
+     "from": "**/Tempo.ini",
+     "to": "mods"
+    }
+   ],
+   "keep": [
+    "Tempo.ini"
+   ]
+  },
+  "02a1213e245314755ddc1b4565a0ee88b8933fe21eb1fefcffb7044c7d273d53": {
+   "needs": [
+    "vise"
+   ],
+   "assets": [
+    "*-Account-*.zip"
+   ],
+   "place": [
+    {
+     "from": "scripts/**",
+     "to": "scripts"
+    }
+   ]
+  },
+  "0361cacc14cc6d5e80f7608f1c1b8c8f05477b54029bc8d2d76b6f580b3c25c6": {
+   "assets": [
+    "palmline*.dll"
+   ],
+   "place": [
+    {
+     "from": "palmline_core.dll",
+     "to": "mods/palmline"
+    },
+    {
+     "from": "palmline.dll",
+     "to": "mods"
+    }
+   ]
+  },
+  "03b1a1670f1625620bb19b1b3d41f6a0e08d38f4c9a48aa0dc55d1dd21dc62e4": {
+   "needs": [
+    "vicehook"
+   ],
+   "assets": [
+    "Islamic*asi"
+   ],
+   "target": "mods"
+  },
+  "049c055a8be0fd2c3848aa8553174c4c12147121eed5d9f4b43cef705730f9e3": {
+   "assets": [
+    "*X-2.*.zip"
+   ],
+   "place": [
+    {
+     "from": "mods/*x.dll",
+     "to": "mods"
+    },
+    {
+     "from": "mods/*x/lang/**",
+     "to": "mods/vicex/lang"
+    },
+    {
+     "from": "mods/*x/addons/**",
+     "to": "mods/vicex/addons"
+    },
+    {
+     "from": "mods/*x/*.dll",
+     "to": "mods/vicex"
+    },
+    {
+     "from": "mods/*x/*.png",
+     "to": "mods/vicex"
+    },
+    {
+     "from": "mods/*x/*.txt",
+     "to": "mods/vicex"
+    },
+    {
+     "from": "mods/*x/*.json",
+     "to": "mods/vicex"
+    }
+   ]
+  },
+  "04c87a75139349a41bd518836aab27a36e4b2b1e4ec0801b73b21a06e3cf939d": {
+   "assets": [
+    "*master.dll"
+   ],
+   "target": "mods"
+  },
+  "05cb47e1c62cc7b34ce8d4bd64b9fff1f910e98e7cafc8cce0f30ba1e1ab270d": {
+   "manual": true,
+   "needs": [
+    "vise"
+   ]
+  },
+  "06acaa9952542ea1299c27ddd0594da86ebf60c5c95330c31d4b5bf8907e83a3": {
+   "needs": [
+    "vise"
+   ],
+   "assets": [
+    "*Editor.asi"
+   ],
+   "place": [
+    {
+     "from": "*Editor.asi",
+     "to": "plugins"
+    }
+   ]
+  },
+  "087e6f18c38ddc03889e4eec264927952dc4728d86fd9a4b1eb30b6a1814a203": {
+   "needs": [
+    "vise"
+   ],
+   "assets": [
+    "Outfit-Order-*.zip"
+   ],
+   "place": [
+    {
+     "from": "**/outfit_order.asi",
+     "to": "plugins"
+    }
+   ]
+  },
+  "08821ac9ff65a6f2bb24ce5508fdbd1a902787366e4a6d0679c8eae44d7f8cb1": {
+   "needs": [
+    "vise"
+   ],
+   "assets": [
+    "SkipCheckpoint.zip"
+   ],
+   "place": [
+    {
+     "from": "**/SkipCheckpoint.asi",
+     "to": "plugins"
+    },
+    {
+     "from": "**/SkipCheckpoint.ini",
+     "to": "plugins"
+    }
+   ],
+   "keep": [
+    "SkipCheckpoint.ini"
+   ]
+  },
+  "08b623e81a1b3055fe835a462f818ffceaa3e518e2214038d0d215b0f802ecc2": {
+   "needs": [
+    "vise"
+   ],
+   "assets": [
+    "adaptive_fps_guardian.luau"
+   ],
+   "place": [
+    {
+     "from": "adaptive_fps_guardian.luau",
+     "to": "scripts"
+    }
+   ]
+  },
+  "08e1a9e82393654190b6d2cfd0dfe002a525e249cbb53458382d0f92eb355109": {
+   "needs": [
+    "vise"
+   ],
+   "assets": [
+    "show-me-the-logos.asi"
+   ],
+   "place": [
+    {
+     "from": "show-me-the-logos.asi",
+     "to": "plugins"
+    }
+   ]
+  },
+  "0984203d43da718bbce87629cc0d043542180ed576a1ef84f701ee9d6a582bb3": {
+   "manual": true
+  },
+  "0b1f80bddd5c983a36c017c79d8e59143f052f7765392ab7ed56438790ae076d": {
+   "manual": true,
+   "needs": [
+    "vise"
+   ]
+  },
+  "0b49a9a1a6e7b186d14bf74c6bcf8f8357b05f03967fd1e6222e2e781a3dd6e7": {
+   "assets": [
+    "evail-drivehud-*.zip"
+   ],
+   "place": [
+    {
+     "from": "files/drivehud.dll",
+     "to": "mods"
+    }
+   ]
+  },
+  "0b78c73d479e043a7ecce188089f186da2b2a9975aada9488d08373210794e7c": {
+   "needs": [
+    "vise"
+   ],
+   "assets": [
+    "HonorEditor-*.?.zip",
+    "HonorEditor-*.??.zip"
+   ],
+   "place": [
+    {
+     "from": "scripts/honor_editor.luau",
+     "to": "scripts"
+    }
+   ],
+   "conflicts": [
+    "f1b17d6d142678b7a487f9b4ab22e21aed82d9ba6faae48ed73c91741afc1a7c"
+   ]
+  },
+  "0c3fef77f04a71cfed11faefe9d420cc42cf3dfeb393e8fc5bf804f32f87aa20": {
+   "manual": true
+  },
+  "0cd634a1f87654df58683d39e4090087d7cad10adbc9aff2c9e161569a6dc634": {
+   "needs": [
+    "vise"
+   ],
+   "assets": [
+    "FairWitness-*.zip"
+   ],
+   "place": [
+    {
+     "from": "**/FairWitness.luau",
+     "to": "scripts"
+    }
+   ]
+  },
+  "0e849f129c2de712329079f511162eb07f7b17d6e2d57d4a8fef552c919a2f1e": {
+   "assets": [
+    "x3Console-*.zip"
+   ],
+   "place": [
+    {
+     "from": "**/x3Console.dll",
+     "to": "mods"
+    }
+   ],
+   "target": "mods"
+  },
+  "10698d481088217e8fa76c0a16c3d1518f4c2f30bb1390c176a27f296832fec6": {
+   "needs": [
+    "vise"
+   ],
+   "assets": [
+    "Better-Shopping-*.zip"
+   ],
+   "place": [
+    {
+     "from": "vise.mod.json",
+     "to": "runner/packages/better_shopping"
+    },
+    {
+     "from": "plugins/**",
+     "to": "runner/packages/better_shopping/plugins"
+    },
+    {
+     "from": "scripts/**",
+     "to": "runner/packages/better_shopping/scripts"
+    },
+    {
+     "from": "assets/**",
+     "to": "runner/packages/better_shopping/assets"
+    }
+   ]
+  },
+  "143fa69b35cc0289cdcdb43bbe4841678506385d8fb475da29967a2f1914a810": {
+   "manual": true,
+   "needs": [
+    "vise"
+   ]
+  },
+  "14d12adef582927c6e2feac79734c218d344b970c1a30974fa1856e220532248": {
+   "needs": [
+    "vicehook"
+   ],
+   "assets": [
+    "EngineDrivetrainSwaps.asi"
+   ],
+   "target": "mods"
+  },
+  "14dc25b71a57b717d522de0053836c678c01d62c10dc6b2783ed089c8eb60c8d": {
+   "needs": [
+    "vise"
+   ],
+   "assets": [
+    "Completionist*-v*.zip"
+   ],
+   "place": [
+    {
+     "from": "scripts/**",
+     "to": "scripts"
+    }
+   ]
+  },
+  "1aea2156a1157737808a7e572fd1daa8a8338527d714bf42434f95524213c3bd": {
+   "needs": [
+    "vise"
+   ],
+   "assets": [
+    "sorryofficer.luau"
+   ],
+   "place": [
+    {
+     "from": "sorryofficer.luau",
+     "to": "scripts"
+    }
+   ]
+  },
+  "1bdc4a9858ea10415a135fe065fc37f2b63b096841028334a2fa4e32813dec78": {
+   "manual": true,
+   "needs": [
+    "vise"
+   ]
+  },
+  "1e8bc052f01f772a2a3559582ca67dde91869efe0b420a073157f15db01cca09": {
+   "manual": true,
+   "needs": [
+    "vicehook"
+   ]
+  },
+  "1ed3c97559029263d7a6f3a60a4b393e71a1691229be37170169acebdae810a9": {
+   "assets": [
+    "FireWithoutScreenShake-*.zip"
+   ],
+   "place": [
+    {
+     "from": "**/FireWithoutScreenShake.dll",
+     "to": "mods"
+    },
+    {
+     "from": "**/FireWithoutScreenShake.ini",
+     "to": "mods"
+    }
+   ],
+   "target": "mods",
+   "keep": [
+    "FireWithoutScreenShake.ini"
+   ]
+  },
+  "1efb6520f222239e4be527655ed9b12db6fecb53fffb473370535870df0b0b23": {
+   "assets": [
+    "Achievements.dll"
+   ],
+   "target": "mods",
+   "conflicts": [
+    "ae9807dc0e49b83442c2733eb3192a2e814c1051c92343b753ebdbff63e1da99"
+   ]
+  },
+  "1fd49762c3dd7e60416bab93411ed06ace20c195e8f084168376d5128bd1a509": {
+   "needs": [
+    "vise"
+   ],
+   "assets": [
+    "main.zip"
+   ],
+   "place": [
+    {
+     "from": "head_camera.luau",
+     "to": "scripts"
+    },
+    {
+     "from": "lib/head_camera_*.luau",
+     "to": "scripts/lib"
+    }
+   ],
+   "keep": [
+    "head_camera_config.luau"
+   ]
+  },
+  "21cfc063302f8157d825041bc29abc84553e1909ad6347f565a6287c2b1dd708": {
+   "manual": true,
+   "needs": [
+    "vicehook"
+   ]
+  },
+  "230161eb6179ef140625983824f6cb524bcfc075643d3875dc9f0652d14e1987": {
+   "manual": true,
+   "needs": [
+    "vise"
+   ]
+  },
+  "24da5a98ac74a9995adce7cc37acd1b64725f28ac207bc943056a0f164069f17": {
+   "manual": true,
+   "needs": [
+    "vicehook"
+   ]
+  },
+  "252e7c958cb10ef6fe76ba0304e21a5bf91567141183fdc955cce100180abd6c": {
+   "manual": true,
+   "needs": [
+    "vicehook"
+   ]
+  },
+  "25adc1f560d437df42eb20d66697bf68eb451172761418854ebe743735180bc5": {
+   "manual": true,
+   "needs": [
+    "vicehook"
+   ]
+  },
+  "2d654e6541960d0d9cedc1761e142f14285d735acd96e3fe1c9167eff993f926": {
+   "needs": [
+    "vicehook"
+   ],
+   "assets": [
+    "*-link-vicehook-*.zip"
+   ],
+   "place": [
+    {
+     "from": "**/*Link.asi",
+     "to": "mods"
+    }
+   ]
+  },
+  "2eb06071cac5fd67b527fa4a250c4b650988531e5ac524c89658c79e9f333ae7": {
+   "needs": [
+    "vise"
+   ],
+   "assets": [
+    "autopilot_chauffeur.luau"
+   ],
+   "place": [
+    {
+     "from": "autopilot_chauffeur.luau",
+     "to": "scripts"
+    }
+   ]
+  },
+  "301c3fe6625245ec5f33dcfe5dff8c83023726442d6e276c4f9b6cecba783f5f": {
+   "assets": [
+    "*_rpc.asi"
+   ],
+   "target": "mods"
+  },
+  "317a90aa34fd7161784e45cf1f223f6ba2c4761fb37bea61afe58c63896834fc": {
+   "assets": [
+    "*-CopBlips.dll"
+   ],
+   "target": "mods"
+  },
+  "3206be6d019d47436beb19a619a4004678bd52fa22ce76f049979bb283683b57": {
+   "needs": [
+    "vise"
+   ],
+   "assets": [
+    "Mimi-Police-Settings-*-Complete.zip"
+   ],
+   "place": [
+    {
+     "from": "plugins/MimiPoliceSettings.asi",
+     "to": "plugins"
+    },
+    {
+     "from": "scripts/**",
+     "to": "scripts"
+    }
+   ]
+  },
+  "3251779ddefdc515b969c937cb682ff2b195441e7bc71a7bdd94a99d0f134700": {
+   "needs": [
+    "vicehook"
+   ],
+   "assets": [
+    "PersistentBodyguard-v*.zip"
+   ],
+   "place": [
+    {
+     "from": "mods/**",
+     "to": "mods"
+    }
+   ]
+  },
+  "332bf6e32db522ba95af015d3623fd0dd68e3ee1e4342ea8c3ca9b1507106d21": {
+   "manual": true
+  },
+  "3672b1f8e7b3f7e7c43574fd2f160b4cf555b279df029ce04c79a5292c287afe": {
+   "assets": [
+    "*-Snow.dll"
+   ],
+   "target": "mods"
+  },
+  "38447b0b410907a864e5322c5fb7c38aec20503dbe73b4b521d696e7b9675ba4": {
+   "manual": true,
+   "needs": [
+    "vicehook"
+   ]
+  },
+  "389edd2a47b5d7760a1bda873fe53c04835a527fa11161d90d0366b5adfde03c": {
+   "needs": [
+    "vise"
+   ],
+   "assets": [
+    "rocket-powered-motorcycle-glider.luau"
+   ],
+   "place": [
+    {
+     "from": "rocket-powered-motorcycle-glider.luau",
+     "to": "scripts"
+    }
+   ]
+  },
+  "38c9e35ecb62c6751f2ea0f89f9e9b8aa7e20b7a74c84aad9568b7b2fc1568b0": {
+   "manual": true
+  },
+  "3ae548133fa33a24ecb707f09e893c2ce913c95a8933282a2774625a1551c61b": {
+   "manual": true
+  },
+  "3b151e07a7e97bfb5bf457cad4f350a1ca4eb9b9a325bab0402fd29345993ae7": {
+   "manual": true,
+   "needs": [
+    "vise"
+   ]
+  },
+  "3c79b41e60dcdc47ff09d91734d0b91abe48f2180081cf41abcdebde75cf9f00": {
+   "needs": [
+    "vise"
+   ],
+   "assets": [
+    "Ofhorse-*.zip"
+   ],
+   "place": [
+    {
+     "from": "scripts/horseride.luau",
+     "to": "scripts"
+    },
+    {
+     "from": "mods/stream/addon/*",
+     "to": "mods/stream/addon"
+    }
+   ]
+  },
+  "3ca07c0eb49b960b1ba60cb54f206ff88ecc9394193c061c48e97a2b883e36c5": {
+   "needs": [
+    "vicehook"
+   ],
+   "assets": [
+    "maresia-*-windows-vicehook.zip"
+   ],
+   "place": [
+    {
+     "from": "Maresia.asi",
+     "to": "mods"
+    }
+   ]
+  },
+  "3d11bc3330800eb9ff4b85339ffa51fdbbfdc0438f49953aa8e377792c8e7586": {
+   "manual": true
+  },
+  "3da5dc8cbbd6b1195fd9bb47538ced4eb8b826ffb68d196ae6ea03e8f04e64df": {
+   "needs": [
+    "vise"
+   ],
+   "assets": [
+    "KarmaControl-*.zip"
+   ],
+   "place": [
+    {
+     "from": "bin/plugins/*.asi",
+     "to": "plugins"
+    },
+    {
+     "from": "bin/scripts/*.luau",
+     "to": "scripts"
+    }
+   ]
+  },
+  "3e9286ea29e282f295b3d719d362408b075cc0c5fa1bf1ccf175182cf68f73d8": {
+   "needs": [
+    "vise"
+   ],
+   "assets": [
+    "BankHeistMod-*.zip"
+   ],
+   "place": [
+    {
+     "from": "bin/plugins/bhm-alarm-guard.asi",
+     "to": "plugins"
+    },
+    {
+     "from": "bin/scripts/**",
+     "to": "scripts"
+    }
+   ]
+  },
+  "3ed8a040d881df77647192003224eb6b2261ad695244207021dcc7c4fbd19a81": {
+   "manual": true,
+   "needs": [
+    "vise"
+   ]
+  },
+  "3ee283fa5202001d6c3a32f8fe4beb504ee80c17bcbd92c05147c0c5c4c529ca": {
+   "manual": true,
+   "needs": [
+    "vise"
+   ]
+  },
+  "40eb16150ba620d20c4e20f4c2fea5b099804fa2e00d01b6f86b1d6c8dc84979": {
+   "needs": [
+    "vise"
+   ],
+   "assets": [
+    "no_star_glare.luau"
+   ],
+   "place": [
+    {
+     "from": "no_star_glare.luau",
+     "to": "scripts"
+    }
+   ]
+  },
+  "413504c860a7ccd34619c43c9f9e441d5ebedf8148ea8273ba375525e218e610": {
+   "manual": true,
+   "needs": [
+    "vise"
+   ]
+  },
+  "417c966c9abb219bd5c8a3bc4d683b26f8d4e94e84b1b7261bf1f765c58617d7": {
+   "needs": [
+    "vise"
+   ],
+   "assets": [
+    "*brant-v*.?.zip",
+    "*brant-v*.??.zip"
+   ],
+   "place": [
+    {
+     "from": "plugins/*brant.asi",
+     "to": "plugins"
+    },
+    {
+     "from": "plugins/*brant.ini",
+     "to": "plugins"
+    },
+    {
+     "from": "plugins/*brant-Sirens/**",
+     "to": "plugins/VIbrant-Sirens"
+    }
+   ]
+  },
+  "440fee069e3734d5312021aac146314b25a8e8a5cefdc8c8af7a1783a323a8ce": {
+   "manual": true,
+   "needs": [
+    "vicehook"
+   ]
+  },
+  "444cf5c539b60210f26e28ce875bfb4ef583d7b8e3269b31a744aaba161f1888": {
+   "needs": [
+    "vise"
+   ],
+   "assets": [
+    "RubbleRollback-*.zip"
+   ],
+   "place": [
+    {
+     "from": "**/RubbleRollback.asi",
+     "to": "plugins"
+    }
+   ]
+  },
+  "469f423a39c27ef4986f57cacd60de5bc4f7026ae4a4a1b1b99975dbec5c1f7d": {
+   "assets": [
+    "HeliInvertYAxis-*.zip"
+   ],
+   "place": [
+    {
+     "from": "mods/HeliInvertYAxis.dll",
+     "to": "mods"
+    }
+   ]
+  },
+  "46f706abdc2a95cb74f398a8ce97ef7938a4be45b5845eb5b6e1112ea3b2f23b": {
+   "assets": [
+    "BetterSettings.dll"
+   ],
+   "place": [
+    {
+     "from": "BetterSettings.dll",
+     "to": "mods"
+    }
+   ]
+  },
+  "46fce709343384e9b2cd2d117b2fa0dda2148047e365c05029f10e3c11744eb6": {
+   "manual": true
+  },
+  "483bf86c33defbdf641e64a9d76b8352e4e22ec15aed3c90a003e604695da17a": {
+   "manual": true,
+   "needs": [
+    "vise"
+   ]
+  },
+  "48577a44d5503befde9f6878cc6f1c1b3d08cba8a07e337ca0c8ec49c8926032": {
+   "needs": [
+    "vise"
+   ],
+   "assets": [
+    "*menu-*-win64.zip"
+   ],
+   "place": [
+    {
+     "from": "*menu.asi",
+     "to": "plugins"
+    }
+   ]
+  },
+  "48e910a1d620e5242864388a3b795b005e065176f21f6fb5aa11d65b00db9804": {
+   "manual": true
+  },
+  "4909c3dc53848984bbdcd8f2de0a0613e5e8cbaccf39ce508df3c2664e81cfc4": {
+   "assets": [
+    "BikeStripper-*.zip"
+   ],
+   "place": [
+    {
+     "from": "BikeStripper.dll",
+     "to": "mods"
+    },
+    {
+     "from": "BikeStripper.ini",
+     "to": "mods"
+    }
+   ]
+  },
+  "4a0da11a04d326c5fe8e28576731f43bcc10d485e51e04d8451bf7f442e6a9e3": {
+   "needs": [
+    "vise"
+   ],
+   "assets": [
+    "Individual-Accessories-*-EN.zip"
+   ],
+   "place": [
+    {
+     "from": "RodaHUD.asi",
+     "to": "plugins"
+    }
+   ]
+  },
+  "4c47120cebc92bae0a1349e16b82e7b5bd7b874395e8e3ef6704df912c0fb541": {
+   "needs": [
+    "vicehook"
+   ],
+   "assets": [
+    "*-DamageReceivedModifier*.zip"
+   ],
+   "place": [
+    {
+     "from": "DamageReceivedModifier.asi",
+     "to": "mods"
+    },
+    {
+     "from": "DamageReceivedModifier.ini",
+     "to": "mods"
+    }
+   ]
+  },
+  "4ef68f43577db41ec3acf6d7842e7c2415d302d832f3f66b40c6fd8004b803f8": {
+   "manual": true
+  },
+  "54af38ea1c69058ddfe99ec6356f554c312401e2e8eb12acb8f7667cfc20b3c5": {
+   "manual": true,
+   "needs": [
+    "vicehook"
+   ]
+  },
+  "54c4097a0b6519f06fcd9b3ba0e8a52ff7484b594cc00f021a514d7bd1b9c37e": {
+   "needs": [
+    "vise"
+   ],
+   "assets": [
+    "DiamondCasino.asi"
+   ],
+   "place": [
+    {
+     "from": "DiamondCasino.asi",
+     "to": "plugins"
+    }
+   ]
+  },
+  "54c6cc83bc459080900d9d586c8a97c8462e763f9bf7a18966ac810f8cba1d32": {
+   "needs": [
+    "vise"
+   ],
+   "assets": [
+    "Quicksilver*-*.zip"
+   ],
+   "place": [
+    {
+     "from": "plugins/quicksilver.asi",
+     "to": "plugins"
+    },
+    {
+     "from": "quicksilver.ini",
+     "to": "runner"
+    }
+   ]
+  },
+  "54ccf23371b0353d995c05f10ed117973617da0609c137ee4df40897cf306542": {
+   "needs": [
+    "vise"
+   ],
+   "assets": [
+    "Veyron.asi"
+   ],
+   "place": [
+    {
+     "from": "Veyron.asi",
+     "to": "plugins"
+    }
+   ]
+  },
+  "573135839389d4c41e2e3f21fee1e147646d9e2cd1ed1211e87c0ab56cc1084e": {
+   "manual": true
+  },
+  "575f9768be99a00afbe2b3254f538518a977ab73370b9368022fb7b51763c00f": {
+   "needs": [
+    "vicehook"
+   ],
+   "assets": [
+    "*tals-*.zip"
+   ],
+   "place": [
+    {
+     "from": "**/*tals.asi",
+     "to": "mods"
+    }
+   ]
+  },
+  "593799d69d0c9894629cd055200037e6eadee94ace193d65ed71e91a5523236b": {
+   "needs": [
+    "vicehook"
+   ],
+   "assets": [
+    "SafeExit.dll"
+   ],
+   "place": [
+    {
+     "from": "SafeExit.dll",
+     "to": "mods"
+    }
+   ]
+  },
+  "5deb8b66cbec09d4b40d5f285fe77518b9e607c64c8625673b275feb70559325": {
+   "manual": true,
+   "needs": [
+    "vicehook"
+   ]
+  },
+  "5e20b3a07dde1bdbd996605a20b982f81ab250163d52ee735d1b91bb5f14aa60": {
+   "needs": [
+    "vicehook"
+   ],
+   "assets": [
+    "WagerFightClub.zip"
+   ],
+   "place": [
+    {
+     "from": "FightClub.asi",
+     "to": "mods"
+    },
+    {
+     "from": "FightClub/**",
+     "to": "mods/FightClub"
+    }
+   ]
+  },
+  "5e3d02d0a60c48870bf5587180404fe3f30fc09f518487deeefdea518d4bae6a": {
+   "manual": true,
+   "needs": [
+    "vise"
+   ]
+  },
+  "62350c3c0aca0b1c7c4bbf6a0cef192961be3dd4429f189d6e0b14d8cc172346": {
+   "manual": true,
+   "needs": [
+    "vicehook"
+   ]
+  },
+  "6435b1514ab761600a9160064e738134645c9528a5af9d2105894079e7d64e6f": {
+   "assets": [
+    "x3Vice-*.zip"
+   ],
+   "place": [
+    {
+     "from": "x3Vice.dll",
+     "to": "mods"
+    },
+    {
+     "from": "x3viceStuff/Previews/**",
+     "to": "mods/x3viceStuff/Previews"
+    },
+    {
+     "from": "x3viceStuff/languages/*.json",
+     "to": "mods/x3viceStuff/languages"
+    },
+    {
+     "from": "x3viceStuff/scripts/*.ms",
+     "to": "mods/x3viceStuff/scripts"
+    },
+    {
+     "from": "x3viceStuff/*.json",
+     "to": "mods/x3viceStuff"
+    },
+    {
+     "from": "x3viceStuff/natives.txt",
+     "to": "mods/x3viceStuff"
+    },
+    {
+     "from": "x3viceStuff/signatures.txt",
+     "to": "mods/x3viceStuff"
+    }
+   ]
+  },
+  "6544bd1de474e995f06f146f7f066ddb2ce5cca1b9a275791c26b9d439658520": {
+   "manual": true,
+   "needs": [
+    "vicehook"
+   ]
+  },
+  "65f82b4fe0a1062687532a28ec3695c8a73926dd8a415de42708d4a8590eb63b": {
+   "needs": [
+    "vicehook"
+   ],
+   "assets": [
+    "RollClub-*-win64.zip"
+   ],
+   "place": [
+    {
+     "from": "RollClub.asi",
+     "to": "mods"
+    }
+   ]
+  },
+  "681079f7f8d71b08121ecdb2993da8b0e9a485769096a6cb9c66795c6df0b3ba": {
+   "assets": [
+    "Menyoo-DX12-*-Windows-x64.zip"
+   ],
+   "place": [
+    {
+     "from": "dxgi.dll",
+     "to": "mods",
+     "as": "MenyooDX12.dll"
+    },
+    {
+     "from": "menyooStuff/Cards/vehicles/**",
+     "to": "mods/menyooStuff/Cards/vehicles"
+    },
+    {
+     "from": "menyooStuff/Cards/weapons/**",
+     "to": "mods/menyooStuff/Cards/weapons"
+    },
+    {
+     "from": "menyooStuff/Cards/*.json",
+     "to": "mods/menyooStuff/Cards"
+    },
+    {
+     "from": "menyooStuff/languages/*.json",
+     "to": "mods/menyooStuff/languages"
+    },
+    {
+     "from": "menyooStuff/scripts/*.ms",
+     "to": "mods/menyooStuff/scripts"
+    },
+    {
+     "from": "menyooStuff/*.json",
+     "to": "mods/menyooStuff"
+    },
+    {
+     "from": "menyooStuff/*.ini",
+     "to": "mods/menyooStuff"
+    },
+    {
+     "from": "menyooStuff/version.txt",
+     "to": "mods/menyooStuff"
+    }
+   ]
+  },
+  "68e4ef84fe2727309acb677773a11af5d257d29783fde5fb7c11e1ea7d1da1fe": {
+   "assets": [
+    "mktrainervi.dll"
+   ],
+   "target": "mods"
+  },
+  "69bf4b919fda27ac6e9b66e8717290e8de7616ccd609ff77eed874b3ef8c7481": {
+   "needs": [
+    "vise"
+   ],
+   "assets": [
+    "unlock-doors-*.zip"
+   ],
+   "place": [
+    {
+     "from": "**/unlock_doors.luau",
+     "to": "scripts"
+    }
+   ]
+  },
+  "6bb8286d040060bb1b3c20990f144ad54c8547395452afe7a6353f6d91a0662c": {
+   "manual": true
+  },
+  "6c1e3f1456b11327e435d664a02260f8a48ceb27496fe698f0722983db313bdd": {
+   "manual": true,
+   "needs": [
+    "vicehook"
+   ]
+  },
+  "6c404211c34b1c2c2f431eb219a9739abbc5060c3fd83c3c8e1efac0b7f763a9": {
+   "manual": true,
+   "needs": [
+    "vise"
+   ]
+  },
+  "6c5b6a78538447a77c62c34753a6eeb71ce2f5b803f65c097ed78cf2693187a6": {
+   "manual": true,
+   "needs": [
+    "vise"
+   ]
+  },
+  "6c967922154e2a1ef742d1852fed734060f55cf9807d9999eea0fb4f67cc0a46": {
+   "manual": true,
+   "needs": [
+    "vicehook"
+   ]
+  },
+  "6e6de9f7b48277bcd7ccf6e205ca998e4d6c053315043e0021e2278f1a2a8bfd": {
+   "needs": [
+    "vise"
+   ],
+   "assets": [
+    "Extended-Trunk-Outfits-*.zip"
+   ],
+   "place": [
+    {
+     "from": "**/plugins/trunk_outfits.asi",
+     "to": "plugins"
+    },
+    {
+     "from": "**/plugins/trunk_outfits.txt",
+     "to": "plugins"
+    }
+   ],
+   "keep": [
+    "trunk_outfits.txt"
+   ]
+  },
+  "6f60f6992e45506463316165c71fa1c1eac99c4f94c2324e1f64dd501dd024ac": {
+   "assets": [
+    "Riptide-*-vodka.zip"
+   ],
+   "place": [
+    {
+     "from": "mods/Riptide.asi",
+     "to": "mods"
+    },
+    {
+     "from": "mods/ViceHook.dll",
+     "to": "mods"
+    },
+    {
+     "from": "mods/Riptide/*.png",
+     "to": "mods/Riptide"
+    },
+    {
+     "from": "mods/Riptide/*.txt",
+     "to": "mods/Riptide"
+    },
+    {
+     "from": "mods/Riptide/themes/*.json",
+     "to": "mods/Riptide/themes"
+    },
+    {
+     "from": "mods/Riptide/themes/*.ini",
+     "to": "mods/Riptide/themes"
+    },
+    {
+     "from": "mods/Riptide/locales/*.ini",
+     "to": "mods/Riptide/locales"
+    },
+    {
+     "from": "mods/Riptide/xmas/*.png",
+     "to": "mods/Riptide/xmas"
+    },
+    {
+     "from": "mods/Riptide/pricedown/**",
+     "to": "mods/Riptide/pricedown"
+    }
+   ],
+   "shared": [
+    "ViceHook.dll"
+   ],
+   "conflicts": [
+    "c64cd0d92204bd97166148a4fabd557c1e38b25629a20d383395f4c6b4973945",
+    "a004be6b77044d4ca6f6649d4aed356137fb449c53ae10ed99d87e0526363b11"
+   ]
+  },
+  "713815be7fb6b3752da31c883baad2c11649875a9b8caefd376addf32d3c943e": {
+   "manual": true,
+   "needs": [
+    "vicehook"
+   ]
+  },
+  "7192e31756c48e1f01f7e48d2f69c5d8df139ae51d9f4129a9d9e5be8925a077": {
+   "assets": [
+    "companion-pets-k9-v*.zip"
+   ],
+   "place": [
+    {
+     "from": "companion-pets.dll",
+     "to": "mods"
+    },
+    {
+     "from": "companion-pets.ini",
+     "to": "mods"
+    },
+    {
+     "from": "companion-pets/fonts/*.ttf",
+     "to": "mods/companion-pets/fonts"
+    }
+   ]
+  },
+  "71c358041f13306a735a3050a94e58596fe979651f57433715204878b57bd799": {
+   "needs": [
+    "vise"
+   ],
+   "assets": [
+    "ManualTransmission.*"
+   ],
+   "place": [
+    {
+     "from": "ManualTransmission.asi",
+     "to": "plugins"
+    },
+    {
+     "from": "ManualTransmission.ini",
+     "to": "plugins"
+    }
+   ]
+  },
+  "71c967238a12a3a3af5a285b040bd10d881a57ca5b3474f8f86bba5f1719c067": {
+   "manual": true,
+   "needs": [
+    "vise"
+   ]
+  },
+  "71d2be302fda94a2e6686e8b73f1c0d27f397a5ce187bf25e8021e11a11c2b81": {
+   "needs": [
+    "vise"
+   ],
+   "assets": [
+    "NativeTransmission-v*.zip"
+   ],
+   "place": [
+    {
+     "from": "NativeTransmission.asi",
+     "to": "plugins"
+    },
+    {
+     "from": "NativeTransmission.ini",
+     "to": "plugins"
+    }
+   ]
+  },
+  "721e8957c4bd18f2b17f4418caa7c61de297f4c86abd61e85b2ec2ad78210628": {
+   "needs": [
+    "vise"
+   ],
+   "assets": [
+    "More-Saved-Outfits-and-Rename-*.zip"
+   ],
+   "place": [
+    {
+     "from": "**/plugins/saved_outfits.asi",
+     "to": "plugins"
+    },
+    {
+     "from": "**/plugins/saved_outfits.txt",
+     "to": "plugins"
+    }
+   ],
+   "keep": [
+    "saved_outfits.txt"
+   ]
+  },
+  "7285ab071ec3088da47d95d6cd49373ceead7112060a5e1120f200de9f960e11": {
+   "needs": [
+    "vise"
+   ],
+   "assets": [
+    "example.zip"
+   ],
+   "place": [
+    {
+     "from": "example.luau",
+     "to": "scripts"
+    },
+    {
+     "from": "lib/*.luau",
+     "to": "scripts/lib"
+    },
+    {
+     "from": "media/*.png",
+     "to": "scripts/media"
+    }
+   ],
+   "shared": [
+    "phone_clone_pool.luau",
+    "phone_glyphs.luau",
+    "phone_glyphs.png",
+    "phone_px.png"
+   ]
+  },
+  "729ac8f498b3f7d76c4478d754ed76ee68109f24c70af9ca082c71faca4abba5": {
+   "assets": [
+    "Content-Filter-*.zip"
+   ],
+   "place": [
+    {
+     "from": "content-filter.dll",
+     "to": "mods"
+    }
+   ]
+  },
+  "73583b091253ed565df7a7682cdd1c2e9e88c9662cc8f7620f07ba1d0eb78356": {
+   "needs": [
+    "vicehook"
+   ],
+   "assets": [
+    "*Redline.asi"
+   ],
+   "target": "mods"
+  },
+  "74052fb174acabf98117e57d0744c4bf84720ef2e0501db24edd1a319457571b": {
+   "assets": [
+    "x3GPS-*.zip"
+   ],
+   "place": [
+    {
+     "from": "x3GPS.dll",
+     "to": "mods"
+    }
+   ]
+  },
+  "75ffa6adf8bc38be37d005398b9d8f5c1b30a9c52775f7ae24370d006b8bd26c": {
+   "needs": [
+    "vise"
+   ],
+   "assets": [
+    "Shrike-*.zip"
+   ],
+   "place": [
+    {
+     "from": "vise.mod.json",
+     "to": "runner/packages/shrike"
+    },
+    {
+     "from": "scripts/**",
+     "to": "runner/packages/shrike/scripts"
+    },
+    {
+     "from": "assets/**",
+     "to": "runner/packages/shrike/assets"
+    }
+   ]
+  },
+  "763d57a0cb3107c07f08f1ada25424071ad9fb3ae43f9d1b4d2b43ba6ff18b5a": {
+   "manual": true,
+   "needs": [
+    "vicehook"
+   ]
+  },
+  "77d1779905de638755d02abd472bc5901537e0a21996cdcc49f08fd794c7fa1b": {
+   "needs": [
+    "vise"
+   ],
+   "assets": [
+    "FlyingCars-*.zip"
+   ],
+   "place": [
+    {
+     "from": "bin/plugins/**",
+     "to": "plugins"
+    },
+    {
+     "from": "bin/scripts/FlyingCars.luau",
+     "to": "scripts"
+    }
+   ]
+  },
+  "792a69352919440c95c94e2c6e63ebfbd3414485fb7a295d98a0e7552ccba1ba": {
+   "needs": [
+    "vise"
+   ],
+   "assets": [
+    "Clerk-Shop-*.zip"
+   ],
+   "place": [
+    {
+     "from": "**/plugins/clerk_shop.asi",
+     "to": "plugins"
+    },
+    {
+     "from": "**/plugins/clerk_shop_racks.txt",
+     "to": "plugins"
+    },
+    {
+     "from": "**/scripts/clerk_shop.luau",
+     "to": "scripts"
+    }
+   ],
+   "keep": [
+    "clerk_shop_racks.txt"
+   ]
+  },
+  "7aa1919409513e73fee25ed2d5294e442e962a2afd665cbf910b5dbb26d1d05c": {
+   "manual": true
+  },
+  "7b3e3bd2ceea6567e6719122fb08a28a7c2bdd7403ec4bca8e235def20793307": {
+   "needs": [
+    "vise"
+   ],
+   "assets": [
+    "*HUSTLING-?.?.?.zip"
+   ],
+   "place": [
+    {
+     "from": "bin/plugins/drug-inv.asi",
+     "to": "plugins"
+    },
+    {
+     "from": "bin/scripts/**",
+     "to": "scripts"
+    }
+   ]
+  },
+  "7c0c719ed469ec2527f847fb9b7abe64bd59345f008130c49a0c33f0c701baf7": {
+   "needs": [
+    "vise"
+   ],
+   "assets": [
+    "SimpleCamera_*.zip"
+   ],
+   "place": [
+    {
+     "from": "*SE/SimpleCamera.asi",
+     "to": "plugins"
+    }
+   ]
+  },
+  "7c7c4011dff17386e07143939ead93e81f20f09ce53ba3cca56d04f6c9b10a74": {
+   "needs": [
+    "vise"
+   ],
+   "assets": [
+    "*_GasCanRefuel_*.zip"
+   ],
+   "place": [
+    {
+     "from": "**/GasCanRefuel.asi",
+     "to": "plugins"
+    }
+   ]
+  },
+  "7cc80f47c4ab9c7c15803c95d4194b267dfabbf0c91869d8e524b566a57194fb": {
+   "assets": [
+    "LarpFPV-v*-Windows-Larp-Vodka-x64.zip"
+   ],
+   "place": [
+    {
+     "from": "Larp/mods/LarpFPV.dll",
+     "to": "mods"
+    },
+    {
+     "from": "Larp/mods/LarpFPV/*.dll",
+     "to": "mods/LarpFPV"
+    },
+    {
+     "from": "Larp/mods/LarpFPV/mods/*",
+     "to": "mods/LarpFPV/mods"
+    },
+    {
+     "from": "Larp/mods/LarpFPV/wing/*",
+     "to": "mods/LarpFPV/wing"
+    }
+   ]
+  },
+  "7ce426e32c522769b6542a7a7be655d7b9edb47fb8daa4aaaa04584d4edd6ea5": {
+   "manual": true
+  },
+  "7d41878490ca106e1c304094d78731c2c59dd9ca41887b7c2aef745e5ea83761": {
+   "needs": [
+    "vise"
+   ],
+   "assets": [
+    "lightbar.luau"
+   ]
+  },
+  "7dd043307a19b7fb4458ba24e969439ff19f3ddd5b8dde88224c30b0d7ef9e22": {
+   "needs": [
+    "vicehook"
+   ],
+   "assets": [
+    "Sundial-*.zip"
+   ],
+   "place": [
+    {
+     "from": "**/Sundial.asi",
+     "to": "mods"
+    }
+   ]
+  },
+  "814e7067321532b1f4313725c428bcd8701462c31dd99c2680404b9ba84dd9c0": {
+   "needs": [
+    "vicehook"
+   ],
+   "assets": [
+    "*Pulse*.zip"
+   ],
+   "place": [
+    {
+     "from": "**/*.asi",
+     "to": "mods"
+    }
+   ]
+  },
+  "82f71461c294485beab4e2be402fbc370c26e2577f86a45f39eb0a2f44058abe": {
+   "needs": [
+    "vicehook"
+   ],
+   "assets": [
+    "PetMenu.*"
+   ],
+   "target": "mods"
+  },
+  "88033979c6beef87afd04f5f6e499fdef5fd5a0cda607b3e02d9ceb5ab6258ac": {
+   "needs": [
+    "vise"
+   ],
+   "assets": [
+    "Redline-*-FULL.zip"
+   ],
+   "place": [
+    {
+     "from": "plugins/**",
+     "to": "plugins"
+    },
+    {
+     "from": "scripts/**",
+     "to": "scripts"
+    }
+   ]
+  },
+  "88967b8155bd1ccf5e2313e010e0056c256aafc960f8226f9226299fea1b11a4": {
+   "needs": [
+    "vise"
+   ],
+   "assets": [
+    "VolumeTiers.asi"
+   ],
+   "target": "plugins"
+  },
+  "8a17c65c549cf4d3857145986410f4df386ca528d30349a5527750ee46c93448": {
+   "manual": true
+  },
+  "8a28c84a8172ce7ba009065d587a4c77daafceecf6b98c5f60e335dd2cacc4b6": {
+   "manual": true,
+   "needs": [
+    "vicehook"
+   ]
+  },
+  "8b3569598a81af09bcfdc9fd354d12bc7b298b3de36a9b0d8f876b7db9295b7d": {
+   "needs": [
+    "vicehook"
+   ],
+   "assets": [
+    "*NativeELS.asi"
+   ],
+   "place": [
+    {
+     "from": "*NativeELS.asi",
+     "to": "mods"
+    }
+   ]
+  },
+  "8b835284a4629b10bff6e3143110f28f27f11a1e0af584d381239976198c43e4": {
+   "needs": [
+    "vise"
+   ],
+   "assets": [
+    "Just-Quit-*.zip"
+   ],
+   "place": [
+    {
+     "from": "**/just-quit.asi",
+     "to": "plugins"
+    }
+   ]
+  },
+  "8cdd0763d90ee736c1904d670ef0b1f10a4c0e6a2e99c9dfd74513fccf707854": {
+   "needs": [
+    "vise"
+   ],
+   "assets": [
+    "*Crash-*-win64.zip"
+   ],
+   "place": [
+    {
+     "from": "*Crash.asi",
+     "to": "plugins"
+    },
+    {
+     "from": "*Crash.ini",
+     "to": "plugins"
+    }
+   ]
+  },
+  "8ee4a4cd28a7da0468f835526666e7a5049d9eb033b77f08afeb0a7d6825abb5": {
+   "needs": [
+    "vise"
+   ],
+   "assets": [
+    "vise-more-tiles.asi"
+   ],
+   "place": [
+    {
+     "from": "vise-more-tiles.asi",
+     "to": "plugins"
+    }
+   ]
+  },
+  "90025dd6007cf7a218dae98d39932ff5b2239d78b2272ca5fca67c909479eedc": {
+   "manual": true
+  },
+  "929a3f9daa049513c8af36bfedeaf5e279bfaf5fdad37e451c93e6d673d697ff": {
+   "needs": [
+    "vise"
+   ],
+   "assets": [
+    "EatMe-*.zip"
+   ],
+   "place": [
+    {
+     "from": "plugins/**",
+     "to": "plugins"
+    },
+    {
+     "from": "scripts/**",
+     "to": "scripts"
+    }
+   ]
+  },
+  "92ceedfc6d951e9d43c892a3c1d220fed8c002d474e56f5a84a790515c903870": {
+   "assets": [
+    "x3Inferno-*.zip"
+   ],
+   "place": [
+    {
+     "from": "x3Inferno.dll",
+     "to": "mods"
+    }
+   ]
+  },
+  "932929420697da3fd0bbdfb0de85efbd945dd998de02df0c33ca6f78359f7943": {
+   "needs": [
+    "vise"
+   ],
+   "assets": [
+    "Twelve-OClock-*.zip"
+   ],
+   "place": [
+    {
+     "from": "scripts/**",
+     "to": "scripts"
+    }
+   ]
+  },
+  "9361bdd1aeac1127db5d837070088223f99e67ed33b75d207238e95502df89f6": {
+   "needs": [
+    "vise"
+   ],
+   "assets": [
+    "Octane-*-*SE.zip"
+   ],
+   "place": [
+    {
+     "from": "plugins/**",
+     "to": "plugins"
+    }
+   ]
+  },
+  "96616bab21d733b4415f199dabcf192e2eb431fe3991a94f140d94afc30b1544": {
+   "manual": true,
+   "needs": [
+    "vise"
+   ]
+  },
+  "975a6e33b5ad28bfedb91a4ab44fbbee48750753030e21a01cd7feec4a48a3e4": {
+   "needs": [
+    "vise"
+   ],
+   "assets": [
+    "makeup-keeper.asi"
+   ],
+   "place": [
+    {
+     "from": "makeup-keeper.asi",
+     "to": "plugins"
+    }
+   ]
+  },
+  "9800c39b2ea36f5d0dd23ceedb6ac4bc2ddb94d2ffb169b88eb12f70b28b209e": {
+   "manual": true,
+   "needs": [
+    "vise"
+   ]
+  },
+  "98376394672aca79ade1fd3f72aee8425d2e01d30d4964f91f6d452370103cc0": {
+   "needs": [
+    "vise"
+   ],
+   "assets": [
+    "*-v*.zip"
+   ],
+   "place": [
+    {
+     "from": "payload/plugins/**",
+     "to": "plugins"
+    },
+    {
+     "from": "payload/scripts/**",
+     "to": "scripts"
+    }
+   ]
+  },
+  "9a4b2fb8a8a63744d00cbc2aa6e77b40577bcf81707ab6c8d7255b69a00baca6": {
+   "manual": true,
+   "needs": [
+    "vise"
+   ]
+  },
+  "9a89cf29e3df2735b0081cc952ac05d1a7d38e22c63539f644774ed4821026ff": {
+   "needs": [
+    "vise"
+   ],
+   "assets": [
+    "GpsArrows-v*.zip"
+   ],
+   "place": [
+    {
+     "from": "plugins/GpsArrows.asi",
+     "to": "plugins"
+    }
+   ]
+  },
+  "9cbe632d2887b9ce0f4031e909639b826773e44eadb51f329f69a72f249b8acd": {
+   "assets": [
+    "fp_drivecam.dll"
+   ],
+   "target": "mods"
+  },
+  "9d748abd06f762ed4e954fcd51d435fa830a89047ca9dc27d899754d023d0b4c": {
+   "needs": [
+    "vise",
+    "vicehook"
+   ],
+   "assets": [
+    "Retrace-*.zip"
+   ],
+   "place": [
+    {
+     "from": "**/Retrace.asi",
+     "to": "mods"
+    },
+    {
+     "from": "**/RetraceMap.asi",
+     "to": "plugins"
+    }
+   ]
+  },
+  "9ffc75074d38756a9cf8efd57ac49acc00ac1183dd58ed3287a55ec5d8a42bab": {
+   "assets": [
+    "Workshop*-Trainer-*-windows-x64.zip"
+   ],
+   "place": [
+    {
+     "from": "mods/WorkshopTrainer.asi",
+     "to": "mods"
+    },
+    {
+     "from": "mods/ViceHook.dll",
+     "to": "mods"
+    },
+    {
+     "from": "mods/WorkshopTrainer/lang/*.json",
+     "to": "mods/WorkshopTrainer/lang"
+    },
+    {
+     "from": "mods/WorkshopTrainer/themes/*.ini",
+     "to": "mods/WorkshopTrainer/themes"
+    },
+    {
+     "from": "mods/WorkshopTrainer/*.txt",
+     "to": "mods/WorkshopTrainer"
+    }
+   ],
+   "shared": [
+    "ViceHook.dll"
+   ]
+  },
+  "a004be6b77044d4ca6f6649d4aed356137fb449c53ae10ed99d87e0526363b11": {
+   "assets": [
+    "splitpath-kerosene-*-victory-darner.zip",
+    "splitpath-kerosene-*-larp.zip"
+   ],
+   "place": [
+    {
+     "from": "mods/splitpath-kerosene.asi",
+     "to": "mods"
+    },
+    {
+     "from": "mods/ViceHook.dll",
+     "to": "mods"
+    },
+    {
+     "from": "mods/splitpath-kerosene/*.png",
+     "to": "mods/splitpath-kerosene"
+    },
+    {
+     "from": "mods/splitpath-kerosene/*.txt",
+     "to": "mods/splitpath-kerosene"
+    },
+    {
+     "from": "mods/splitpath-kerosene/themes/*.ini",
+     "to": "mods/splitpath-kerosene/themes"
+    },
+    {
+     "from": "mods/splitpath-kerosene/locales/*.ini",
+     "to": "mods/splitpath-kerosene/locales"
+    },
+    {
+     "from": "mods/splitpath-kerosene/xmas/**",
+     "to": "mods/splitpath-kerosene/xmas"
+    },
+    {
+     "from": "mods/splitpath-kerosene/scripts/**",
+     "to": "mods/splitpath-kerosene/scripts"
+    },
+    {
+     "from": "mods/splitpath-kerosene/lua/**",
+     "to": "mods/splitpath-kerosene/lua"
+    },
+    {
+     "from": "mods/splitpath-kerosene/pricedown/**",
+     "to": "mods/splitpath-kerosene/pricedown"
+    }
+   ],
+   "shared": [
+    "ViceHook.dll"
+   ],
+   "conflicts": [
+    "c64cd0d92204bd97166148a4fabd557c1e38b25629a20d383395f4c6b4973945",
+    "6f60f6992e45506463316165c71fa1c1eac99c4f94c2324e1f64dd501dd024ac"
+   ]
+  },
+  "a1007bd77190a8b7e23edcf8e6414856971d148e69a1b13b2b74a1c10e21de0b": {
+   "needs": [
+    "vise"
+   ],
+   "assets": [
+    "Extras-Menu-*.zip"
+   ],
+   "place": [
+    {
+     "from": "**/extras_menu.asi",
+     "to": "plugins"
+    }
+   ]
+  },
+  "a10b5ea30b474cd91c78af8469ff27e2af974e4f59a59d4d930d6bc9706fc23e": {
+   "needs": [
+    "vicehook"
+   ],
+   "assets": [
+    "RealisticTrunks.asi"
+   ],
+   "target": "mods"
+  },
+  "a246455b1f684011d83dcc9c4ad07cd7fe877e135e9977914318120f68804a87": {
+   "manual": true,
+   "needs": [
+    "vise"
+   ]
+  },
+  "a3ca4a6a25b204642268ba140b0b1e558c1fea66c9279db59d688c5bead4d313": {
+   "manual": true,
+   "needs": [
+    "vicehook"
+   ]
+  },
+  "a4f082581c7404cf314d7be0f4ec08605ac22419c06fce9549862045052f3f60": {
+   "needs": [
+    "vise"
+   ],
+   "assets": [
+    "NativeQuit-*.zip"
+   ],
+   "place": [
+    {
+     "from": "NativeQuit.asi",
+     "to": "plugins"
+    },
+    {
+     "from": "NativeQuit.ini",
+     "to": "plugins"
+    }
+   ]
+  },
+  "a5e1167925327d96f2a1bf70f79a265d5fb4ba4e91aa610896157dc288f6eded": {
+   "needs": [
+    "vicehook"
+   ],
+   "assets": [
+    "Rampages-*-win64.zip"
+   ],
+   "place": [
+    {
+     "from": "Rampages.asi",
+     "to": "mods"
+    },
+    {
+     "from": "Rampages-Gold.wav",
+     "to": "mods"
+    },
+    {
+     "from": "Rampages.ini",
+     "to": "mods"
+    }
+   ]
+  },
+  "a7397252468b1c3ee8b88dcd45699c0d297a291598b5e61ec6313e78b816a3ef": {
+   "needs": [
+    "vise"
+   ],
+   "assets": [
+    "Patchbay-0.*.zip",
+    "Patchbay-1.*.zip"
+   ],
+   "place": [
+    {
+     "from": "plugins/**",
+     "to": "plugins"
+    },
+    {
+     "from": "scripts/**",
+     "to": "scripts"
+    }
+   ]
+  },
+  "a90da777dcf6fbc9d26abf85f6ff0dc66b1bb09ed5689af7913dfe4adf75f2d3": {
+   "needs": [
+    "vicehook"
+   ],
+   "assets": [
+    "HudMeters-*.zip"
+   ],
+   "place": [
+    {
+     "from": "HudMeters.asi",
+     "to": "mods"
+    },
+    {
+     "from": "HudMeters.manifest.ini",
+     "to": "mods"
+    },
+    {
+     "from": "HudMeters/icons-default/**",
+     "to": "mods/HudMeters/icons-default"
+    },
+    {
+     "from": "HudMeters/fonts/**",
+     "to": "mods/HudMeters/fonts"
+    }
+   ]
+  },
+  "aab7a572323e73a39bee04b474a598f0c94087aec73aa2a4d85fbe31b3a6e82b": {
+   "needs": [
+    "vise"
+   ],
+   "assets": [
+    "*-Sportsbook-*.zip"
+   ],
+   "place": [
+    {
+     "from": "scripts/**",
+     "to": "scripts"
+    }
+   ]
+  },
+  "aca5bf1eb26ac9792849c4eb00a94141b7b2b66854fdc7455561c90a98105266": {
+   "needs": [
+    "vise"
+   ],
+   "assets": [
+    "Better-ATMs-*.zip"
+   ],
+   "place": [
+    {
+     "from": "vise.mod.json",
+     "to": "runner/packages/atm_mod"
+    },
+    {
+     "from": "plugins/**",
+     "to": "runner/packages/atm_mod/plugins"
+    },
+    {
+     "from": "scripts/**",
+     "to": "runner/packages/atm_mod/scripts"
+    }
+   ]
+  },
+  "ae9807dc0e49b83442c2733eb3192a2e814c1051c92343b753ebdbff63e1da99": {
+   "assets": [
+    "Achievements.dll"
+   ],
+   "target": "mods",
+   "conflicts": [
+    "1efb6520f222239e4be527655ed9b12db6fecb53fffb473370535870df0b0b23"
+   ]
+  },
+  "b16ecbf0f677b4a379e6f07f4399689dd7df3d40c0d8374afcdbb82497d24a25": {
+   "assets": [
+    "*_wheel.dll"
+   ],
+   "target": "mods",
+   "conflicts": [
+    "e43b0121c49609834c0c5786b4927351324d4aab8705ed16c2deb8ad8357f549"
+   ]
+  },
+  "b1e3571d57f5e2b229f6111ef1253af7b137723927134b0aabcf46d857b54aed": {
+   "needs": [
+    "vise"
+   ],
+   "assets": [
+    "WhyRadio-*-win64.zip"
+   ],
+   "place": [
+    {
+     "from": "plugins/WhyRadio.asi",
+     "to": "plugins"
+    }
+   ],
+   "conflicts": [
+    "230161eb6179ef140625983824f6cb524bcfc075643d3875dc9f0652d14e1987",
+    "6c5b6a78538447a77c62c34753a6eeb71ce2f5b803f65c097ed78cf2693187a6"
+   ]
+  },
+  "b236190335dd290b0023ce9185e5c029ac32575a10ef87e33e5c6b2f004691f1": {
+   "needs": [
+    "vise"
+   ],
+   "assets": [
+    "GrooveAnywhere.asi"
+   ],
+   "target": "plugins"
+  },
+  "b2f1fd1f900f7306bf7d765f7756b7e75f818794f8896ae0ccdb7641549048fa": {
+   "needs": [
+    "vise"
+   ],
+   "assets": [
+    "larp-bot-*.zip"
+   ],
+   "place": [
+    {
+     "from": "tracker_hack.luau",
+     "to": "scripts"
+    },
+    {
+     "from": "larp_ram_addon.luau",
+     "to": "scripts"
+    },
+    {
+     "from": "tracker_hack/**",
+     "to": "scripts/tracker_hack"
+    },
+    {
+     "from": "lib/**",
+     "to": "scripts/lib"
+    }
+   ]
+  },
+  "b4ff9e4a39e4817b8cfbb5472d15d013050361273cfbb78336496a6b434c8b7c": {
+   "needs": [
+    "vise"
+   ],
+   "assets": [
+    "NoMoreForcedWalk-*.zip"
+   ],
+   "place": [
+    {
+     "from": "**/NoMoreForcedWalk.asi",
+     "to": "plugins"
+    }
+   ]
+  },
+  "b51008b5f1be20fb09a2ffc05948c3a14f718c409bf458b19a02f1a7675e0ffa": {
+   "needs": [
+    "vicehook"
+   ],
+   "assets": [
+    "CodeTap.asi"
+   ],
+   "target": "mods"
+  },
+  "b5e684c36cd7ffd4e55e19bf3045a93353104278097ac36986c9c541ddbddeb3": {
+   "manual": true,
+   "needs": [
+    "vise"
+   ]
+  },
+  "b64ed242eab19e7b57c6fe722addf67e9266e71fdc7113e5319ffd6699087a86": {
+   "assets": [
+    "*-Presence.dll"
+   ],
+   "target": "mods"
+  },
+  "b652e7bdc74300cccbdf240ca16fcb1d0f349b6e0d7c1f728a374d8a8083d568": {
+   "needs": [
+    "vise",
+    "vicehook"
+   ],
+   "assets": [
+    "FightClub-v*.zip"
+   ],
+   "place": [
+    {
+     "from": "FightClub.asi",
+     "to": "mods"
+    }
+   ]
+  },
+  "b67b9bf634c813948f6163eda8c6fdd9dd05500b9fc1c799075907a834cbfa33": {
+   "needs": [
+    "vise"
+   ],
+   "assets": [
+    "snake.zip"
+   ],
+   "place": [
+    {
+     "from": "serpent.luau",
+     "to": "scripts"
+    },
+    {
+     "from": "lib/*.luau",
+     "to": "scripts/lib"
+    },
+    {
+     "from": "media/*.png",
+     "to": "scripts/media"
+    }
+   ],
+   "shared": [
+    "phone_clone_pool.luau",
+    "phone_glyphs.luau",
+    "phone_glyphs.png",
+    "phone_px.png"
+   ]
+  },
+  "b7a411cdc2f2837ab62fee914a0afbd53b381378378b2483ef18d69df1070b8e": {
+   "needs": [
+    "vise"
+   ],
+   "assets": [
+    "PerfectAim-*.zip"
+   ],
+   "place": [
+    {
+     "from": "**/PerfectAim.asi",
+     "to": "plugins"
+    }
+   ]
+  },
+  "ba2c75259ed6f40dba75b8d525dd8394615dc6b66dd42a1d35173a31c5784fb7": {
+   "needs": [
+    "vicehook"
+   ],
+   "assets": [
+    "ProfessionalLock-*.zip"
+   ],
+   "place": [
+    {
+     "from": "**/ProfessionalLock.asi",
+     "to": "mods"
+    },
+    {
+     "from": "**/ProfessionalLock.ini",
+     "to": "mods"
+    }
+   ],
+   "keep": [
+    "ProfessionalLock.ini"
+   ]
+  },
+  "bcb3ee46e282baab75b425780fb61141a34eb63a492caa67b5401e92c3982d2e": {
+   "manual": true,
+   "needs": [
+    "vise"
+   ]
+  },
+  "bd4dec09a5a706b93f9500c272f71781be29201af58940e45cfa866af951b922": {
+   "manual": true,
+   "needs": [
+    "vicehook"
+   ]
+  },
+  "bd821267493cd4fb4fb01ec6856cc2c90c96c9e6cf4c665c23477defb61b97d0": {
+   "manual": true,
+   "needs": [
+    "vicehook"
+   ]
+  },
+  "bde2e6333bdafcae2d1af5c511d240b052e883d8362b6f68cbc6cddfb3a4a9a7": {
+   "needs": [
+    "vise"
+   ],
+   "assets": [
+    "nofilter.luau"
+   ],
+   "place": [
+    {
+     "from": "nofilter.luau",
+     "to": "scripts"
+    }
+   ]
+  },
+  "be30450f58f0a4990136678468e8a260ac9417c5fd0f264fbac3d7a2894d5ff9": {
+   "manual": true
+  },
+  "bed077eadd6fed28d761d489784b9d1cdacb3b840ee0f1a0d1d66e21ce54a9df": {
+   "needs": [
+    "vise"
+   ],
+   "assets": [
+    "Spider*-*.zip"
+   ],
+   "place": [
+    {
+     "from": "scripts/**",
+     "to": "scripts"
+    }
+   ]
+  },
+  "c1ab1b808d4de7241f49f7215a648466a9015b9da4090457a178a371e0717778": {
+   "manual": true,
+   "needs": [
+    "vicehook"
+   ]
+  },
+  "c30859e89c3394d3b7ed750a398d1632a72e9cb5903fabbd9c556054538cc631": {
+   "needs": [
+    "vise"
+   ],
+   "assets": [
+    "Persistent-Makeup-*.zip"
+   ],
+   "place": [
+    {
+     "from": "**/plugins/persistent_makeup.asi",
+     "to": "plugins"
+    }
+   ]
+  },
+  "c45db104ea42945139f300001da1f9cf412c3b2cd6cd1d5732fdd30d273cdc6a": {
+   "manual": true,
+   "needs": [
+    "vicehook"
+   ]
+  },
+  "c4f218291ef04bcfbe3165a73bccd914648af9c6b5a462a6aa9e42f71643f3a1": {
+   "manual": true,
+   "needs": [
+    "vise",
+    "vicehook"
+   ]
+  },
+  "c60458f3062abbfb5622b0c9ecc8af1afb1853813c24cacc0ff21c707a8d9452": {
+   "manual": true,
+   "needs": [
+    "vicehook"
+   ]
+  },
+  "c64cd0d92204bd97166148a4fabd557c1e38b25629a20d383395f4c6b4973945": {
+   "assets": [
+    "Kerosene-*-victory-darner.zip",
+    "Kerosene-*-larp.zip"
+   ],
+   "place": [
+    {
+     "from": "mods/Kerosene.asi",
+     "to": "mods"
+    },
+    {
+     "from": "mods/ViceHook.dll",
+     "to": "mods"
+    },
+    {
+     "from": "mods/Kerosene/*.png",
+     "to": "mods/Kerosene"
+    },
+    {
+     "from": "mods/Kerosene/*.txt",
+     "to": "mods/Kerosene"
+    },
+    {
+     "from": "mods/Kerosene/themes/*.ini",
+     "to": "mods/Kerosene/themes"
+    },
+    {
+     "from": "mods/Kerosene/themes/*.json",
+     "to": "mods/Kerosene/themes"
+    },
+    {
+     "from": "mods/Kerosene/locales/*.ini",
+     "to": "mods/Kerosene/locales"
+    },
+    {
+     "from": "mods/Kerosene/xmas/**",
+     "to": "mods/Kerosene/xmas"
+    }
+   ],
+   "shared": [
+    "ViceHook.dll"
+   ],
+   "conflicts": [
+    "a004be6b77044d4ca6f6649d4aed356137fb449c53ae10ed99d87e0526363b11",
+    "6f60f6992e45506463316165c71fa1c1eac99c4f94c2324e1f64dd501dd024ac"
+   ]
+  },
+  "c81a93d39d149c32341c7272987a4300a46bb38d2100e235442ee411f1b7251e": {
+   "needs": [
+    "vise"
+   ],
+   "assets": [
+    "Hair-Control-*.zip"
+   ],
+   "place": [
+    {
+     "from": "**/plugins/tie_up_hair.asi",
+     "to": "plugins"
+    },
+    {
+     "from": "**/plugins/tie_up_hair.txt",
+     "to": "plugins"
+    }
+   ],
+   "keep": [
+    "tie_up_hair.txt"
+   ]
+  },
+  "c82d74d17586d5e4be484f456cbf11f8f1b155733a4650cfe981f0eee7f9e4aa": {
+   "manual": true,
+   "needs": [
+    "vicehook"
+   ]
+  },
+  "c8a801183c0f2c1c0d9734cf373e87ff79a151a527dcbd44a2a77cf02f0b7cbb": {
+   "manual": true,
+   "needs": [
+    "vicehook"
+   ]
+  },
+  "c90fe9ed73715150d443b95788bfbb00af689442167d2a81cf6bc42385cd2fa1": {
+   "assets": [
+    "AutoJacketRestore.dll"
+   ],
+   "target": "mods"
+  },
+  "c94fa8fb86cf3f7e7385a6d52d6ed53a96db3a102a0287289e58fc99dba695d9": {
+   "manual": true,
+   "needs": [
+    "vise"
+   ]
+  },
+  "c967681322d0858f3cec32abbcf11e725dc0d43369edb2d8fa62ed5acdc7142a": {
+   "needs": [
+    "vise"
+   ],
+   "assets": [
+    "OpenVault-*.zip"
+   ],
+   "place": [
+    {
+     "from": "vault-open.asi",
+     "to": "plugins"
+    },
+    {
+     "from": "vault-open.ini",
+     "to": "plugins"
+    }
+   ]
+  },
+  "cab12cb3fd5e0180c39e92d60bfb24e578527d489f0525cefa623670a579130b": {
+   "needs": [
+    "vicehook"
+   ],
+   "assets": [
+    "IMZMapEditor-*.zip"
+   ],
+   "place": [
+    {
+     "from": "IMZMapEditor.asi",
+     "to": "mods"
+    },
+    {
+     "from": "IMZMapEditor/**",
+     "to": "mods/IMZMapEditor"
+    }
+   ]
+  },
+  "cb4391898cd2374e9dd614a45881bdb4f933a7d2bdfaba8d038e0e0ca4650996": {
+   "manual": true
+  },
+  "cbeed2429ff5b1ffc11350fdcd0d83b1be82bdf1ec19ea59aab78d7c23b8b3dd": {
+   "manual": true
+  },
+  "ccf8c31bb6f62311428ac14a6c4062edc7cc2892d805f79f5545a020012e5732": {
+   "needs": [
+    "vise"
+   ],
+   "assets": [
+    "VanIty-v*.zip"
+   ],
+   "place": [
+    {
+     "from": "plugins/VanIty.asi",
+     "to": "plugins"
+    },
+    {
+     "from": "plugins/VanIty/**",
+     "to": "plugins/VanIty"
+    }
+   ]
+  },
+  "ce4809cb18b3049388fcb61849e447b7a1a317dbab364ef4e8226e0cf25feca8": {
+   "assets": [
+    "*-SeaLevel.dll"
+   ],
+   "target": "mods"
+  },
+  "ce69f40bc2dffaab46569f97bd9777387537a03406ca6805304f93b38827c1fd": {
+   "needs": [
+    "vicehook"
+   ],
+   "assets": [
+    "Modesty-*-win64.zip"
+   ],
+   "place": [
+    {
+     "from": "**/Modesty.asi",
+     "to": "mods"
+    },
+    {
+     "from": "**/Modesty.ini",
+     "to": "mods"
+    }
+   ],
+   "keep": [
+    "Modesty.ini"
+   ]
+  },
+  "d12b054e13f9e17122392da7843f80b857b7dbea4441d362fb82be17cfc4b917": {
+   "needs": [
+    "vise"
+   ],
+   "assets": [
+    "FreeRadioFM-*.zip"
+   ],
+   "place": [
+    {
+     "from": "plugins/FreeRadioFM.asi",
+     "to": "plugins"
+    }
+   ]
+  },
+  "d1da6a7c56349d0515b0e304335edd751602b2fabcab38cedaef7952623bd46b": {
+   "needs": [
+    "vicehook"
+   ],
+   "assets": [
+    "RadioWheel-v*.?.zip",
+    "RadioWheel-v*.??.zip"
+   ],
+   "place": [
+    {
+     "from": "mods/RadioWheel.asi",
+     "to": "mods"
+    },
+    {
+     "from": "mods/RadioWheel/**",
+     "to": "mods/RadioWheel"
+    }
+   ]
+  },
+  "d9430d3bf5fcebd5a3fc7d652c624ec91adc5b12c1fc17b87c7fefa073e79232": {
+   "assets": [
+    "Di*ne.asi"
+   ],
+   "target": "mods",
+   "conflicts": [
+    "vicehook"
+   ]
+  },
+  "d99ce818823647726102024e1abca2cde3624c32285800c7f26aa86f7a461c96": {
+   "needs": [
+    "vise"
+   ],
+   "assets": [
+    "Taxi-*-v*.zip"
+   ],
+   "place": [
+    {
+     "from": "taxi-*-service.luau",
+     "to": "scripts"
+    },
+    {
+     "from": ".data/taxi-*-service.json",
+     "to": "scripts/.data"
+    },
+    {
+     "from": "taxi_us/**",
+     "to": "scripts/taxi_us"
+    },
+    {
+     "from": "taxi_living/**",
+     "to": "scripts/taxi_living"
+    },
+    {
+     "from": "taxi_fonts/*.ttf",
+     "to": "scripts/taxi_fonts"
+    }
+   ]
+  },
+  "d9b19b9fa42302cdf4dc01df5b1e859459e0e9670c31707967e503d47c0c8e36": {
+   "manual": true,
+   "needs": [
+    "vise"
+   ]
+  },
+  "db31ce162371aee415b2144b51b87479c2c295b43d79f431b8c3b717e00c7a80": {
+   "manual": true
+  },
+  "db7c49e55d92586f8f8267d5a0dc3e2756d0060ff7b0199a7b8054736f51102a": {
+   "needs": [
+    "vise"
+   ],
+   "assets": [
+    "*Mon-*-win64.zip"
+   ],
+   "place": [
+    {
+     "from": "*Mon.asi",
+     "to": "plugins"
+    }
+   ]
+  },
+  "dc86c4922a1b5cf5b494257e1ed6114609f61acaaf6b2f7dc4ab70fafbdc7475": {
+   "manual": true
+  },
+  "dc9c5915272796e7e0d0f7ac2033f20d8361a9ab1f55ebe4d605888245235b3b": {
+   "needs": [
+    "vise"
+   ],
+   "assets": [
+    "NoRelationship-*.?.zip",
+    "NoRelationship-*.??.zip"
+   ],
+   "place": [
+    {
+     "from": "scripts/no_relationship.luau",
+     "to": "scripts"
+    }
+   ],
+   "conflicts": [
+    "ff862e5cbcfccf9c410cbe6d3e300c962af5c224516781bc42d428f26052ae41"
+   ]
+  },
+  "de15874341f89b49ef82e55ac0596c0dcb5d150cbb45188f08d0f90437df40a4": {
+   "needs": [
+    "vise"
+   ],
+   "assets": [
+    "flamingo.luau"
+   ],
+   "place": [
+    {
+     "from": "flamingo.luau",
+     "to": "scripts"
+    }
+   ]
+  },
+  "e0405be2baa23e6bce668929fcecee6b9e0c3a0cbc07d2bf7448e0e9a30545af": {
+   "manual": true,
+   "needs": [
+    "vise"
+   ]
+  },
+  "e193ee0f0ca15d8dc192681f962f8cc75f01dd9c5a47c8c2673c10b5efaeabe4": {
+   "needs": [
+    "vise"
+   ],
+   "assets": [
+    "vault-sticky-bombs-*.zip"
+   ],
+   "place": [
+    {
+     "from": "vault_sticky.luau",
+     "to": "scripts"
+    },
+    {
+     "from": "vault_sticky/**",
+     "to": "scripts/vault_sticky"
+    }
+   ]
+  },
+  "e38ed9dcd382e93f07b83f19aed39553461ac149ea393e75cef57a4022e917a6": {
+   "manual": true,
+   "needs": [
+    "vise"
+   ]
+  },
+  "e3a411581c6e6bcc45b050b694234d096627734904ceae0b089744f939c1ff0a": {
+   "manual": true,
+   "needs": [
+    "vise"
+   ]
+  },
+  "e3cf88bdb3dd95abbd3160272628e44347da0dfaf42c587df9007c7f4d97e644": {
+   "assets": [
+    "*FPV-v*.zip"
+   ],
+   "place": [
+    {
+     "from": "Larp/mods/**",
+     "to": "mods"
+    }
+   ]
+  },
+  "e43b0121c49609834c0c5786b4927351324d4aab8705ed16c2deb8ad8357f549": {
+   "assets": [
+    "WheelFFB-*.zip"
+   ],
+   "place": [
+    {
+     "from": "WheelFFB.asi",
+     "to": "mods"
+    },
+    {
+     "from": "WheelFFB.ini",
+     "to": "mods"
+    }
+   ],
+   "conflicts": [
+    "b16ecbf0f677b4a379e6f07f4399689dd7df3d40c0d8374afcdbb82497d24a25"
+   ]
+  },
+  "e448ee7fee02b09e5ece9b9a1ceb23d220bcd0edd08fc2380b265c4c755dcd45": {
+   "manual": true,
+   "needs": [
+    "vicehook"
+   ]
+  },
+  "e5bee1e5cc9f32df86afbce947b11b0115d405220156a6415abde2e5d95eb30c": {
+   "manual": true,
+   "needs": [
+    "vise"
+   ]
+  },
+  "e6be454ac9a5dbe9e56c3cde180816734e701d2eafa9d3c5ef3ff47b05421b3a": {
+   "assets": [
+    "french-touch-*.zip"
+   ],
+   "place": [
+    {
+     "from": "mods/french-touch.dll",
+     "to": "mods"
+    },
+    {
+     "from": "mods/french-touch/**",
+     "to": "mods/french-touch"
+    }
+   ]
+  },
+  "e92f5d0295dca29b02f11f0503bca3aa0b2b109c6ef3937a4f6a3ed35e41b3bd": {
+   "needs": [
+    "vise"
+   ],
+   "assets": [
+    "HelpMe-*.zip"
+   ],
+   "place": [
+    {
+     "from": "helpme.luau",
+     "to": "scripts"
+    },
+    {
+     "from": "helpme/**",
+     "to": "scripts/helpme"
+    }
+   ]
+  },
+  "e9ddfd20134b617767b6b311841c9279dca7ab3f05897848db94d0140fa292cd": {
+   "needs": [
+    "vise"
+   ],
+   "assets": [
+    "NativeFirstPerson-v*.zip"
+   ],
+   "place": [
+    {
+     "from": "NativeFirstPerson.asi",
+     "to": "plugins"
+    },
+    {
+     "from": "NativeFirstPerson.ini",
+     "to": "plugins"
+    }
+   ]
+  },
+  "ea87974c881fab749a6d91083c49f9680e7f00a1cf855a4ba6d1ffef295aa806": {
+   "manual": true,
+   "needs": [
+    "vicehook"
+   ]
+  },
+  "eb1f57d06cee8b224964c84cea23551d2e0d73a9e3878e61fccebb6804d876d0": {
+   "assets": [
+    "GyroAim-*-win64.zip"
+   ],
+   "place": [
+    {
+     "from": "**/GyroAim.dll",
+     "to": "mods"
+    }
+   ],
+   "target": "mods"
+  },
+  "ec5174194bd19001617b4e0cf70e15296176f9024dd18f432ed16bc3c19098b7": {
+   "needs": [
+    "vise"
+   ],
+   "assets": [
+    "golden_hour_director.luau"
+   ],
+   "place": [
+    {
+     "from": "golden_hour_director.luau",
+     "to": "scripts"
+    }
+   ]
+  },
+  "ed50969d56ec7ef2c1808b9d77a9bb2a29f1b6d1c7dfdd36b90e6346e5d94ec0": {
+   "needs": [
+    "vise"
+   ],
+   "assets": [
+    "*-Air-*.zip"
+   ],
+   "place": [
+    {
+     "from": "scripts/**",
+     "to": "scripts"
+    }
+   ]
+  },
+  "f0a15c502991464e269de665783515a2267def26080f60c45d475d1900f4c43e": {
+   "needs": [
+    "vicehook"
+   ],
+   "assets": [
+    "TrainingRate-*.zip"
+   ],
+   "place": [
+    {
+     "from": "TrainingRate.asi",
+     "to": "mods"
+    },
+    {
+     "from": "TrainingRate.ini",
+     "to": "mods"
+    }
+   ],
+   "shared": [
+    "ViceHook.dll"
+   ]
+  },
+  "f1b17d6d142678b7a487f9b4ab22e21aed82d9ba6faae48ed73c91741afc1a7c": {
+   "needs": [
+    "vise"
+   ],
+   "assets": [
+    "NoHonor-*.?.zip",
+    "NoHonor-*.??.zip"
+   ],
+   "place": [
+    {
+     "from": "scripts/no_honor.luau",
+     "to": "scripts"
+    }
+   ],
+   "conflicts": [
+    "0b78c73d479e043a7ecce188089f186da2b2a9975aada9488d08373210794e7c"
+   ]
+  },
+  "f8c3ac8ea5f5a1c70b8254c751d09d5c429b626b8bef189bcc54f4ae48f3d243": {
+   "needs": [
+    "vise"
+   ],
+   "assets": [
+    "*Cam-*-win64.zip"
+   ],
+   "place": [
+    {
+     "from": "*Cam.asi",
+     "to": "plugins"
+    }
+   ]
+  },
+  "f93b112ed92c256628eff04872073cf127c76890c8aecfc9127e1330f078a9f0": {
+   "needs": [
+    "vise"
+   ],
+   "assets": [
+    "tcats-aio-v*.zip"
+   ],
+   "place": [
+    {
+     "from": "scripts/**",
+     "to": "scripts"
+    }
+   ],
+   "prerelease": true
+  },
+  "fa70c7649181ef54e1e7f88a5fbe39eda5ea64c9f41ed7a6e6eeb3fd322bad32": {
+   "needs": [
+    "vicehook"
+   ],
+   "assets": [
+    "MethDistribution-*.zip"
+   ],
+   "place": [
+    {
+     "from": "**/MethDistribution.asi",
+     "to": "mods"
+    },
+    {
+     "from": "**/MethDistribution.ini",
+     "to": "mods"
+    },
+    {
+     "from": "**/*.wav",
+     "to": "mods"
+    }
+   ],
+   "keep": [
+    "MethDistribution.ini"
+   ]
+  },
+  "fa96f6a6a731cced5c07093a22536212e5da805d7f6bb1cbdcefc3368b52ce1b": {
+   "assets": [
+    "*Patch.zip"
+   ],
+   "place": [
+    {
+     "from": "*Patch.dll",
+     "to": "mods"
+    }
+   ]
+  },
+  "fa9e6b4de4f46b288657bd09f2353180fa4483d446065b10057006e7f4406315": {
+   "manual": true,
+   "needs": [
+    "vise"
+   ]
+  },
+  "fcbdd18e1fd5cedcdab09311fe49e316edd6162e90d0b84bb38da1c90d7d0235": {
+   "needs": [
+    "vise"
+   ],
+   "assets": [
+    "CoilFSD-*.zip"
+   ],
+   "place": [
+    {
+     "from": "plugins/fsd-radar.asi",
+     "to": "plugins"
+    },
+    {
+     "from": "scripts/**",
+     "to": "scripts"
+    }
+   ]
+  },
+  "fdef0eb7b6965b0c3fb07bdc15908414b49aa17204cb006708564364e943b14d": {
+   "needs": [
+    "vise"
+   ],
+   "assets": [
+    "Mirror-Styles-*.zip"
+   ],
+   "place": [
+    {
+     "from": "**/plugins/mirror.asi",
+     "to": "plugins"
+    },
+    {
+     "from": "**/plugins/mirror.txt",
+     "to": "plugins"
+    },
+    {
+     "from": "**/scripts/mirror_tracker.luau",
+     "to": "scripts"
+    },
+    {
+     "from": "**/scripts/lib/mirror_candidates.luau",
+     "to": "scripts/lib"
+    }
+   ]
+  },
+  "ff18ad35da6c1e7bcb4578193c574f9a153860c0935ba62ca178d567ac3d8ce3": {
+   "needs": [
+    "vicehook"
+   ],
+   "assets": [
+    "PersistentCars-v*.zip"
+   ],
+   "place": [
+    {
+     "from": "mods/**",
+     "to": "mods"
+    }
+   ]
+  },
+  "ff4aa9aa3d8694e30f8f11d260e1ae15f36ea341d0574696b4ccdaa7a5d4ae34": {
+   "manual": true,
+   "needs": [
+    "vise"
+   ]
+  },
+  "ff862e5cbcfccf9c410cbe6d3e300c962af5c224516781bc42d428f26052ae41": {
+   "needs": [
+    "vise"
+   ],
+   "assets": [
+    "RelationshipEditor-*.?.zip",
+    "RelationshipEditor-*.??.zip"
+   ],
+   "place": [
+    {
+     "from": "scripts/relationship_editor.luau",
+     "to": "scripts"
+    }
+   ],
+   "conflicts": [
+    "dc9c5915272796e7e0d0f7ac2033f20d8361a9ab1f55ebe4d605888245235b3b"
+   ]
+  }
+ }
+}

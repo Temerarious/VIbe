@@ -1,0 +1,7 @@
+/target/
+/dist/
+/bin/
+/data/
+/data-series-s/
+/logs/
+*.pack
