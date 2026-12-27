@@ -95,5 +95,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create $env:GITHUB_REF_NAME dist/VIbe-Setup.exe dist/vibe-win64.zip dist/SHA256SUMS.txt --repo $env:GITHUB_REPOSITORY --verify-tag --title "VIbe $env:GITHUB_REF_NAME" --notes-file RELEASE_NOTES.md
+          $files = 'dist/VIbe-Setup.exe', 'dist/vibe-win64.zip', 'dist/SHA256SUMS.txt'
+          # A tag made on GitHub's releases page has its release already, in its author's words: only the files are added.
+          $made = gh release list --repo $env:GITHUB_REPOSITORY --limit 100 --json tagName --jq '.[].tagName'
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          if ($made -contains $env:GITHUB_REF_NAME) {
+            gh release upload $env:GITHUB_REF_NAME @files --repo $env:GITHUB_REPOSITORY --clobber
+          } else {
+            gh release create $env:GITHUB_REF_NAME @files --repo $env:GITHUB_REPOSITORY --verify-tag --title "VIbe $env:GITHUB_REF_NAME" --notes-file RELEASE_NOTES.md
+          }
           exit $LASTEXITCODE

@@ -1,4 +1,4 @@
-# VIbe 2.0
+# VIbe 2.0.1
 
 An independent compatibility layer for Windows and Direct3D 12, with its launcher.
 
@@ -12,7 +12,13 @@ An independent compatibility layer for Windows and Direct3D 12, with its launche
 
 The files are not signed, so Windows may show a warning. Every file is built on GitHub from the source of this tag.
 
-## What is new
+## What is new in 2.0.1
+
+- **15 live themes:** realistic moving scenes, drawn by code. They stand still while a game runs. An accent color of your own colors the scene too.
+- **Your own layout:** the main tabs on the left, at the top, on the right or at the bottom, with names or as icons only, and panels of glass, clear glass or solid. All of it is in Settings, under Launcher.
+- **New logo:** black obsidian with a red outline, in the launcher and in the counter (`F9`).
+
+## What came with 2.0
 
 - Everything is made on your PC from your own copy. Corrections of graphics programs are kept as differences only.
 - Reflections at the picture's full size, steadier ray traced shadows, and smoother edges on dirt and injuries.

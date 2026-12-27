@@ -1,5 +1,12 @@
 # Changelog
 
+## VIbe-2.0.1
+
+- 15 live themes: realistic moving scenes, drawn by code. They stand still while a game runs. An accent color of your own colors the scene too.
+- The launcher's main tabs can sit on the left, at the top, on the right or at the bottom, with names or as icons only.
+- The launcher's panels can be glass, clear glass or solid.
+- The VIbe logo is black obsidian with a red outline, in the launcher and in the counter (`F9`).
+
 ## VIbe-2.0
 
 - The PC program and every graphics program are made on the player's PC, out of their own copy. No part of a title is in this source or in a release.
