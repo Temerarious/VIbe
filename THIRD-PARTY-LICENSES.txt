@@ -2,6 +2,14 @@ Libraries in the programs of this port, and their licences.
 The port itself is GPL-3.0-or-later (LICENSE).
 
 ====================================================================================================
+FFmpeg   (LGPL-2.1-or-later)
+====================================================================================================
+
+The tables of the sound decoder (crates/VIbe-formats/src/xma/tables.rs) were converted from FFmpeg's
+libavcodec/wmaprodata.h. They are used here under the GPL-3.0-or-later (LICENSE), as that licence allows.
+Source: https://ffmpeg.org
+
+====================================================================================================
 anyhow 1.0.104   (MIT OR Apache-2.0)
 ====================================================================================================
 

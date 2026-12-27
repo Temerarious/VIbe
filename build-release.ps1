@@ -39,7 +39,7 @@ $base = Join-Path $all 'bases\vibe-2.0'
 New-Item -ItemType Directory -Force $base | Out-Null
 foreach ($name in 'VIbe-maker.exe', 'shadermaker.exe', 'VIbe_runtime.dll') { Copy-Item -ErrorAction Stop (Join-Path $Target "release\$name") $base }
 Copy-Item -ErrorAction Stop (Join-Path $Target 'launcher\release\VIbe-launcher.exe') $all
-foreach ($name in 'LICENSE', 'LEGAL.md', 'README.md', 'CREDITS.md', 'CHANGELOG.md', 'THIRD-PARTY-LICENSES.txt') { Copy-Item -ErrorAction Stop (Join-Path $PSScriptRoot $name) $all }
+foreach ($name in 'LICENSE', 'LEGAL.md', 'README.md', 'CHANGELOG.md', 'THIRD-PARTY-LICENSES.txt') { Copy-Item -ErrorAction Stop (Join-Path $PSScriptRoot $name) $all }
 
 $made = @(Join-Path $dist 'vibe-win64.zip')
 if (Test-Path $made[0]) { Remove-Item $made[0] }
