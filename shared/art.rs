@@ -1043,9 +1043,9 @@ fn brand_polys() -> (Vec<Vec<Pt>>, f32) {
     (polys, x + 2.0 * r + 10.0)
 }
 
-/// The VIbe mark in obsidian, about `height` pixels tall with its margin: a
-/// bevelled rim, faceted dark glass with a sheen, and fracture lines through
-/// it glowing red. On nothing: the launcher's bar and the game's picture show
+/// The VIbe mark in black obsidian, about `height` pixels tall with its
+/// margin: polished black glass with the curved chips obsidian breaks in, and
+/// a red outline around it, so it stands out on light and dark. On nothing: the launcher's bar and the game's picture show
 /// through around it.
 pub fn brand(height: f32) -> Canvas {
     let (polys, width) = brand_polys();
@@ -1061,38 +1061,43 @@ pub fn brand(height: f32) -> Canvas {
     let up = |y: f32| (bb - y) / (bb - bt);
     let (wf, hf) = (w_px as f32, h_px as f32);
     let mut c = Canvas::new(w_px, h_px);
-    c.paint(Some(&shift(&blur(&mask, h / 30.0), 0.0, h / 40.0)), None, 0.55, |_, _| [0.0, 0.0, 0.0, 1.0]);
-    // A faint ember aura, so the dark glass reads on dark and red alike.
-    c.paint(Some(&blur(&mask, h / 14.0)), None, 0.18, |_, _| rgba(0xff3030, 1.0));
-    let rim: &Stops = &[(0.0, 0xcfc8e2, 1.0), (0.5, 0x4a4556, 1.0), (1.0, 0x16141a, 1.0)];
-    c.paint(Some(&dilate(&mask, (h / 110.0).max(1.0))), None, 1.0, |_, y| ramp(rim, up(y)));
-    let face: &Stops = &[(0.0, 0x1d1b22, 1.0), (0.55, 0x0a090c, 1.0), (1.0, 0x000000, 1.0)];
+    // The outline, and the dark line that parts it from the glass.
+    let line_w = (h / 29.0).max(1.0);
+    let outline = dilate(&mask, line_w);
+    c.paint(Some(&shift(&blur(&outline, h / 30.0), 0.0, h / 40.0)), None, 0.6, |_, _| [0.0, 0.0, 0.0, 1.0]);
+    c.paint(Some(&blur(&outline, h / 16.0)), None, 0.35, |_, _| rgba(0xff1c24, 1.0));
+    let red: &Stops = &[(0.0, 0xa80812, 1.0), (0.5, 0xe8141f, 1.0), (1.0, 0xff4a4a, 1.0)];
+    c.paint(Some(&outline), None, 1.0, |_, y| ramp(red, up(y)));
+    c.paint(Some(&dilate(&mask, line_w * 0.3)), None, 1.0, |_, _| rgba(0x120103, 1.0));
+    let face: &Stops = &[(0.0, 0x050506, 1.0), (0.5, 0x0b0b0e, 1.0), (1.0, 0x1b1b21, 1.0)];
     c.paint(Some(&mask), None, 1.0, |_, y| ramp(face, up(y)));
     let mut rng = Rng::new(0x5642_6265);
-    for _ in 0..12 {
-        let (x0, y0) = (rng.range(0.0, width), rng.range(0.0, 710.0));
-        let quad: Vec<Pt> = (0..4).map(|_| to_px((x0 + rng.range(-180.0, 180.0), y0 + rng.range(-220.0, 220.0)))).collect();
-        let shade = [0x1c1a22, 0x060608, 0x141218, 0x0d0c10, 0x050507][rng.below(5)];
-        c.paint(Some(&fill(&[quad], w_px, h_px)), Some(&mask), 0.85, |_, _| rgba(shade, 1.0));
+    // The chips: round shells, each lit along one side, as volcanic glass
+    // breaks, with finer ripples inside.
+    for _ in 0..22 {
+        let at = (rng.range(0.0, width), rng.range(0.0, 720.0));
+        let (r, turn) = (rng.range(90.0, 230.0), rng.range(0.0, std::f32::consts::TAU));
+        let shell = fill(&[ellipse(to_px(at), r * scale, r * scale * rng.range(0.55, 0.9), turn)], w_px, h_px);
+        let (sx, sy) = (turn.cos(), turn.sin());
+        let (cx, cy) = to_px(at);
+        let reach = r * scale;
+        let light = rng.range(0.2, 0.62);
+        c.paint(Some(&shell), Some(&mask), 1.0, |x, y| {
+            let along = ((x - cx) * sx + (y - cy) * sy) / reach;
+            let ripple = 0.75 + 0.25 * (along * 26.0).sin();
+            let lit = (along.clamp(0.0, 1.0)).powf(1.6) * light * ripple;
+            [0.72 * lit, 0.74 * lit, 0.86 * lit, 0.35 + 0.4 * along.clamp(0.0, 1.0)]
+        });
     }
-    c.paint(None, Some(&mask), 1.0, |x, y| ramp(IRID_WORD, (x / wf + y / hf) / 2.0));
-    // The fracture lines: each runs from the top down through the letters,
-    // turning once, with a short branch.
-    let mut cracks = Vec::new();
-    let thin = (10.0 * scale).max(1.0);
-    for i in 0..7 {
-        let x0 = width * (i as f32 + rng.range(0.1, 0.9)) / 7.0;
-        let a = (x0, 760.0);
-        let b = (x0 + rng.range(-140.0, 140.0), rng.range(280.0, 480.0));
-        let d = (b.0 + rng.range(-160.0, 160.0), -40.0);
-        cracks.push(line(to_px(a), to_px(b), thin));
-        cracks.push(line(to_px(b), to_px(d), thin));
-        let e = (b.0 + rng.range(-200.0, 200.0), b.1 + rng.range(-200.0, 120.0));
-        cracks.push(line(to_px(b), to_px(e), thin * 0.7));
-    }
-    glow_lines(&mut c, &fill(&cracks, w_px, h_px), &mask, (h / 32.0).max(1.0), 1.0);
-    let band = (hf * 0.25, hf * 0.25 + (h / 60.0).max(1.5));
-    let streak = fill(&[vec![(0.0, band.0), (wf, band.0), (wf, band.1), (0.0, band.1)]], w_px, h_px);
-    c.paint(Some(&blur(&streak, (h / 50.0).max(0.8))), Some(&mask), 0.1, |_, _| rgba(0xe8e2f4, 1.0));
+    // The polish: a bright window along the top and a thin lit upper edge.
+    let gloss = shift(&mask, h / 90.0, h / 60.0);
+    let edge = Mask { a: mask.a.iter().zip(&gloss.a).map(|(m, g)| (m - g).max(0.0)).collect(), ..mask.clone() };
+    c.paint(Some(&edge), Some(&mask), 0.75, |_, _| rgba(0xe6e8f4, 1.0));
+    let (y0, y1) = (hf * 0.2, hf * 0.44);
+    let sweep = fill(&[vec![(0.0, y0), (wf, y0 - hf * 0.1), (wf, y1 - hf * 0.16), (0.0, y1)]], w_px, h_px);
+    c.paint(Some(&blur(&sweep, (h / 70.0).max(0.6))), Some(&mask), 0.2, |_, y| {
+        let t = ((y1 - y) / (y1 - y0)).clamp(0.0, 1.0);
+        [0.86, 0.88, 1.0, t]
+    });
     c
 }

@@ -102,6 +102,8 @@ import './tools.css'
 import { Storage } from './storage'
 import { Tools, avatar, type ToolsView } from './tools'
 import { startBackground } from './background'
+import { FIRST_LIVE_SCENE } from './scenes'
+import { isSideways, PANEL_LOOKS, readLayout, TAB_STYLES, tabSides, writeLayout, type Layout } from './layout'
 import { startPad } from './pad'
 import { vibeIcons } from './vibeIcons'
 import { PerfHistory, drawGraphs, graphsHtml, parseUsage } from './perfGraphs'
@@ -923,6 +925,8 @@ function updatePaletteTrigger(): void {
 }
 
 function updateChrome(): void {
+  // While the game runs, the live scenes stand still (background.ts).
+  document.documentElement.dataset.playing = String(!!process?.active && process.kind === 'play')
   for (const btn of document.querySelectorAll<HTMLButtonElement>('.rail-nav [role="tab"][data-tab]')) {
     const selected = btn.dataset.tab === navTab()
     btn.setAttribute('aria-selected', String(selected))
@@ -1905,7 +1909,7 @@ function renderAppearanceSection(): string {
   const custom = hasCustomTokenOverrides(config.theme)
   const preset = getPreset(active)
   const resolved = resolveEffectiveTokens(config.theme)
-  const chips = PALETTE_PRESETS.map(p => {
+  const chips = (live: boolean) => PALETTE_PRESETS.filter(p => (p.background >= FIRST_LIVE_SCENE) === live).map(p => {
     const pressed = p.id === active && !custom
     return `<button type="button" class="theme-chip" data-preset="${p.id}" aria-pressed="${pressed}" title="${tx(p.tagline)}">
       <span class="theme-chip-dots" aria-hidden="true">
@@ -1951,12 +1955,50 @@ function renderAppearanceSection(): string {
         <div class="setting-row">
           <div class="setting-info">
             <div class="setting-label-row">
+              <span class="setting-label">${esc(t('Tab position'))}</span>
+            </div>
+            <p class="setting-desc">${esc(t('Where the main tabs sit around the page.'))}</p>
+          </div>
+          <div class="setting-control-cell">${renderChoices('layout', 'tabs', 'Tab position', readLayout().tabs, tabSides(document.documentElement.dir === 'rtl'))}</div>
+        </div>
+        <div class="setting-row">
+          <div class="setting-info">
+            <div class="setting-label-row">
+              <span class="setting-label">${esc(t('Tab style'))}</span>
+            </div>
+            <p class="setting-desc">${esc(t('Icons alone leave more room for the page.'))}</p>
+          </div>
+          <div class="setting-control-cell">${renderChoices('layout', 'style', 'Tab style', readLayout().style, TAB_STYLES)}</div>
+        </div>
+        <div class="setting-row">
+          <div class="setting-info">
+            <div class="setting-label-row">
+              <span class="setting-label">${esc(t('Panels'))}</span>
+            </div>
+            <p class="setting-desc">${esc(t('How much of the scene shows through the panels.'))}</p>
+          </div>
+          <div class="setting-control-cell">${renderChoices('layout', 'panels', 'Panels', readLayout().panels, PANEL_LOOKS)}</div>
+        </div>
+        <div class="setting-row">
+          <div class="setting-info">
+            <div class="setting-label-row">
               <span class="setting-label">${esc(t('Color Theme'))}</span>
             </div>
             <p class="setting-desc">${esc(t('Changes colors in the launcher and game overlays.'))}</p>
           </div>
           <div class="setting-control-cell">
-            <div class="theme-presets-inline" role="group" aria-label="${tx('Color Theme')}">${chips}</div>
+            <div class="theme-presets-inline" role="group" aria-label="${tx('Color Theme')}">${chips(false)}</div>
+          </div>
+        </div>
+        <div class="setting-row">
+          <div class="setting-info">
+            <div class="setting-label-row">
+              <span class="setting-label">${esc(t('Live themes'))}</span>
+            </div>
+            <p class="setting-desc">${esc(t('Realistic moving scenes. They stand still while a game runs. An accent of your own colors the scene too.'))}</p>
+          </div>
+          <div class="setting-control-cell">
+            <div class="theme-presets-inline" role="group" aria-label="${tx('Live themes')}">${chips(true)}</div>
           </div>
         </div>
         <div class="setting-row">
@@ -2942,7 +2984,7 @@ function drawPaletteDrawer(): void {
   const custom = hasCustomTokenOverrides(config.theme)
   const resolved = resolveEffectiveTokens(config.theme)
 
-  const presetsHtml = PALETTE_PRESETS.map(preset => {
+  const presetsHtml = (live: boolean) => PALETTE_PRESETS.filter(p => (p.background >= FIRST_LIVE_SCENE) === live).map(preset => {
     const isPressed = preset.id === activePreset && !custom
     return `
       <button type="button" class="preset-card" id="preset-${preset.id}" data-preset="${preset.id}" aria-pressed="${isPressed}">
@@ -2987,7 +3029,9 @@ function drawPaletteDrawer(): void {
   replaceContent(body, `
     <div>
       <div class="drawer-section-label">${tx('Color Presets')}</div>
-      <div class="preset-list">${presetsHtml}</div>
+      <div class="preset-list">${presetsHtml(false)}</div>
+      <div class="drawer-section-label drawer-section-more">${tx('Live themes')}</div>
+      <div class="preset-list">${presetsHtml(true)}</div>
     </div>
     <div>
       <div class="drawer-section-label">${tx('Quick Swatches')}</div>
@@ -4570,6 +4614,17 @@ function wireEvents(): void {
         }
         await applyUiScale()
         return
+      } else if (button.dataset.layout) {
+        const key = button.dataset.layoutKey as keyof Layout
+        writeLayout({ [key]: button.dataset.layout })
+        for (const b of document.querySelectorAll<HTMLButtonElement>(`[data-layout-key="${key}"]`)) {
+          const selected = b.dataset.layout === readLayout()[key]
+          b.setAttribute('aria-checked', String(selected))
+          b.tabIndex = selected ? 0 : -1
+        }
+        applyLayout()
+        applyThemeToDocument(config.theme)
+        return
       } else if (button.dataset.kbCancel) {
         capturingBind = null
         drawSettingsTabContent()
@@ -5020,6 +5075,25 @@ async function applyUiScale(): Promise<void> {
   }
 }
 
+/** Puts the main tabs where the layout has them, in the order they are read. */
+function applyLayout(): void {
+  const { tabs, style, panels } = readLayout()
+  const root = document.documentElement.dataset
+  root.tabs = tabs
+  root.tabStyle = style
+  root.panels = panels
+  const shell = document.querySelector<HTMLElement>('.shell')
+  const rail = shell?.querySelector<HTMLElement>('.rail')
+  if (!shell || !rail) return
+  // Before or after the page, so Tab goes through the window in its order.
+  const first = tabs === 'left' || tabs === 'top'
+  if ((shell.firstElementChild === rail) !== first) {
+    if (first) shell.prepend(rail)
+    else shell.append(rail)
+  }
+  rail.querySelector('.rail-nav')?.setAttribute('aria-orientation', isSideways(tabs) ? 'horizontal' : 'vertical')
+}
+
 function renderUiScaleControl(): string {
   const current = readUiScale()
   return renderChoices('ui-scale', 'size', 'Interface size', current, UI_SCALE_CHOICES.map(([value, label]) => ({ value, label })))
@@ -5143,6 +5217,7 @@ function mountShell(): void {
         <button type="button" class="btn sm primary" data-action="palette-copy">${icons.copy}<span>${tx('Copy CSS Tokens')}</span></button>
       </div>
     </aside>`
+  applyLayout()
 }
 
 async function changeLanguage(value: string): Promise<void> {

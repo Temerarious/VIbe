@@ -135,6 +135,8 @@ body,
   inset: 0;
   width: 100%;
   height: 100%;
+  /* Dimmed, so the black mark and its red outline stand out on any scene. */
+  filter: brightness(0.6) saturate(0.85);
 }
 
 .brand-mark {
@@ -616,3 +618,263 @@ body,
   color: var(--fg-subtle);
 }
 
+
+/* ---------------------------------------------------------------------------
+ * Layout (layout.ts): the main tabs on the left, right, top or bottom, with
+ * names or as icons only. The rail's place in the page moves with it.
+ * ------------------------------------------------------------------------ */
+/* The bars around the page: tinted, so their text reads over a bright scene. */
+.rail,
+.actionbar {
+  background: color-mix(in srgb, var(--bg-solid) var(--bar, 62%), transparent);
+}
+
+html[data-panels="clear"] {
+  --bar: 44%;
+}
+
+html[data-panels="solid"] {
+  --bar: 100%;
+}
+
+html[data-tabs="right"] .shell {
+  grid-template-columns: minmax(0, 1fr) var(--rail-width);
+}
+
+html[data-tabs="top"] .shell,
+html[data-tabs="bottom"] .shell {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+html[data-tabs="top"] .shell {
+  grid-template-rows: auto minmax(0, 1fr);
+}
+
+html[data-tabs="bottom"] .shell {
+  grid-template-rows: minmax(0, 1fr) auto;
+}
+
+html:is([data-tabs="top"], [data-tabs="bottom"]) .rail {
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: 66px;
+  padding: 0 14px;
+  overflow: hidden;
+}
+
+html[data-tabs="top"] .rail {
+  box-shadow: inset 0 -1px 0 var(--line);
+}
+
+html[data-tabs="bottom"] .rail {
+  box-shadow: inset 0 1px 0 var(--line);
+}
+
+html:is([data-tabs="top"], [data-tabs="bottom"]) {
+  .brand-banner {
+    width: 116px;
+    height: 48px;
+    margin: 0;
+    border-radius: 10px;
+  }
+
+  .brand-mark {
+    max-height: 48px;
+    filter: none;
+  }
+
+  .rail-nav {
+    flex: 1 1 auto;
+    flex-direction: row;
+    justify-content: center;
+    gap: 4px;
+    min-width: 0;
+  }
+
+  /* The name under its icon, on two lines where a language needs them. */
+  .nav-item {
+    flex-direction: column;
+    justify-content: center;
+    width: auto;
+    min-width: 76px;
+    max-width: 124px;
+    height: 56px;
+    min-height: 0;
+    flex: 0 1 auto;
+    padding: 0 8px;
+    gap: 3px;
+  }
+
+  .nav-item > svg {
+    width: 20px;
+    height: 20px;
+  }
+
+  .nav-item .nav-label {
+    flex: none;
+    max-width: 100%;
+    font-size: 11.5px;
+    line-height: 1.12;
+    text-align: center;
+    white-space: normal;
+    overflow: visible;
+    overflow-wrap: anywhere;
+  }
+
+  .nav-meta {
+    position: absolute;
+    inset-block-start: 3px;
+    inset-inline-end: 6px;
+  }
+
+  .rail-profile-badge {
+    margin: 0;
+    padding: 5px 8px;
+    width: 128px;
+    gap: 1px;
+  }
+
+  .rail-footer {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    flex: none;
+    gap: 8px;
+    margin: 0;
+  }
+
+  .rail-meta {
+    display: none;
+  }
+
+  .rail-power-label,
+  .pad-status-text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .pad-status,
+  .rail-power-row {
+    margin: 0;
+  }
+
+  .rail-power,
+  .rail-fullscreen {
+    flex: none;
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    justify-content: center;
+  }
+}
+
+/* Icons only. The names stay for screen readers and as tooltips. */
+html[data-tab-style="icons"] {
+  .nav-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .nav-item {
+    justify-content: center;
+  }
+
+  .nav-item > svg {
+    width: 21px;
+    height: 21px;
+  }
+
+  .nav-meta {
+    position: absolute;
+    inset-block-start: 3px;
+    inset-inline-end: 4px;
+  }
+}
+
+html[data-tab-style="icons"]:is([data-tabs="left"], [data-tabs="right"]) {
+  --rail-width: 88px;
+
+  .rail {
+    padding-inline: 10px;
+  }
+
+  .brand-banner {
+    height: 52px;
+    border-radius: 10px;
+  }
+
+  .brand-mark {
+    max-width: 62px;
+  }
+
+  .rail-profile-label,
+  .rail-meta {
+    display: none;
+  }
+
+  .rail-profile-badge {
+    margin: 0;
+    padding: 3px 4px;
+  }
+
+  .rail-profile-row > :not(.rail-profile-select-wrap) {
+    display: none;
+  }
+
+  .rail-profile-select {
+    font-size: 11.5px;
+    padding-right: 15px;
+  }
+
+  .rail-power-label,
+  .pad-status-text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .rail-nav {
+    margin-top: 10px;
+  }
+
+  .pad-status {
+    justify-content: center;
+  }
+
+  .rail-power-row {
+    flex-direction: column;
+    align-items: center;
+  }
+
+  .rail-power,
+  .rail-fullscreen {
+    flex: none;
+    width: 44px;
+    height: 40px;
+    padding: 0;
+    justify-content: center;
+  }
+}
+
+html[data-tab-style="icons"]:is([data-tabs="top"], [data-tabs="bottom"]) .nav-item {
+  width: 58px;
+  min-width: 0;
+}
+
+.drawer-section-more {
+  margin-top: 18px;
+}
+
+.setting-control-cell > .theme-presets-inline {
+  max-width: 560px;
+}

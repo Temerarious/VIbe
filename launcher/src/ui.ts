@@ -22,7 +22,7 @@ export function renderSwitch(kind: SwitchKind, key: string, label: string, check
   </span>`
 }
 
-type ChoiceKind = 'setting' | 'option' | 'kb-prompts' | 'kb-autocenter' | 'kb-sprint' | 'ui-scale' | 'log-filter'
+type ChoiceKind = 'setting' | 'option' | 'kb-prompts' | 'kb-autocenter' | 'kb-sprint' | 'ui-scale' | 'log-filter' | 'layout'
 
 export function renderChoices(
   kind: ChoiceKind,
@@ -39,7 +39,7 @@ export function renderChoices(
     const value = esc(opt.value)
     const binding = kind === 'setting' || kind === 'option'
       ? `data-seg-kind="${kind}" data-seg-key="${esc(key)}" data-seg-value="${value}"`
-      : `data-${kind}="${value}"`
+      : `data-${kind}="${value}"${kind === 'layout' ? ` data-layout-key="${esc(key)}"` : ''}`
     const title = opt.title ? ` title="${esc(t(opt.title))}"` : ''
     const count = opt.count == null ? '' : `<span class="filter-pill-count" id="log-count-${value}">${opt.count}</span>`
     return `<button type="button" class="seg-btn" role="radio" id="${kind}-${esc(key)}-${index}" ${binding}

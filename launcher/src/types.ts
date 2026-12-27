@@ -25,6 +25,9 @@ export type LogFilter = 'all' | 'game' | 'shaders'
 export type PresetId =
   | 'night-coast' | 'aurora' | 'ember' | 'deep-ocean' | 'neon-grid'
   | 'forest-mist' | 'carbon' | 'sakura-dusk' | 'glacier' | 'solar-flare'
+  | 'moonlit-sea' | 'storm-front' | 'hearth-fire' | 'nebula' | 'rain-on-glass'
+  | 'lava-flow' | 'golden-dunes' | 'liquid-chrome' | 'firefly-meadow' | 'coral-reef'
+  | 'crystal-cave' | 'black-marble' | 'copper-circuit' | 'ink-smoke' | 'above-the-clouds'
 export type BackendPresetId = 'ember' | 'obsidian' | 'paper' | 'zinc' | 'chalk'
 
 export interface Paths {

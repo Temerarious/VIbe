@@ -1,7 +1,9 @@
 // The scene behind the launcher's pages, one per theme (palette.ts
 // `background`): drawn by code, so the launcher ships no pictures. Ported
 // from the egui launcher's theme backgrounds; they drift slowly and stay dark
-// so text in front reads.
+// so text in front reads. The live scenes (from 10 on) are in scenes.ts.
+
+import { drawLiveScene, FIRST_LIVE_SCENE } from './scenes'
 
 type RGB = [number, number, number]
 
@@ -360,13 +362,35 @@ function draw(s: Scene, index: number): void {
   gradient(s, h * 0.88, h, [[0, rgb(0, 0, 0), 0], [1, rgb(0, 0, 0), 0.35]])
 }
 
+/** The accent of the user's own that colours a live scene, if there is one. */
+function tint(): RGB | null {
+  const hex = document.documentElement.dataset.tint ?? ''
+  if (!/^#[0-9a-f]{6}$/i.test(hex)) return null
+  return [1, 3, 5].map(i => Number.parseInt(hex.slice(i, i + 2), 16)) as RGB
+}
+
+/** A live scene, over the whole of `s`; the plain first scene without WebGL. */
+function drawLive(s: Scene, index: number): HTMLCanvasElement | null {
+  const accent = tint()
+  const picture = drawLiveScene(index, s.w, s.h, s.t, accent ?? [0, 0, 0], accent ? 0.7 : 0)
+  if (!picture) {
+    draw(s, 0)
+    return null
+  }
+  s.g.imageSmoothingQuality = 'high'
+  s.g.drawImage(picture, 0, 0, s.w, s.h)
+  gradient(s, 0, s.h * 0.12, [[0, rgb(0, 0, 0), 0.35], [1, rgb(0, 0, 0), 0]])
+  gradient(s, s.h * 0.88, s.h, [[0, rgb(0, 0, 0), 0], [1, rgb(0, 0, 0), 0.35]])
+  return picture
+}
+
 /**
  * The same scene as a banner (the egui launcher's `paint_banner`): drawn for
  * a taller rect and shown through the strip, so it keeps its proportions; the
  * strip shows the band where most scenes have their horizon (about 55 % to
  * 85 % down).
  */
-function drawBanner(canvas: HTMLCanvasElement, index: number, t: number, ratio: number): void {
+function drawBanner(canvas: HTMLCanvasElement, index: number, t: number, ratio: number, live: HTMLCanvasElement | null): void {
   const w = canvas.clientWidth
   const h = canvas.clientHeight
   if (w === 0 || h === 0) return
@@ -379,6 +403,13 @@ function drawBanner(canvas: HTMLCanvasElement, index: number, t: number, ratio: 
   const tall = Math.max(h / 0.3, h)
   g.setTransform(ratio, 0, 0, ratio, 0, 0)
   g.clearRect(0, 0, w, h)
+  if (live) {
+    // A piece from the middle of the picture already drawn for the page.
+    const part = Math.min(live.height * 0.55, (live.width * h) / w)
+    const wide = (part * w) / h
+    g.drawImage(live, (live.width - wide) / 2, live.height * 0.62 - part / 2, wide, part, 0, 0, w, h)
+    return
+  }
   g.save()
   g.beginPath()
   g.rect(0, 0, w, h)
@@ -392,7 +423,9 @@ function drawBanner(canvas: HTMLCanvasElement, index: number, t: number, ratio: 
 /**
  * Puts the scene behind the page: a fixed canvas under everything, redrawn
  * about 20 times a second while the window shows (the scenes move slowly),
- * and on resize or a change of theme.
+ * and on resize or a change of theme. A live scene stands still while a game
+ * runs, so the graphics card is the game's, and where Windows is set to show
+ * no animations.
  */
 export function startBackground(): void {
   const canvas = document.createElement('canvas')
@@ -401,12 +434,25 @@ export function startBackground(): void {
   document.body.prepend(canvas)
   const g = canvas.getContext('2d')
   if (!g) return
-  const start = performance.now()
   let last = 0
+  // The clock the scenes run by, and what the last picture showed.
+  let t = 0
+  let shown = ''
+  const calm = window.matchMedia('(prefers-reduced-motion: reduce)')
   const frame = (now: number) => {
     requestAnimationFrame(frame)
     if (document.hidden || now - last < 50) return
+    const root = document.documentElement.dataset
+    const index = Number(root.background ?? '0') || 0
+    const still = index >= FIRST_LIVE_SCENE && (root.playing === 'true' || calm.matches)
+    // After a pause the scene goes on from where it stood.
+    if (!still) t += Math.min((now - last) / 1000, 0.25)
     last = now
+    const banner = document.getElementById('brand-banner-scene')
+    const strip = banner instanceof HTMLCanvasElement && banner.clientWidth > 0 ? banner : null
+    const shows = [index, root.tint, window.innerWidth, window.innerHeight, window.devicePixelRatio, strip?.clientWidth, strip?.width].join()
+    if (still && shows === shown) return
+    shown = shows
     const ratio = Math.min(window.devicePixelRatio || 1, 2)
     const w = window.innerWidth
     const h = window.innerHeight
@@ -415,12 +461,11 @@ export function startBackground(): void {
       canvas.height = Math.round(h * ratio)
     }
     g.setTransform(ratio, 0, 0, ratio, 0, 0)
-    const index = Number(document.documentElement.dataset.background ?? '0') || 0
     const unit = Math.max(0.35, Math.min(2, Math.min(w, h * 1.6) / 900))
-    const t = (now - start) / 1000
-    draw({ g, w, h, unit, t }, index)
-    const banner = document.getElementById('brand-banner-scene')
-    if (banner instanceof HTMLCanvasElement) drawBanner(banner, index, t, ratio)
+    let live: HTMLCanvasElement | null = null
+    if (index >= FIRST_LIVE_SCENE) live = drawLive({ g, w, h, unit, t }, index)
+    else draw({ g, w, h, unit, t }, index)
+    if (strip) drawBanner(strip, index, t, ratio, live)
   }
   requestAnimationFrame(frame)
 }
