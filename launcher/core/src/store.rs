@@ -11,7 +11,13 @@
 //! Mods of the user's own can be added in `mod-store/catalog.json` beside the
 //! launcher's settings.
 //!
-//! GitHub is asked only about what is installed or being installed. The store
+//! VIbe's own projects have a tab of their own: the public repositories of
+//! [`OWNER`]'s page on GitHub, but for VIbe itself. One can be installed once
+//! it has a release and the rules say how it is put in place; until then the
+//! store shows it and opens its page.
+//!
+//! GitHub is asked only about those projects and what is installed or being
+//! installed. The store
 //! downloads a mod and puts each file where that mod's loader looks for it:
 //! the `mods` folder beside VIbe.exe (native mods and the ASI host there),
 //! or VISE's plugin and script folders.
@@ -57,6 +63,11 @@ const CATALOG_SCHEMA: &str = "vibe.mod-store.v1";
 const MANIFEST_SCHEMA: &str = "vibe.mod-store-installed.v1";
 const MANIFEST: &str = "vibe-mod-store.json";
 const STAGING: &str = ".vibe-store-tmp";
+/// Whose projects are VIbe's own.
+const OWNER: &str = "Temerarious";
+const OWN_SCHEMA: &str = "vibe.own-projects.v1";
+/// The category of VIbe's own projects. No other mod can be in it.
+const OWN: &str = "vibe";
 /// How long a release lookup is reused before the store asks GitHub again.
 const FRESH_SECS: u64 = 3600;
 const MAX_ASSET: u64 = 1 << 30;
@@ -158,17 +169,35 @@ struct Entry {
     listed_at: Option<String>,
 }
 
+/// One of VIbe's own projects, as its repository says.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct Project {
+    repo: String,
+    summary: String,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+struct Projects {
+    schema: String,
+    fetched: u64,
+    projects: Vec<Project>,
+}
+
 /// The launcher's rules: the loaders, and by fingerprint how each mod is placed.
 #[derive(Debug, Deserialize)]
 struct Rules {
     schema: String,
     components: Vec<Entry>,
     mods: HashMap<String, Rule>,
+    /// For VIbe's own projects, by the repository's name in lower case.
+    own: HashMap<String, Rule>,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields, default)]
 struct Rule {
+    /// What a project of VIbe's own is, where its repository does not say.
+    summary: String,
     needs: Vec<String>,
     assets: Vec<String>,
     root: Option<String>,
@@ -286,6 +315,53 @@ fn read_list(value: &serde_json::Value, rules: &Rules) -> Result<Vec<Listed>> {
         .collect())
 }
 
+/// VIbe's own projects among the repositories of [`OWNER`]'s page.
+fn read_projects(value: &serde_json::Value) -> Result<Vec<Project>> {
+    let all = value.as_array().context("GitHub's list of VIbe's projects has an unknown format")?;
+    let mut projects: Vec<Project> = all
+        .iter()
+        .filter(|r| r["fork"] != true && r["private"] != true && r["archived"] != true)
+        .filter_map(|r| {
+            let repo = r["full_name"].as_str().filter(|repo| valid_repo(repo))?;
+            let (owner, name) = repo.split_once('/')?;
+            (owner.eq_ignore_ascii_case(OWNER) && !name.eq_ignore_ascii_case("VIbe") && !name.starts_with('.'))
+                .then(|| Project { repo: repo.to_owned(), summary: line(&r["description"], 300) })
+        })
+        .collect();
+    projects.sort_by_key(|p| p.repo.to_ascii_lowercase());
+    projects.dedup_by_key(|p| own_id(&p.repo));
+    Ok(projects)
+}
+
+/// A project's id in the store: its repository's name.
+fn own_id(repo: &str) -> String {
+    let name = repo.rsplit('/').next().unwrap_or(repo).to_ascii_lowercase();
+    name.chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).take(64).collect()
+}
+
+fn projects_path(base: &Path) -> PathBuf {
+    base.join("mod-store").join("own-projects.json")
+}
+
+fn kept_projects(base: &Path) -> Option<Projects> {
+    fs::read(projects_path(base))
+        .ok()
+        .and_then(|b| serde_json::from_slice::<Projects>(&b).ok())
+        .filter(|p| p.schema == OWN_SCHEMA && p.projects.iter().all(|p| valid_repo(&p.repo)))
+}
+
+/// As [`update_list`], for VIbe's own projects.
+fn update_projects(base: &Path, refresh: bool) -> Result<()> {
+    if !refresh && kept_projects(base).is_some_and(|p| now().saturating_sub(p.fetched) < LIST_FRESH_SECS) {
+        return Ok(());
+    }
+    let url = format!("https://api.github.com/users/{OWNER}/repos?per_page=100");
+    let projects = read_projects(&json(get_newer(&client(Duration::from_secs(30))?, &url, None)?)?)?;
+    let path = projects_path(base);
+    fs::create_dir_all(path.parent().unwrap())?;
+    write_atomic(&path, &serde_json::to_vec_pretty(&Projects { schema: OWN_SCHEMA.into(), fetched: now(), projects })?)
+}
+
 fn list_path(base: &Path) -> PathBuf {
     base.join("mod-store").join("list.json")
 }
@@ -370,6 +446,44 @@ fn listed_mods(rules: &Rules, list: &[Listed]) -> Vec<Entry> {
                 listed: m.version.clone(),
                 listed_at: m.at.clone(),
             })
+        })
+        .collect()
+}
+
+/// VIbe's own projects as entries of the store. One without a rule is shown and its page opened.
+fn own_entries(rules: &Rules, projects: &[Project]) -> Vec<Entry> {
+    projects
+        .iter()
+        .map(|p| {
+            let id = own_id(&p.repo);
+            let name = p.repo.rsplit('/').next().unwrap_or(&p.repo).replace(['-', '_'], " ");
+            let rule = rules.own.get(&id).cloned().unwrap_or_else(|| Rule { manual: true, ..Rule::default() });
+            Entry {
+                name,
+                author: OWNER.to_owned(),
+                repo: p.repo.clone(),
+                summary: if p.summary.is_empty() { rule.summary } else { p.summary.clone() },
+                needs: rule.needs,
+                assets: rule.assets,
+                root: rule.root,
+                skip: rule.skip,
+                place: rule.place,
+                target: rule.target,
+                keep: rule.keep,
+                shared: rule.shared,
+                replace: rule.replace,
+                conflicts: rule.conflicts,
+                category: OWN.to_owned(),
+                manual: rule.manual,
+                prerelease: rule.prerelease,
+                provides: None,
+                branch: None,
+                detect: Vec::new(),
+                forge: "github".to_owned(),
+                listed: None,
+                listed_at: None,
+                id,
+            }
         })
         .collect()
 }
@@ -459,7 +573,7 @@ fn check_catalog(catalog: &Catalog) -> Result<()> {
     }
     for entry in &catalog.mods {
         ensure!(
-            CATEGORIES.contains(&entry.category.as_str()),
+            entry.category == OWN || CATEGORIES.contains(&entry.category.as_str()),
             "{} is in no store category",
             entry.id
         );
@@ -473,7 +587,11 @@ fn check_catalog(catalog: &Catalog) -> Result<()> {
 fn load_catalog(base: &Path) -> Result<Catalog> {
     let rules = rules()?;
     let mods = listed_mods(&rules, &kept_list(base).map(|l| l.mods).unwrap_or_default());
-    let mut catalog = Catalog { schema: CATALOG_SCHEMA.into(), components: rules.components, mods };
+    // (A project of VIbe's own that the list has too is in VIbe's tab alone.)
+    let mut own = own_entries(&rules, &kept_projects(base).map(|p| p.projects).unwrap_or_default());
+    let mine = |repo: &str| repo.split('/').next().is_some_and(|owner| owner.eq_ignore_ascii_case(OWNER));
+    own.extend(mods.into_iter().filter(|m| own.iter().all(|o| o.id != m.id) && !(m.forge == "github" && mine(&m.repo))).collect::<Vec<_>>());
+    let mut catalog = Catalog { schema: CATALOG_SCHEMA.into(), components: rules.components, mods: own };
     if let Some(own) = user_catalog(base)? {
         let known = |c: &Catalog, id: &str| c.components.iter().chain(&c.mods).any(|e| e.id == id);
         for entry in own.components {
@@ -537,6 +655,24 @@ struct Asset {
     url: String,
     #[serde(default)]
     size: u64,
+}
+
+/// What [`get_newer`] says of a repository without a release.
+const NO_RELEASE: &str = "no such release";
+
+impl Release {
+    /// Kept for a project that has no release: no version.
+    fn none(entry: &Entry) -> Self {
+        Self {
+            version: String::new(),
+            published: String::new(),
+            notes: String::new(),
+            assets: Vec::new(),
+            etag: None,
+            fetched: now(),
+            key: lookup_key(entry),
+        }
+    }
 }
 
 fn now() -> u64 {
@@ -784,6 +920,8 @@ pub struct ItemView {
     pub category: String,
     /// Installed from its own page, not by the store.
     pub manual: bool,
+    /// A project of VIbe's own without a release yet.
+    pub unreleased: bool,
     /// Installed by the store, but no longer in the list: it can be removed.
     pub gone: bool,
 }
@@ -953,11 +1091,9 @@ fn bare(version: &str) -> &str {
 pub fn view(base: &Path, config: &Config, refresh: bool) -> Result<StoreView> {
     let catalog_file = catalog_path(base);
     let stale_list = update_list(base, refresh).err();
+    let stale_projects = update_projects(base, refresh).err();
     let catalog = load_catalog(base)?;
-    let mut warnings = Vec::new();
-    if let Some(e) = stale_list {
-        warnings.push(format!("{e:#}"));
-    }
+    let mut warnings: Vec<String> = [stale_list, stale_projects].into_iter().flatten().map(|e| format!("{e:#}")).collect();
     let runner = mods::runner(config).ok();
     let mut manifest = match &runner {
         Some(dir) => load_manifest(dir).unwrap_or_else(|e| {
@@ -972,6 +1108,7 @@ pub fn view(base: &Path, config: &Config, refresh: bool) -> Result<StoreView> {
         .all()
         .filter(|e| {
             e.provides.is_some()
+                || e.category == OWN
                 || manifest.items.contains_key(&e.id)
                 || (!e.manual && roots.as_ref().is_some_and(|r| !detected_files(e, r).is_empty()))
         })
@@ -997,6 +1134,10 @@ pub fn view(base: &Path, config: &Config, refresh: bool) -> Result<StoreView> {
                 Ok(release) => {
                     cache.insert(entry.id.clone(), release);
                 }
+                // A project of VIbe's own that has no release yet: not asked about again for a while.
+                Err(e) if entry.category == OWN && format!("{e:#}").contains(NO_RELEASE) => {
+                    cache.insert(entry.id.clone(), Release::none(entry));
+                }
                 Err(e) => {
                     let text = format!("{e:#}");
                     limited = text.contains("hourly limit");
@@ -1015,7 +1156,7 @@ pub fn view(base: &Path, config: &Config, refresh: bool) -> Result<StoreView> {
     }
     let manifest = manifest;
     let item = |entry: &Entry| {
-        let release = cache.get(&entry.id).filter(|r| r.key == lookup_key(entry));
+        let release = cache.get(&entry.id).filter(|r| r.key == lookup_key(entry) && !r.version.is_empty());
         let installed = manifest.items.get(&entry.id).map(|i| i.version.clone());
         let conflicts = if installed.is_some() {
             Vec::new()
@@ -1049,6 +1190,7 @@ pub fn view(base: &Path, config: &Config, refresh: bool) -> Result<StoreView> {
             conflicts,
             category: entry.category.clone(),
             manual: entry.manual,
+            unreleased: entry.category == OWN && release.is_none(),
             gone: false,
         }
     };
@@ -1073,6 +1215,7 @@ pub fn view(base: &Path, config: &Config, refresh: bool) -> Result<StoreView> {
             conflicts: Vec::new(),
             category: String::new(),
             manual: true,
+            unreleased: false,
             gone: true,
         });
     }
@@ -1082,7 +1225,7 @@ pub fn view(base: &Path, config: &Config, refresh: bool) -> Result<StoreView> {
         ready: runner.is_some(),
         components: catalog.components.iter().map(item).collect(),
         mods,
-        categories: CATEGORIES.iter().map(|c| (*c).to_owned()).collect(),
+        categories: [OWN].iter().chain(CATEGORIES).map(|c| (*c).to_owned()).collect(),
         listed: kept_list(base).map(|l| l.fetched),
         warnings,
     })
@@ -2263,6 +2406,7 @@ mod tests {
         let rules = serde_json::from_value(serde_json::json!({
             "schema": RULES_SCHEMA,
             "components": [],
+            "own": {},
             "mods": {
                 key("one", "github", "o/one"): { "assets": ["one-*.zip"], "conflicts": [key("two", "gitlab", "o/two"), "vicehook"] },
                 key("two", "gitlab", "o/two"): {},
@@ -2310,8 +2454,13 @@ mod tests {
             assert!(rules.components.iter().any(|c| c.provides.as_deref() == Some(provides)));
         }
         assert!(!rules.mods.is_empty());
-        for (key, rule) in &rules.mods {
+        for key in rules.mods.keys() {
             assert!(key.len() == 64 && key.bytes().all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase()), "{key}");
+        }
+        for (id, rule) in &rules.own {
+            assert!(own_id(id) == *id && !rule.summary.is_empty(), "{id}");
+        }
+        for (key, rule) in rules.mods.iter().chain(&rules.own) {
             assert!(rule.manual || !rule.assets.is_empty(), "{key} says nothing about its download");
             for need in &rule.needs {
                 assert!(["vise", "vicehook"].contains(&need.as_str()), "{key}: {need}");
@@ -2340,6 +2489,56 @@ mod tests {
         let catalog = load_catalog(temp.path()).unwrap();
         assert_ne!(catalog.find("vise").unwrap().name, "Mine");
         assert_eq!(catalog.find("my-mod").unwrap().category, DEFAULT_CATEGORY);
+    }
+
+    #[test]
+    fn vibes_own_projects_have_a_tab_of_their_own() {
+        let page = serde_json::json!([
+            { "full_name": "Temerarious/VIbe", "description": "The layer" },
+            { "full_name": "Temerarious/Vibestation", "description": null },
+            { "full_name": "Temerarious/New-Thing", "description": " Does\n x " },
+            { "full_name": "Temerarious/A-Fork", "fork": true },
+            { "full_name": "Someone/Else" },
+            { "full_name": "Temerarious/../x" },
+        ]);
+        let projects = read_projects(&page).unwrap();
+        assert_eq!(projects.iter().map(|p| p.repo.as_str()).collect::<Vec<_>>(), ["Temerarious/New-Thing", "Temerarious/Vibestation"]);
+        assert!(read_projects(&serde_json::json!({ "message": "no" })).is_err());
+
+        let temp = tempfile::tempdir().unwrap();
+        fs::create_dir_all(temp.path().join("mod-store")).unwrap();
+        let kept = Projects { schema: OWN_SCHEMA.into(), fetched: now(), projects };
+        fs::write(projects_path(temp.path()), serde_json::to_vec(&kept).unwrap()).unwrap();
+        // (No other mod gets into the tab, whatever it says.)
+        let own = r#"{"schema":"vibe.mod-store.v1","mods":[{"id":"x","name":"X","repo":"o/x","category":"vibe"}]}"#;
+        fs::write(catalog_path(temp.path()), own).unwrap();
+        let catalog = load_catalog(temp.path()).unwrap();
+        let tab: Vec<_> = catalog.mods.iter().filter(|m| m.category == OWN).collect();
+        assert_eq!(tab.iter().map(|m| (m.name.as_str(), m.manual)).collect::<Vec<_>>(), [("New Thing", true), ("Vibestation", false)]);
+        assert_eq!(tab[0].summary, "Does x");
+        assert!(!tab[1].summary.is_empty());
+        assert_eq!(catalog.find("x").unwrap().category, DEFAULT_CATEGORY);
+    }
+
+    #[test]
+    fn a_console_mods_programs_go_beside_the_layer() {
+        let rule = own_entries(&rules().unwrap(), &[Project { repo: "Temerarious/Vibestation".into(), summary: String::new() }]).remove(0);
+        let list = ["plugins/vibestation5.asi", "scripts/vibestation5.luau", "scripts/vibestation5/art/a.jpg", "VIbeStation5/vs5-host.exe", "VIbeStation5/get-cores.ps1"];
+        assert_eq!(
+            layout(&rule, &paths(&list)).unwrap().into_iter().map(|(_, root, rel)| format!("{root:?}/{}", rel.join("/"))).collect::<Vec<_>>(),
+            ["Plugins/vibestation5.asi", "Scripts/vibestation5.luau", "Scripts/vibestation5/art/a.jpg", "Runner/VIbeStation5/vs5-host.exe", "Runner/VIbeStation5/get-cores.ps1"]
+        );
+    }
+
+    #[test]
+    fn of_a_mod_for_two_loaders_only_vises_part_is_placed() {
+        let rule = own_entries(&rules().unwrap(), &[Project { repo: "Temerarious/VIbe-Together".into(), summary: String::new() }]).remove(0);
+        assert!(!rule.manual);
+        for top in ["", "VIbe-Together-1.5.0/"] {
+            let list = ["README.md", "ViceHook/vibe-together.asi", "loaders/VISE/VISE.zip", "plugins/vibe-together.asi", "scripts/lib/a.luau"].map(|p| format!("{top}{p}"));
+            let placed = layout(&rule, &list).unwrap().into_iter().map(|(_, root, rel)| format!("{root:?}/{}", rel.join("/")));
+            assert_eq!(placed.collect::<Vec<_>>(), ["Plugins/vibe-together.asi", "Scripts/lib/a.luau"]);
+        }
     }
 
     #[test]

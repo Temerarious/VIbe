@@ -282,6 +282,8 @@ struct Part {
     shown_at: Box<[AtomicU16]>,
     /// How often each granule was written, or got other memory.
     written: Box<[AtomicU32]>,
+    /// Whether a program or a copy of the card's may have written into each granule since the start.
+    by_card: Box<[AtomicBool]>,
     /// The second address of each granule for itself, as [`Second::of`] has it (its number and one; 0: none).
     second: Box<[AtomicU32]>,
 }
@@ -487,6 +489,7 @@ impl Space {
                 also_before: (0..PER).map(|_| AtomicBool::new(false)).collect(),
                 shown_at: (0..PER).map(|_| AtomicU16::new(0)).collect(),
                 written: (0..PER).map(|_| AtomicU32::new(0)).collect(),
+                by_card: (0..PER).map(|_| AtomicBool::new(false)).collect(),
                 second: (0..PER).map(|_| AtomicU32::new(0)).collect(),
             })
         })
@@ -519,6 +522,30 @@ impl Space {
             all += u64::from(p.written[i].load(Acquire));
         }
         Some(all)
+    }
+
+    /// The card is going to write some of these bytes: a copy the processor makes of them may be old ([`Self::by_card`]).
+    pub(crate) fn card_writes(&self, address: u64, len: u64) {
+        if !Self::holds(address, len) {
+            return;
+        }
+        for g in address / GRANULE..=(address + len.max(1) - 1) / GRANULE {
+            let it = &self.part_of(g / PER).by_card[(g % PER) as usize];
+            if !it.load(Relaxed) {
+                it.store(true, Release);
+            }
+        }
+    }
+
+    /// Whether the card may have written into the 64 KiB these bytes lie in.
+    pub(crate) fn by_card(&self, address: u64, len: u64) -> bool {
+        let of = |g: u64| self.part(g / PER).is_some_and(|p| p.by_card[(g % PER) as usize].load(Acquire));
+        !Self::holds(address, len) || (address / GRANULE..=(address + len.max(1) - 1) / GRANULE).any(of)
+    }
+
+    /// Whether these bytes are the title's own memory, shown in place and in one buffer.
+    pub(crate) fn in_titles(&self, address: u64, len: u64) -> bool {
+        !self.in_arena(address) && self.shown(address).is_some_and(|s| address + len <= s.to)
     }
 
     fn also_before(&self, g: u64) -> bool {

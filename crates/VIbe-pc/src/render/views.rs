@@ -698,6 +698,9 @@ impl Views {
             return false;
         }
         let count = u64::from(v.count).min(room / element) as u32;
+        if v.unordered {
+            self.space.card_writes(v.address, u64::from(count) * element);
+        }
         for h in [&self.plain, &self.seen] {
             // SAFETY: a view inside a live window, in our own heap.
             unsafe {
@@ -777,6 +780,10 @@ impl Views {
         let size = size.min(65536);
         let mut c = self.copies.lock().unwrap_or_else(|e| e.into_inner());
         let at = c.place(slot, size, self.frame.load(Relaxed))?;
+        // (The view shows whole 256 bytes: what is behind the constants is nought.)
+        let rest = (size.next_multiple_of(256) - size) as usize;
+        // SAFETY: as below, and every place is that long.
+        unsafe { std::ptr::write_bytes((c.memory.cpu + at as usize + size as usize) as *mut u8, 0, rest) };
         // SAFETY: a place of its own for this many bytes; the title's bytes are there, as their record says.
         unsafe {
             if !self.space.read(address, (c.memory.cpu + at as usize) as *mut u8, u64::from(size)) {
@@ -789,6 +796,23 @@ impl Views {
         self.counts.copied.fetch_add(1, Relaxed);
         self.counts.copied_bytes.fetch_add(u64::from(size), Relaxed);
         Some(at)
+    }
+
+    /// Shows the first bytes of a buffer of ours in a slot of the ring, for programs to write as the title's own raw views.
+    pub(crate) fn of_bytes(&self, slot: u32, buffer: &ID3D12Resource, bytes: u64) {
+        let desc = D3D12_UNORDERED_ACCESS_VIEW_DESC {
+            Format: DXGI_FORMAT_R32_TYPELESS,
+            ViewDimension: D3D12_UAV_DIMENSION_BUFFER,
+            Anonymous: D3D12_UNORDERED_ACCESS_VIEW_DESC_0 {
+                Buffer: D3D12_BUFFER_UAV { NumElements: (bytes / 4) as u32, Flags: D3D12_BUFFER_UAV_FLAG_RAW, ..Default::default() },
+            },
+        };
+        for h in [&self.plain, &self.seen] {
+            // SAFETY: a view of a buffer of ours that stays, in our own heap.
+            unsafe { self.device.CreateUnorderedAccessView(buffer, None, Some(&desc), h.at(slot)) };
+        }
+        // SAFETY: a live buffer.
+        self.says(slot, unsafe { buffer.GetGPUVirtualAddress() }, 0, 0, 1);
     }
 
     /// Shows constants of ours in a slot of the ring.

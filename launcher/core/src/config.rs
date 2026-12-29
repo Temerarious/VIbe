@@ -14,7 +14,7 @@ use crate::{
 };
 
 /// Programs of ours that a game folder may also hold, never the title's.
-const OUR_PROGRAMS: &[&str] = &["vibe.exe", "vibe-launcher.exe", "vibe-launcher-next.exe", "vibe-maker.exe", "shadermaker.exe"];
+const OUR_PROGRAMS: &[&str] = &["vibe.exe", "vibe-translation.exe", "vibe-launcher.exe", "vibe-launcher-next.exe", "vibe-maker.exe", "shadermaker.exe"];
 
 /// The title's executable in `dir`: the largest program there that is not
 /// one of ours. The title is never named: its program is the folder's
@@ -307,6 +307,7 @@ impl Config {
                 let mut saved: Value = serde_json::from_slice(json).with_context(reading)?;
                 let mut dirty = from_earlier(&mut saved);
                 let mut config: Self = serde_json::from_value(saved).with_context(reading)?;
+                crate::bases::choose(&config);
                 let launcher = env::current_exe().ok();
                 let app_dir = find_app_dir(&config.paths, launcher.as_deref().and_then(Path::parent));
                 if app_dir != config.paths.app_dir {
@@ -345,6 +346,8 @@ impl Config {
     }
 
     pub fn save(&self, base: &Path) -> Result<()> {
+        // (The sizes offered are those of its method.)
+        crate::bases::choose(self);
         self.validate()?;
         let mut bytes = serde_json::to_vec_pretty(self)?;
         bytes.push(b'\n');
@@ -439,7 +442,7 @@ fn from_earlier(saved: &mut Value) -> bool {
     let Some(launch) = all.get("launch").filter(|launch| launch.is_object()).cloned() else { return false };
     let base = launch["translationBase"].as_str().map(str::trim).filter(|base| !base.is_empty());
     let base = base.unwrap_or(crate::bases::EARLIER_ID).to_owned();
-    if base == id {
+    if base == id || base == crate::bases::TRANSLATION_ID {
         return false;
     }
     let kept = all.entry("base_launch").or_insert_with(|| Value::Object(Default::default()));

@@ -29,10 +29,13 @@ pub struct Def {
 /// The title's options. Written by VIbe-2.0's own test
 /// `the_launchers_list_has_what_does_something`: only options that work there.
 pub fn of() -> &'static [Def] {
-    static ALL: OnceLock<Vec<Def>> = OnceLock::new();
-    ALL.get_or_init(|| {
-        serde_json::from_str(include_str!("bases/vibe-2.0-settings.json")).expect("the list of the title's settings")
-    })
+    static NATIVE: OnceLock<Vec<Def>> = OnceLock::new();
+    static TRANSLATION: OnceLock<Vec<Def>> = OnceLock::new();
+    let (all, text) = match crate::bases::method() {
+        crate::bases::Method::Native => (&NATIVE, include_str!("bases/vibe-2.0-settings.json")),
+        crate::bases::Method::Translation => (&TRANSLATION, include_str!("bases/translation-settings.json")),
+    };
+    all.get_or_init(|| serde_json::from_str(text).expect("the list of the title's settings"))
 }
 
 #[derive(Serialize)]
@@ -60,6 +63,20 @@ pub fn definitions() -> Vec<Definition> {
             launch_only: def.at_launch,
         })
         .collect()
+}
+
+/// The size "Auto" stands for on a screen: the screen's own, or if that is not
+/// offered the largest within it, of its shape where there is one.
+pub fn size_for(screen: (u32, u32)) -> Option<&'static str> {
+    let sizes = of().iter().find(|def| def.key == "resolution")?.choices.iter().filter_map(|(text, _)| {
+        let (w, h) = text.split_once('x')?;
+        Some((text.as_str(), w.parse::<u32>().ok()?, h.parse::<u32>().ok()?))
+    });
+    let shape = f64::from(screen.0) / f64::from(screen.1);
+    sizes
+        .filter(|&(_, w, h)| w <= screen.0 && h <= screen.1)
+        .max_by_key(|&(_, w, h)| ((f64::from(w) / f64::from(h) / shape - 1.0).abs() < 0.03, u64::from(w) * u64::from(h)))
+        .map(|(text, ..)| text)
 }
 
 fn entry(line: &str) -> Option<(&str, &str)> {
@@ -132,7 +149,7 @@ pub fn atomic_write(path: &Path, data: &[u8]) -> Result<()> {
 /// Where the title keeps its saves and settings within a profile's data
 /// folder. In the folder itself are those of VIbe 1.0, which are only read.
 pub fn base_data_dir(data_dir: &Path) -> PathBuf {
-    data_dir.join("bases").join(crate::bases::BASE_ID)
+    data_dir.join("bases").join(crate::bases::method().id())
 }
 
 pub fn path(data_dir: &Path) -> PathBuf {
@@ -315,6 +332,25 @@ mod tests {
         for invalid in ["69", "121", "90.5", "NaN"] {
             assert!(rewrite(text, &change(invalid)).is_err());
         }
+    }
+
+    #[test]
+    fn auto_is_the_screens_own_size() {
+        let mut config = crate::config::Config::default();
+        config.launch.translation_base = crate::bases::TRANSLATION_ID.into();
+        crate::bases::choose(&config);
+        for (screen, size) in [
+            ((2560, 1440), "2560x1440"),
+            ((3840, 2160), "3840x2160"),
+            ((3440, 1440), "3440x1440"),
+            ((1920, 1200), "1920x1200"),
+            // Not offered: the largest of its shape, else the largest within it.
+            ((5120, 1440), "3840x1080"),
+            ((2736, 1539), "2560x1440"),
+        ] {
+            assert_eq!(size_for(screen), Some(size), "{screen:?}");
+        }
+        assert_eq!(size_for((320, 200)), None);
     }
 
     #[test]

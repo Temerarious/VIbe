@@ -485,6 +485,43 @@ pub(super) fn with_linked_pixel<T>(f: impl FnOnce() -> T) -> T {
     crate::with_translation_setting(&LINK_PIXEL, true, f)
 }
 
+thread_local! {
+    /// See [`with_tight_halves`].
+    static TIGHT_HALVES: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// What `f` translates hands on 16-bit values from a mesh to a pixel program two to a dword ([`tight`]).
+pub(super) fn with_tight_halves<T>(f: impl FnOnce() -> T) -> T {
+    crate::with_translation_setting(&TIGHT_HALVES, true, f)
+}
+
+/// Whether the 16-bit values of an element between a mesh and a pixel program share dwords. Both programs of a pair have to say the same of
+/// each element, so nothing decides but what both signatures have: that it is 16-bit, and its columns.
+fn tight(e: &SigElement) -> bool {
+    TIGHT_HALVES.get() && e.half && e.kind == 0 && e.cols >= 2
+}
+
+/// The elements as they are declared once all code is there: a tight one is of whole numbers, half as many, and the same all over the triangle.
+/// A register holds one kind of value, so it gets one of its own where others share its row. `false`: there are not so many registers.
+pub(super) fn declare_tight(elements: &mut [SigElement]) -> bool {
+    const REGISTERS: u32 = 32;
+    for i in 0..elements.len() {
+        if !tight(&elements[i]) {
+            continue;
+        }
+        let row = elements[i].row;
+        let shared = elements.iter().enumerate().any(|(k, e)| k != i && e.row == row);
+        let free = (0..REGISTERS).find(|&r| elements.iter().all(|e| e.row != Some(r)));
+        let e = &mut elements[i];
+        if shared {
+            let Some(free) = free else { return false };
+            e.row = Some(free);
+        }
+        (e.comp, e.interp, e.col, e.cols, e.half) = (5, 1, 0, e.cols.div_ceil(2), false);
+    }
+    true
+}
+
 pub(super) fn with_mesh_inputs<T>(inputs: Vec<SigElement>, f: impl FnOnce() -> T) -> T {
     struct Restore(Vec<SigElement>);
     impl Drop for Restore {
@@ -5505,6 +5542,18 @@ impl<'a> Lower<'a> {
                 self.s.m.remap_pixel_inputs(&map)
                     .ok_or_else(|| unsupported(0, "mesh link would remove a pixel input read"))?;
                 self.s.inputs.retain(|input| input.cols != 0);
+            }
+            if TIGHT_HALVES.get() {
+                if !self.linked_vertices.is_empty() {
+                    return Err(unsupported(0, "a mesh program joined with a pixel program has no tight form"));
+                }
+                let elements = if self.s.pixel { &mut self.s.inputs } else { &mut self.s.outputs };
+                if !elements.iter().any(tight) {
+                    return Err(unsupported(0, "nothing that can be handed on two to a dword"));
+                }
+                if !declare_tight(elements) {
+                    return Err(unsupported(0, "no register left for a value of its own kind"));
+                }
             }
             if !self.linked_vertices.is_empty() {
                 for (e, &(_, cols)) in self.s.outputs.iter_mut().zip(&self.linked_vertices) {
@@ -17395,6 +17444,9 @@ impl<'a> Lower<'a> {
         // (what is left in the signature then is no value of the title's)
         let (id, col) = (self.ring.is_none().then(|| self.find_input(row, ch)).flatten())
             .ok_or("an input the signature lacks")?;
+        if tight(&self.s.inputs[id]) {
+            return self.eval_tight(id, col, eval);
+        }
         let mode = match eval {
             Eval::Mode(mode) => mode,
             Eval::Weights { .. } => 1,
@@ -17411,6 +17463,48 @@ impl<'a> Lower<'a> {
             };
         };
         self.weighed(p0, [i, j], |l, k| Ok(l.vertex_input(id, col, k)))
+    }
+
+    /// [`Self::eval_channel`] of an element whose values come two to a dword ([`tight`]): the corners' own, weighed here.
+    fn eval_tight(&mut self, id: usize, col: u8, eval: Eval) -> Result<V, Why> {
+        let (p0, i, j) = match eval {
+            Eval::Mode(1) => {
+                let x = self.tight_corner(id, col, 0);
+                return Ok(self.as_int(x));
+            }
+            Eval::Mode(mode) => {
+                let kind = weights_of(mode).ok_or("an interpolation without weights")?;
+                let mut ij = [None; 2];
+                for (index, w) in ij.iter_mut().enumerate() {
+                    let x = match self.barycentric(kind, index as u8) {
+                        Val::I32(x) => x,
+                        Val::Missing(why) => return Err(why),
+                        Val::Bit(_) => unreachable!(),
+                    };
+                    *w = Some(self.as_float(x));
+                }
+                (true, ij[0], ij[1])
+            }
+            Eval::Weights { p0, i, j } => (p0, i, j),
+        };
+        self.weighed(p0, [i, j], |l, k| Ok(l.tight_corner(id, col, k)))
+    }
+
+    /// Value `col` of a tight element at corner `k`, as a float.
+    fn tight_corner(&mut self, id: usize, col: u8, k: u8) -> V {
+        let e = &mut self.s.inputs[id];
+        (e.usage, e.interp) = (e.usage | 1 << (col / 2), 1);
+        self.s.flags |= flags::BARYCENTRICS;
+        let entry = self.s.entry;
+        let args = [self.s.m.i32(id as u32), self.s.m.i32(0), self.s.m.i8(col / 2), self.s.m.i8(k)];
+        let mut x = self.s.op(entry, "attributeAtVertex.i32", Attr::ReadNone, self.s.t.i32, 137, &args);
+        let c = self.cur;
+        if col % 2 == 1 {
+            let k16 = self.s.m.i32(16);
+            x = self.s.m.bin(c, Bin::LShr, x, k16);
+        }
+        let f32t = self.s.t.f32;
+        self.s.op(c, "legacyF16ToF32", Attr::ReadNone, f32t, 131, &[x])
     }
 
     /// P0 when `p0`, plus for each other corner with a weight in `ij` the weight times its distance
@@ -19387,6 +19481,9 @@ impl<'a> Lower<'a> {
             (true, true) => ("storePrimitiveOutput", 172),
         };
         let mut record = Vec::new();
+        if mesh && !primitive && !through {
+            stores = self.store_tight(stores)?;
+        }
         for (id, col, value, half) in stores {
             let mut x = self.i32_of(value)?;
             if let Some(high) = half {
@@ -19467,6 +19564,44 @@ impl<'a> Lower<'a> {
         }
         self.end_guarded(at, &[]);
         Ok(())
+    }
+
+    /// Mesh: writes the values of tight elements ([`tight`]) and gives back the others' stores.
+    #[allow(clippy::type_complexity)]
+    fn store_tight(&mut self, stores: Vec<(usize, u8, Value, Option<bool>)>) -> Result<Vec<(usize, u8, Value, Option<bool>)>, Why> {
+        let (ours, others): (Vec<_>, Vec<_>) = stores.into_iter().partition(|s| tight(&self.s.outputs[s.0]));
+        // By element and dword: what goes into its lower and its upper half.
+        let mut dwords: std::collections::BTreeMap<(usize, u8), [Option<V>; 2]> = Default::default();
+        let c = self.cur;
+        for (id, col, value, high) in ours {
+            let mut x = self.i32_of(value)?;
+            if high == Some(true) {
+                let k16 = self.s.m.i32(16);
+                x = self.s.m.bin(c, Bin::LShr, x, k16);
+            }
+            let low = self.s.m.i32(0xFFFF);
+            let x = self.s.m.bin(c, Bin::And, x, low);
+            dwords.entry((id, col / 2)).or_default()[usize::from(col % 2)] = Some(x);
+        }
+        for ((id, col), halves) in dwords {
+            let alone = self.s.outputs[id].cols == 2 * col + 1;
+            let x = match halves {
+                [Some(low), Some(high)] => {
+                    let k16 = self.s.m.i32(16);
+                    let high = self.s.m.bin(c, Bin::Shl, high, k16);
+                    self.s.m.bin(c, Bin::Or, low, high)
+                }
+                [Some(low), None] if alone => low,
+                // (The other half would be written over.)
+                _ => return Err("two halves of a dword exported apart"),
+            };
+            self.s.outputs[id].usage |= 1 << col;
+            let args = [self.s.m.i32(id as u32), self.s.m.i32(0), self.s.m.i8(col), x, self.mesh_thread()];
+            let void = self.s.t.void;
+            self.s.op(c, "storeVertexOutput.i32", Attr::NoUnwind, void, 171, &args);
+            self.mesh_wrote(0);
+        }
+        Ok(others)
     }
 
     /// Mesh: `exp prim` as the lane's primitive. Bit 31 culls it (all
@@ -20097,6 +20232,12 @@ impl<'a> Lower<'a> {
         }
         Ok(())
     }
+}
+
+/// The weights a mode of interpolation takes: [`interp_mode`] the other way round.
+fn weights_of(mode: u8) -> Option<Barycentric> {
+    use Barycentric::*;
+    [PerspectiveCenter, PerspectiveCentroid, PerspectiveSample, LinearCenter, LinearCentroid, LinearSample].into_iter().find(|&k| interp_mode(k) == Some(mode))
 }
 
 /// The DXIL interpolation mode of a kind of barycentrics (none for the

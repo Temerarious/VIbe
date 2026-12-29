@@ -90,3 +90,30 @@ pub fn detect() -> Hardware {
         os: std::env::consts::OS.to_owned(),
     }
 }
+
+/// The size the main screen is set to in Windows, in its own pixels: a scale
+/// of the desktop (200%) does not change it.
+pub fn screen_size() -> Option<(u32, u32)> {
+    #[cfg(windows)]
+    {
+        use windows::Win32::Graphics::Gdi::{DEVMODEW, ENUM_CURRENT_SETTINGS, EnumDisplaySettingsW};
+        let mut mode = DEVMODEW { dmSize: size_of::<DEVMODEW>() as u16, ..Default::default() };
+        // SAFETY: the structure says its size; no name is the main screen.
+        let known = unsafe { EnumDisplaySettingsW(windows::core::PCWSTR::null(), ENUM_CURRENT_SETTINGS, &mut mode) };
+        (known.as_bool() && mode.dmPelsWidth > 0 && mode.dmPelsHeight > 0).then_some((mode.dmPelsWidth, mode.dmPelsHeight))
+    }
+    #[cfg(not(windows))]
+    None
+}
+
+#[cfg(all(test, windows))]
+mod tests {
+    #[test]
+    fn the_main_screen_has_a_size() {
+        // (A machine that builds may have no screen.)
+        if let Some((w, h)) = super::screen_size() {
+            println!("main screen {w}x{h}");
+            assert!((320..=16384).contains(&w) && (200..=16384).contains(&h));
+        }
+    }
+}

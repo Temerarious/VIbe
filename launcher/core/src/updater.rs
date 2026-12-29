@@ -394,7 +394,7 @@ fn download_verified_zip(
     Ok(temp)
 }
 
-/// What a release archive may hold: the launcher, VIbe's own three programs and
+/// What a release archive may hold: the launcher, VIbe's own programs and
 /// their licences. A program or shader pack made from someone's copy of the
 /// title is never among them, and nothing else is ever written.
 fn allowed_release_entry(raw: &str) -> Option<PathBuf> {
@@ -411,8 +411,9 @@ fn allowed_release_entry(raw: &str) -> Option<PathBuf> {
         }
     }
     let allowed = match parts[..] {
-        ["VIbe-launcher.exe" | "LICENSE" | "THIRD-PARTY-LICENSES.txt" | "CREDITS.md" | "README.md" | "CHANGELOG.md"] => true,
+        ["VIbe-launcher.exe" | "LICENSE" | "THIRD-PARTY-LICENSES.txt" | "LEGAL.md" | "CREDITS.md" | "README.md" | "CHANGELOG.md"] => true,
         ["bases", bases::BASE_ID, name] => local_base::PROGRAMS.contains(&name),
+        ["bases", bases::TRANSLATION_ID, name] => local_base::TRANSLATION_PROGRAMS.contains(&name),
         _ => false,
     };
     allowed.then(|| parts.iter().collect())
@@ -422,7 +423,7 @@ fn allowed_release_entry(raw: &str) -> Option<PathBuf> {
 /// refused as a whole.
 fn made_file(raw: &str) -> bool {
     let name = raw.rsplit(['/', '\\']).next().unwrap_or_default().trim_end_matches(['.', ' ']).to_ascii_lowercase();
-    name == "vibe.exe" || name == "runner.exe" || name.starts_with("render.pack") || name.ends_with(".dxil")
+    name == "vibe.exe" || name == "runner.exe" || name.starts_with("render.pack") || name.ends_with(".dxil") || name.ends_with(".made")
 }
 
 #[cfg(test)]
@@ -562,7 +563,10 @@ mod tests {
             "bases/vibe-2.0/shadermaker.exe",
             "bases/vibe-2.0/VIbe_runtime.dll",
             r".\bases\vibe-2.0\VIbe_runtime.dll",
+            "bases/translation/VIbe-translation.exe",
+            "bases/translation/shadermaker.exe",
             "LICENSE",
+            "LEGAL.md",
             "THIRD-PARTY-LICENSES.txt",
         ] {
             assert!(allowed_release_entry(path).is_some(), "{path:?}");
@@ -573,6 +577,8 @@ mod tests {
             "bases/vibe-2.0/VIbe.exe",
             "bases/vibe-2.0/render.pack",
             "bases/vibe-2.0/made.json",
+            "bases/translation/VIbe-maker.exe",
+            "bases/translation/shader-replace/0123456789abcdef.compute.made",
             "bases/vibe-2.0/mods/a.dll",
             "bases/other/VIbe-maker.exe",
             "bases/vibe-2.0/VIbe-maker.exe/extra",
@@ -588,7 +594,7 @@ mod tests {
         ] {
             assert!(allowed_release_entry(path).is_none(), "{path:?}");
         }
-        for path in ["VIbe.exe", r"bases\vibe-2.0\vibe.EXE", "x/render.pack.part", "runner.exe", "a/0123456789abcdef.pixel.dxil", "VIbe.exe."] {
+        for path in ["VIbe.exe", r"bases\vibe-2.0\vibe.EXE", "x/render.pack.part", "runner.exe", "a/0123456789abcdef.pixel.dxil", "a/0123456789abcdef.compute.made", "VIbe.exe."] {
             assert!(made_file(path), "{path:?}");
         }
     }

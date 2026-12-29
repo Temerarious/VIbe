@@ -1,5 +1,16 @@
 # Changelog
 
+## VIbe 3.0.0
+
+- One launcher for both ways to run a title: **Rendering method** is its first setting. Native is VIbe 2.0. Translation is the engine of VIbe 1.0, whose source is in the folder `translation`.
+- Translation needs no supplied graphics programs any more: those with ray tracing, and the others that need special treatment, are made during setup out of the player's own copy.
+- Each method has its own files, settings, cache and saves. The first start with one copies the other one's saves.
+- Resolution on Auto is the size Windows shows the main screen in, also when Windows enlarges text and windows.
+- The start-up mark says only "The Sweet Taste Of VIctory".
+- The Mod Store has a tab VIbe with Temerarious' own projects only.
+- Native: some graphics programs hand less from one step to the next, constants read past their end are nought as on the console, and frame generation ends properly when it is turned off in the game.
+- Translation's corrections of graphics programs are written as differences, as Native's are: what stays the title's is taken from the player's copy when a correction is applied.
+
 ## VIbe-2.0.1
 
 - 15 live themes: realistic moving scenes, drawn by code. They stand still while a game runs. An accent color of your own colors the scene too.

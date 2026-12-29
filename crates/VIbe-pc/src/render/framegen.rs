@@ -318,6 +318,11 @@ static EARLIER: Mutex<Option<View>> = Mutex::new(None);
 /// Right before the present of the frame `number`: Streamline is given what there is of it. `bare`: its picture without the interface.
 pub(super) fn present(number: u64, inputs: Option<Inputs>, bare: Option<ID3D12Resource>, size: [u32; 2], buffers: u32) {
     if !on() {
+        // (Nobody else tells it: without this it would go on with what the last frame gave it.)
+        if streamline::generating() > 0 {
+            streamline::present(number, None, size, buffers, 0);
+            *held(&EARLIER) = None;
+        }
         return;
     }
     let mut earlier = held(&EARLIER);

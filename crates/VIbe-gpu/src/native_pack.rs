@@ -96,6 +96,12 @@ impl Form {
         Self(u8::from(lean) | 2)
     }
 
+    /// The form for a mesh and a pixel program that hand 16-bit values on two to a dword (`VIbe_shader::emit::translate_tight`). Both of a pair
+    /// have to be in it. (Of joined programs none binds natively, so these two bits together were never used.)
+    pub(crate) fn tight() -> Self {
+        Self(2 | 8)
+    }
+
     /// Nothing left out of the program and nothing joined to it: what a program written by hand goes in
     /// the place of, with or without the direct bindings. (12-19) Not the form that decodes its own
     /// tables (bit 2): a hand-written program reads its tables through the words of the user data, so

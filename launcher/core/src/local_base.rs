@@ -17,6 +17,7 @@ use std::{
 use anyhow::{Context, Result, ensure};
 
 use crate::{
+    bases::{self, Method},
     config::{self, Config},
     process::command,
     save_import::{copy_tree, plain_dir, story_slots, title_id},
@@ -28,6 +29,15 @@ const MAKER: &str = "VIbe-maker.exe";
 const PACKER: &str = "shadermaker.exe";
 const LIBRARY: &str = "VIbe_runtime.dll";
 pub const PROGRAMS: [&str; 3] = [MAKER, PACKER, LIBRARY];
+/// Those of the Translation method: the program that runs the title, and the
+/// one that makes the shaders with rays.
+pub const TRANSLATION_PROGRAMS: [&str; 2] = [TRANSLATOR, PACKER];
+/// What it is called in a release: launchers up to 2.0.1 take none that has a
+/// "VIbe.exe". Setup copies it to that name, by which Windows and the graphics
+/// driver keep their settings for the title.
+const TRANSLATOR: &str = "VIbe-translation.exe";
+/// The folder of what the second one makes.
+const SHADERS: &str = "shader-replace";
 /// What they make.
 pub const PROGRAM: &str = "VIbe.exe";
 const PACK: &str = "render.pack";
@@ -41,16 +51,24 @@ pub struct Step {
     pub command: Command,
 }
 
+/// The own programs of the method in use.
+pub fn programs() -> &'static [&'static str] {
+    match bases::method() {
+        Method::Native => &PROGRAMS,
+        Method::Translation => &TRANSLATION_PROGRAMS,
+    }
+}
+
 /// Whether the base's own programs are there.
 pub fn available(dir: &Path) -> bool {
-    PROGRAMS.iter().all(|name| dir.join(name).is_file())
+    programs().iter().all(|name| dir.join(name).is_file())
 }
 
 /// The programs and the title as they are now: another build of either has to
 /// be set up again.
 fn sources(dir: &Path, game_dir: &Path) -> Option<String> {
     let title = config::title_exe(game_dir)?;
-    let files = [dir.join(MAKER), dir.join(PACKER), dir.join(LIBRARY), title];
+    let files = programs().iter().map(|name| dir.join(name)).chain([title]).collect::<Vec<_>>();
     let mut all = Vec::new();
     for file in &files {
         let meta = fs::metadata(file).ok()?;
@@ -60,16 +78,29 @@ fn sources(dir: &Path, game_dir: &Path) -> Option<String> {
     serde_json::to_string(&all).ok()
 }
 
+/// The files that are there once all is made.
+fn made() -> [&'static str; 3] {
+    match bases::method() {
+        Method::Native => [PROGRAM, PACK, CORE],
+        Method::Translation => [PROGRAM, "shader-replace/made.txt", CORE],
+    }
+}
+
 /// Whether everything is made, and from what is there now.
 pub fn ready(dir: &Path, game_dir: &Path) -> bool {
     available(dir)
-        && [PROGRAM, PACK, CORE].iter().all(|name| dir.join(name).is_file())
+        && made().iter().all(|name| dir.join(name).is_file())
         && sources(dir, game_dir).is_some_and(|now| fs::read_to_string(dir.join(MADE)).is_ok_and(|then| then == now))
 }
 
 /// Setup's steps. What is there already they leave alone, so one that was
 /// stopped goes on where it was.
 pub fn setup(config: &Config, root: &Path, dir: &Path, cache: &Path) -> Result<Vec<Step>> {
+    // (A launcher up to 2.0.1 that updates itself does not know the Translation method's files and leaves them out.)
+    ensure!(
+        available(dir) || bases::method() == Method::Native,
+        "The files of the Translation method are missing. Run VIbe-Setup.exe of this version once: your settings and saves stay."
+    );
     ensure!(available(dir), "VIbe's own programs are missing. Run the VIbe setup again.");
     let game = &config.paths.game_dir;
     config::validate_path("gameDir", game)?;
@@ -84,6 +115,18 @@ pub fn setup(config: &Config, root: &Path, dir: &Path, cache: &Path) -> Result<V
     fs::create_dir_all(cache).context("Creating the shader cache directory")?;
     let _ = fs::remove_file(dir.join(MADE));
 
+    if bases::method() == Method::Translation {
+        let mut rays = tool(dir, PACKER);
+        rays.arg("translation").arg(game).arg(dir.join(SHADERS));
+        fs::copy(dir.join(TRANSLATOR), dir.join(PROGRAM)).with_context(|| format!("Writing {PROGRAM}"))?;
+        let mut others = tool(dir, PROGRAM);
+        others.arg("prepare-shaders").arg(game).args(["--console", &config.launch.console]).env("VIbe_CACHE_DIR", cache).env("VIbe_SHADER_REPLACE", dir.join(SHADERS));
+        others.env("VIbe_GAME_DIR", game).env("VIbe_LOG", "info").env("NO_COLOR", "1");
+        return Ok(vec![
+            Step { message: "Making the ray-tracing shaders from your copy of the game", command: rays },
+            Step { message: "Translating the other shaders from your copy of the game", command: others },
+        ]);
+    }
     let mut program = tool(dir, MAKER);
     program.arg("pc-program").arg(title).arg(dir.join(PROGRAM)).arg("VIbe-2.0");
     let mut pack = tool(dir, PACKER);
@@ -103,8 +146,9 @@ pub fn finish(config: &Config, dir: &Path) -> Result<()> {
 /// Removes what setup made. The base's own programs stay, so that it can be
 /// set up again; saves, settings and the cache are elsewhere.
 pub fn unmake(dir: &Path) -> Result<()> {
+    let own = programs();
     let made = [MADE, PROGRAM, PACK, "render.pack.txt", "render.pack.log"];
-    for name in made {
+    for name in made.into_iter().filter(|name| !own.contains(name)) {
         match fs::remove_file(dir.join(name)) {
             Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
                 return Err(error).with_context(|| format!("Removing {name}"));
@@ -112,7 +156,7 @@ pub fn unmake(dir: &Path) -> Result<()> {
             _ => {}
         }
     }
-    for name in ["render.making", "D3D12"] {
+    for name in ["render.making", SHADERS, "D3D12"] {
         if plain_dir(&dir.join(name)) {
             fs::remove_dir_all(dir.join(name)).with_context(|| format!("Removing {name}"))?;
         }
@@ -221,13 +265,22 @@ fn has_files(dir: &Path) -> bool {
     false
 }
 
-/// The first time a profile is played it gets a copy of its saves from VIbe 1.0
+/// The first time a profile is played with a method it gets a copy of its saves
+/// from the other one or from VIbe 1.0
 /// and of what the title keeps beside them. How many saves; none if it has its
 /// own already or 1.0 has none.
 pub fn first_saves(profile: &Path) -> Result<usize> {
-    let from = profile.join(title_id());
     let to = settings::base_data_dir(profile).join(title_id());
-    let count = story_slots(&from.join("saves")).0;
+    let earlier = profile.join(title_id());
+    let of = |id: &str| profile.join("bases").join(id).join(title_id());
+    // The other method's are the newer ones for who comes from it.
+    let places = match bases::method() {
+        Method::Native => [earlier, of(bases::TRANSLATION_ID)],
+        Method::Translation => [of(bases::BASE_ID), earlier],
+    };
+    let slots = |from: &PathBuf| story_slots(&from.join("saves")).0;
+    let Some(from) = places.into_iter().find(|from| slots(from) > 0) else { return Ok(0) };
+    let count = slots(&from);
     if from == to || count == 0 || has_files(&to.join("saves")) {
         return Ok(0);
     }
@@ -238,7 +291,7 @@ pub fn first_saves(profile: &Path) -> Result<usize> {
     let mut parts: Vec<(PathBuf, PathBuf)> = Vec::new();
     for name in ["storage", "saves"] {
         if plain_dir(&from.join(name)) && !has_files(&to.join(name)) {
-            copy_tree(&from.join(name), &staging.path().join(name)).context("Copying your VIbe 1.0 saves")?;
+            copy_tree(&from.join(name), &staging.path().join(name)).context("Copying your earlier saves")?;
             parts.push((staging.path().join(name), to.join(name)));
         }
     }
@@ -314,6 +367,27 @@ pub(crate) mod tests {
         assert!(available(&dir) && !dir.join(PROGRAM).exists() && !dir.join(PACK).exists());
         assert!(dir.join("notes.txt").is_file());
         unmake(&dir).unwrap();
+    }
+
+    #[test]
+    fn translation_makes_its_shaders_and_keeps_its_program() {
+        let temp = tempfile::tempdir().unwrap();
+        let (mut config, _, _) = installed(temp.path(), false);
+        config.launch.translation_base = bases::TRANSLATION_ID.into();
+        bases::choose(&config);
+        let dir = program_dir(&config.paths.app_dir);
+        let game = config.paths.game_dir.clone();
+        assert!(!available(&dir));
+        fs::create_dir_all(dir.join(SHADERS)).unwrap();
+        fs::create_dir_all(dir.join("D3D12")).unwrap();
+        for name in TRANSLATION_PROGRAMS.iter().chain(&made()) {
+            fs::write(dir.join(name), name).unwrap();
+        }
+        assert!(available(&dir) && !ready(&dir, &game));
+        finish(&config, &dir).unwrap();
+        assert!(ready(&dir, &game));
+        unmake(&dir).unwrap();
+        assert!(available(&dir) && !dir.join(PROGRAM).exists() && !dir.join(SHADERS).exists() && !ready(&dir, &game));
     }
 
     #[test]

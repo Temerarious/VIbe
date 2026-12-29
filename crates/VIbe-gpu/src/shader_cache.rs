@@ -963,6 +963,36 @@ impl ShaderCache {
 /// The cache file format's name. `VSH5`: adds promoted root/table bindings,
 /// `raw_uav_shift_base`, and `packed_shifts` (with the port before it's BLAKE3 entry digest);
 /// older formats are ignored and translated again.
+#[cfg(feature = "packmaker")]
+/// What a made program (`VIMADE01`) depends on of the card and of the view heap, to compare: `apps/shadermaker` writes
+/// it into the file, and the engine that runs the program asks the same of itself.
+pub(crate) fn made_for() -> String {
+    use VIbe_shader::emit;
+    format!(
+        "views {}/{} heap {} wave32 {} most {} float {:#x} amd {} loops {}",
+        emit::view_heap_limit(),
+        emit::view_title_limit(),
+        emit::heap_view_slot(),
+        emit::host_uses_wave32(),
+        emit::host_max_wave(),
+        emit::host_float_bits(),
+        emit::host_is_amd(),
+        emit::loop_limit(),
+    )
+}
+
+#[cfg(feature = "packmaker")]
+/// The key of a made program's bytes: they belong to no cache.
+fn made_key() -> CacheKey {
+    CacheKey::for_version("made program", 1, b"")
+}
+
+/// `host` with its code, as the runtime of the Translation method reads it back.
+#[cfg(feature = "packmaker")]
+pub(crate) fn encode_made(host: &HostShader) -> Vec<u8> {
+    encode(&made_key(), host)
+}
+
 const MAGIC: &[u8; 4] = b"VSH5";
 const STAGES: [HwStage; 8] = [
     HwStage::Ls,

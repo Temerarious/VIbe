@@ -8,10 +8,12 @@
 //! It is mapped, not read: 800 MB of which a place of the game needs a few dozen, and the driver takes the code from where it lies.
 //! A program's binding data is read when it is first asked for and kept.
 //!
-//! Of the forms two are of use here. [`USUAL`] is the program as it is. [`JOINED`] is one half of a pair of a mesh and a pixel program
+//! Of the forms three are of use here. [`USUAL`] is the program as it is. [`JOINED`] is one half of a pair of a mesh and a pixel program
 //! whose values between them would not fit a mesh program's output if the mesh program handed on all it can: there the usual mesh program
 //! hands on its positions alone (what the depth passes want), and the joined one the values the pixel program reads. A joined program
-//! reads the same bindings as its usual form, so the file has none beside it. [`super::joined`] says which are whose.
+//! reads the same bindings as its usual form, so the file has none beside it. [`super::joined`] says which are whose. [`TIGHT`] is a program that
+//! hands on, or takes, its 16-bit values two to a dword: less for the card to keep between the two. Both programs of a pair have to be of that form,
+//! and it reads what its usual form does, too.
 //!
 //! Some programs are not the file's but Fidelity's ([`super::fidelity`]): [`Pack::program`] has those in their place, [`Pack::finished`] never.
 use std::cmp::Ordering;
@@ -41,6 +43,8 @@ const STAGES: [Stage; 5] = [Stage::Quad, Stage::Vertex, Stage::Pixel, Stage::Com
 const USUAL: u8 = 0;
 /// One half of a mesh and pixel pair joined with each other.
 const JOINED: u8 = 2;
+/// A mesh or pixel program with two 16-bit values to a dword between the two.
+const TIGHT: u8 = 10;
 
 /// A file in memory, for as long as anything of it is in use.
 pub(super) struct Map {
@@ -256,6 +260,15 @@ impl Pack {
         self.entry((key, stage, JOINED)).map(|e| self.code(e))
     }
 
+    /// The code of the tight form of a mesh, pixel or quad mask program, if it has one. What it reads stands with the usual form.
+    pub(super) fn tight(&self, hash: u64, stage: Stage) -> Option<Code> {
+        // (A program of a folder stands in for the usual form: then the pair stays usual.)
+        if self.others.is_some() {
+            return None;
+        }
+        self.entry((hash, stage, TIGHT)).map(|e| self.code(e))
+    }
+
     fn code(&self, entry: &Entry) -> Code {
         Code::within(&self.map, entry.at + entry.bindings, entry.code)
     }
@@ -306,7 +319,7 @@ fn index(file: &[u8]) -> Result<Vec<Entry>, String> {
         let Some(&stage) = STAGES.get(usize::from(stage)) else {
             return Err(format!("program {hash:016x} of stage number {stage}"));
         };
-        if form == USUAL || form == JOINED {
+        if matches!(form, USUAL | JOINED | TIGHT) {
             out.push(Entry { hash, stage, form, at: at as usize, bindings, code, read: OnceLock::new() });
         }
     }

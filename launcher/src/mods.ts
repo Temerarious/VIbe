@@ -100,7 +100,7 @@ export interface StoreItem {
   needs: string[]; provides: string | null
   installed: string | null; latest: string | null; published: string | null; notes: string | null
   update: boolean; present: boolean; missing: string[]; conflicts: string[]
-  category: string; manual: boolean; gone: boolean
+  category: string; manual: boolean; unreleased: boolean; gone: boolean
 }
 export interface StoreView {
   catalog: string; found: boolean; ready: boolean
@@ -112,6 +112,7 @@ export interface StoreView {
 /** The store's categories, by the backend's ids (store.rs CATEGORIES). */
 export function categoryLabel(id: string): string {
   switch (id) {
+    case 'vibe': return 'VIbe'
     case 'menus': return t('Mod Menus')
     case 'multiplayer': return t('Multiplayer')
     case 'hooks': return t('Script Hooks')
@@ -168,6 +169,9 @@ function storeButtons(item: StoreItem, store: StoreView, busyId: string | null, 
   if (item.gone) {
     return `<button type="button" class="btn sm" id="store-remove-${esc(item.id)}" data-action="store-remove" data-store-id="${esc(item.id)}"${disabled(false)}>${esc(t('Remove'))}</button>`
   }
+  if (item.unreleased && !item.installed) {
+    return `<button type="button" class="btn sm" id="store-page-${esc(item.id)}" data-action="store-page" data-store-id="${esc(item.id)}" title="${esc(item.repo)}">${esc(t('Page'))}</button>`
+  }
   if (item.manual && !item.installed) {
     // Installed by its own setup or by hand: its page says how.
     buttons.push(`<button type="button" class="btn sm primary" id="store-page-${esc(item.id)}" data-action="store-page" data-store-id="${esc(item.id)}" title="${esc(item.repo)}">${esc(t('Install from its page'))}</button>`)
@@ -217,7 +221,7 @@ function storeCard(item: StoreItem, store: StoreView, logo: string, busyId: stri
       ${item.author ? `<p class="store-author">${esc(t('by {0}', item.author))}</p>` : ''}
       <p class="store-summary">${esc(item.summary)}</p>
       <div class="store-badges">${badges}</div>
-      <p class="store-version">${versionLine(item) || esc(t('Version unknown'))}</p>
+      <p class="store-version">${versionLine(item) || esc(t(item.unreleased ? 'Not released yet' : 'Version unknown'))}</p>
       ${busy ? `<p class="store-progress" id="store-progress" role="status">${esc(progressText(progress))}</p>` : ''}
       <div class="store-actions">${storeButtons(item, store, busyId, locked)}</div>
     </div>
@@ -275,8 +279,9 @@ export function renderStore(store: StoreView | undefined, logo: string, busyId: 
     list = `<p class="setting-desc" role="status">${esc(t(loading ? 'Loading the store…' : 'The mod list could not be read. Check your connection, then try again.'))}</p>`
   } else {
     const items = store.mods.filter(item => item.category === category)
+    const about = category === 'vibe' ? `<p class="setting-desc">${esc(t('VIbe’s own projects, from its page on GitHub.'))}</p>` : ''
     list = items.length
-      ? `<div class="store-grid">${items.map(item => storeCard(item, store, logo, busyId, progress, locked)).join('')}</div>`
+      ? about + `<div class="store-grid">${items.map(item => storeCard(item, store, logo, busyId, progress, locked)).join('')}</div>`
       : `<p class="setting-desc">${esc(t('No mods in this category yet.'))}</p>`
   }
   return `${head}${ready}${off}${warnings}

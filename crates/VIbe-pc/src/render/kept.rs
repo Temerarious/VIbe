@@ -3,6 +3,9 @@
 //! Blocks of constants in the game's files begin on 16 bytes, which was enough for the console; a card of a PC takes them from multiples of
 //! 256 only. They lie in memory of the card, which the processor reads a thousand times slower than its own, and change seldom: a copy
 //! serves every list until the memory behind it is written again ([`Space::stamp`]).
+//!
+//! And constants a program reads past the end of: the console gave it nought there, a card of a PC what lies behind them. Behind a copy there is
+//! nought, as far as the program reads.
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
@@ -42,7 +45,8 @@ struct Rooms {
     used: u64,
 }
 
-type Shard = Map<(u64, u32), Copy>;
+/// By address, size and room.
+type Shard = Map<(u64, u32, u32), Copy>;
 
 pub(crate) struct Kept {
     space: Arc<Space>,
@@ -66,6 +70,11 @@ unsafe impl Sync for Kept {}
 
 fn locked<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// How many bytes a program finds that reads up to `end` of constants of `size` bytes: they, and noughts.
+pub(crate) fn long(size: u32, end: u32) -> u32 {
+    size.max(end).clamp(1, 65536).next_multiple_of(256)
 }
 
 /// The room a copy of `size` bytes takes.
@@ -110,18 +119,20 @@ impl Kept {
         Some(place)
     }
 
-    /// The card's address of a copy of the constants at a title address, a multiple of 256, and its short one. `None`: nobody sees when their
+    /// The card's address of a copy of the constants at a title address, a multiple of 256, and its short one; with noughts behind them up to `end`
+    /// at least. `None`: nobody sees when their
     /// memory is written, or there is none.
     ///
     /// # Safety
     /// Nobody writes the bytes meanwhile: they are constants a draw is about to use.
-    pub(crate) unsafe fn get(&self, address: u64, size: u32) -> Option<(u64, u64)> {
+    pub(crate) unsafe fn get(&self, address: u64, size: u32, end: u32) -> Option<(u64, u64)> {
         // (Asked before the bytes are read: what is written meanwhile makes the copy one to be made again.)
         let stamp = self.space.stamp(address, u64::from(size))?;
         let now = self.frame.load(Relaxed);
         self.asked.fetch_add(1, Relaxed);
         let mut shard = locked(&self.shards[self.shard(address)]);
-        if let Some(c) = shard.get_mut(&(address, size)) {
+        let room = room(long(size, end));
+        if let Some(c) = shard.get_mut(&(address, size, room)) {
             c.used = now;
             if c.stamp != stamp {
                 // The engine does not write what a list in flight reads: so none reads the copy of it either.
@@ -134,14 +145,15 @@ impl Kept {
             }
             return Some((c.at.va, c.at.short));
         }
-        let room = room(size);
         let at = self.place(room)?;
         // SAFETY: as above.
         if !unsafe { self.space.read(address, at.cpu as *mut u8, u64::from(size)) } {
             locked(&self.rooms).free.entry(room).or_default().push(at);
             return None;
         }
-        shard.insert((address, size), Copy { at, room, stamp, used: now });
+        // SAFETY: the rest of the room, which another copy may have had before.
+        unsafe { std::ptr::write_bytes((at.cpu as *mut u8).add(size as usize), 0, (room - size) as usize) };
+        shard.insert((address, size, room), Copy { at, room, stamp, used: now });
         self.made.fetch_add(1, Relaxed);
         Some((at.va, at.short))
     }
@@ -160,7 +172,7 @@ impl Kept {
         });
         if !shard.is_empty() {
             let which = now as usize / SHARDS % shard.len();
-            if let Some((&(address, size), c)) = shard.iter_mut().nth(which) {
+            if let Some((&(address, size, _), c)) = shard.iter_mut().nth(which) {
                 self.look(address, size, c);
             }
         }
@@ -242,7 +254,7 @@ mod tests {
         // (Over the end of a piece of 64 KiB.)
         write(address, 5, 48);
         // SAFETY: nobody else writes here.
-        let get = |size: u32| unsafe { kept.get(address, size) };
+        let get = |size: u32| unsafe { kept.get(address, size, 0) };
         let first = get(192).expect("a copy");
         assert!(first.0 % 256 == 0 && first.1 % 256 == 0 && first.1 < super::super::space::SHORT);
         let chunk = |at: u64| {
@@ -280,7 +292,7 @@ mod tests {
         assert!(get(192).is_some() && locked(&kept.rooms).chunks.len() == 1);
         // No memory, or memory nobody sees written: no copy.
         // SAFETY: as above.
-        unsafe { assert!(kept.get(9 << 30, 64).is_none() && kept.get(address, 0).is_none()) };
+        unsafe { assert!(kept.get(9 << 30, 64, 0).is_none() && kept.get(address, 0, 0).is_none()) };
         println!("{}", kept.line());
         assert_eq!(gpu.complaints(), Vec::<String>::new());
     }

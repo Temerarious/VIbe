@@ -109,6 +109,8 @@ mod through_memory_tests;
 #[cfg(test)]
 mod mesh_ls32_tests;
 #[cfg(test)]
+mod tight_tests;
+#[cfg(test)]
 mod partial_wave_tests;
 /// Synthetic one-wave compute programs on a simulated 32-lane host: the lane-pair retry for a
 /// group barrier in a loop and for several returning LDS counter atomics (LarpCity #6131).
@@ -1152,6 +1154,14 @@ pub fn values_handed_on(container: &[u8]) -> u32 {
     let Ok(c) = Container::parse(container) else { return 0 };
     let Some(Ok(outputs)) = c.part(FourCC::OSG1).map(|part| signature(part.data)) else { return 0 };
     outputs.iter().filter(|e| e.kind == 0).map(|e| u32::from(e.cols)).sum()
+}
+
+/// [`translate`] of a mesh or pixel program's container, as the half of a pair that hands on its 16-bit values two to a dword, as the
+/// console does (`quad`: a pixel program with the quad sample mask). A card keeps room for every value a mesh program declares, for each
+/// vertex it may give out; with half the room it holds more groups at a time. The pixel program weighs the three corners itself. An error for
+/// a program that has no such values, and for one that exports two halves of a dword apart.
+pub fn translate_tight(container: &[u8], quad: bool) -> Result<HostShader, ShaderError> {
+    lower::with_tight_halves(|| if quad { translate_quad_masked(container) } else { translate(container) })
 }
 
 /// The pixel stage of the quad mask variant of a pipeline that has none (depth or

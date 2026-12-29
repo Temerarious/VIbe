@@ -14,6 +14,7 @@ members = [
 exclude = [
     # (Workspaces of their own.)
     "launcher",
+    "translation",
     "apps/VIbe",
     "crates/VIbe-hle",
 ]

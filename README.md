@@ -1,6 +1,12 @@
-# VIbe-2.0
+# VIbe 3.0
 
-Makes a Windows program of your own copy of the game (Xbox Series build 1.0.2.1) and draws it with ordinary Direct3D 12.
+Runs your own copy of the game (Xbox Series build 1.0.2.1) on Windows and draws it with Direct3D 12, in one of two ways. The launcher asks for one first:
+
+* **Native** makes a Windows program and a pack of finished graphics programs out of your copy, and draws with ordinary Direct3D 12.
+* **Translation** runs the copy's own program and translates what it asks of the console's system and graphics chip while it plays. The graphics programs that need
+  special treatment, such as those with ray tracing, are made out of your copy during setup.
+
+Both are set up on your PC, and each has its own files, settings and saves. The first time you play with one of them it gets a copy of the other one's saves. You can change between them at any time.
 
 **No part of the game comes with this:** no game files, no shaders, no pictures or sound. You need your own, legally obtained copy, and VIbe is built from it on
 your PC. `LEGAL.md` says what is in this project, what is not, and which law on interoperability it was designed around.
@@ -10,10 +16,13 @@ your PC. `LEGAL.md` says what is in this project, what is not, and which law on 
 1. Run `VIbe-Setup.exe`, or unpack `vibe-win64.zip` somewhere with about 25 GB free, and start `VIbe-launcher.exe`.
 2. Choose the folder of your own copy of the game.
 3. In the Download manager get the runtimes marked as recommended for your card (DLSS, FSR, XeSS and frame generation come from their makers' own pages).
-4. Click **Set up**. The program and the shaders are made on your PC, from your copy. That takes about ten minutes, once.
+4. In Settings choose the **Rendering method**, Translation or Native, and click **Set up**. What it needs is made on your PC, from your copy. That takes about ten
+   minutes, once for each method.
 5. Click **Play**. Settings, mods and saves are in the launcher too.
 
 ## Start without the launcher
+
+This is for the Native method only.
 
 1. Unpack the whole folder somewhere with about 25 GB free (most of that is for what the game keeps later).
 2. Start `PLAY.cmd`. That is the only file you need, now and later.
@@ -48,7 +57,10 @@ Mods (`.dll` and `.asi`) go into a folder `mods` inside `bin`; without one there
 
 ### Mod Store
 
-The launcher's Mod Store shows the mods of PortWatch's public list (<https://portwatch-vi.xyz/mods/>) that this project looked at and expects to work with VIbe, in that
+The first tab, **VIbe**, has only the projects of <https://github.com/Temerarious>, apart from all other mods. The list is read from GitHub. A project that has no release
+yet is shown as such.
+
+The other tabs show the mods of PortWatch's public list (<https://portwatch-vi.xyz/mods/>) that this project looked at and expects to work with VIbe, in that
 list's categories. Most were judged by what they contain and what their creators say, not by playing them.
 
 * The list is read on your PC when you open the store. No mod, and no list of names, is part of VIbe.
@@ -65,7 +77,7 @@ What it makes and fetches the first time, all of it on your PC:
 | the game's PC program, `bin\VIbe.exe` | your copy | a moment |
 | all graphics programs, `bin\render.pack` (about 1.1 GB) | your copy, made for your card | about 11 minutes on half of an 8-core processor |
 
-Nothing is translated while the game runs.
+With this method nothing is translated while the game runs.
 
 ## What it needs
 

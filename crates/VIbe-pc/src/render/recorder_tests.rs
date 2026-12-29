@@ -593,6 +593,102 @@ fn reads(name: &str, flags: u32, code: Vec<u8>) -> bool {
     true
 }
 
+/// The program that widens the particles' bounds works on them in the card's memory, and everybody else finds them in the title's: the next program of
+/// the same list, and the processor. And what a program reads behind the end of its constants is nought, unless the card writes them.
+#[test]
+fn the_particles_bounds_are_with_the_card_and_come_back() {
+    const BOUNDS: &str = "
+        cbuffer C : register(b128, space1) { uint4 rows[4]; };
+        RWByteAddressBuffer boxes : register(u0, space2);
+        RWByteAddressBuffer other : register(u1, space2);
+        RWByteAddressBuffer o : register(u4, space1);
+        [numthreads(8, 1, 1)] void main(uint n : SV_DispatchThreadID) {
+            uint was; boxes.InterlockedAdd(28 * 511 + 24, 1, was); boxes.InterlockedMax(0, 40 + n, was);
+            other.InterlockedAdd(0, 1, was);
+            if (n == 0) { o.Store(0, rows[0].y); o.Store(4, rows[3].x); } }";
+    const LOOKS: &str = "
+        ByteAddressBuffer boxes : register(t0, space2);
+        RWByteAddressBuffer o : register(u4, space1);
+        [numthreads(1, 1, 1)] void main() { o.Store(8, boxes.Load(0)); o.Store(12, boxes.Load(28 * 511 + 24)); }";
+    let (Some(bounds), Some(looks)) = (compiled("cs_6_0", BOUNDS), compiled("cs_6_0", LOOKS)) else { return };
+    let a = u32::from(TABLE_A);
+    let writes = Data {
+        roots: [vec![128], vec![], vec![ROOT_UAV]],
+        cbvs: vec![[128, a, 0]],
+        constant_reads: vec![[a, 0, 64, 0]],
+        uavs: vec![[0, a, 1, 11], [1, a, 2, 11]],
+        ..Data::of(COMPUTE)
+    };
+    let reads = Data { roots: [vec![], vec![], vec![ROOT_UAV]], srvs: vec![[0, a, 3, 11]], ..Data::of(COMPUTE) };
+    let programs = [(0x6608_1415_3af4_3185, 3, 0, writes.written(), bounds), (0x77, 3, 0, reads.written(), looks)];
+    let objects = [0x6608_1415_3af4_3185, 0x77].map(|hash| Object { programs: vec![(5, hash)], parts: vec![] });
+    let Some(mut d) = Desk::new("bounds", &programs, &objects) else { return };
+    // The boxes, and something else the program writes, in the title's own memory.
+    let own = d.m.take(3 << 16).next_multiple_of(1 << 16);
+    let (boxes, other, last) = (own + 0x400, own + 0x8000, own + 0x400 + 28 * 511 + 24);
+    put(boxes, 3u32);
+    put(last, 100u32);
+    // (As the engine says of a buffer both use.)
+    assert_eq!(d.r.space.show(own as u64, 1 << 16, Wants::Buffer), Ok(true));
+    for (place, unordered, at, bytes) in [(30, true, boxes, 512 * 28), (31, true, other, 256), (32, false, boxes, 512 * 28)] {
+        let mut desc = [0u32; 16];
+        (desc[0], desc[1], desc[8]) = (39, 1, 1);
+        desc[if unordered { 4 } else { 6 }] = bytes / 4;
+        (desc[10], desc[11]) = (at as u32, (at as u64 >> 32) as u32);
+        let mut buffer = [0u32; 14];
+        buffer[0] = 1;
+        let shapes = super::super::records::Shapes::new(1);
+        put(d.record(place), super::super::records::placed(&shapes, unordered, &buffer, &desc, place).expect("a record"));
+        // SAFETY: the record just written.
+        unsafe { d.r.views.record(place, d.record(place) as u64) };
+        d.bind(usize::from(unordered), place as usize - 20, d.record(place));
+    }
+    let table = d.layout(4, &[(12, 3)], &[(10, 1), (11, 2)], &[(2, 0)]);
+    let programs = [1usize, 2].map(|object| {
+        let p = d.m.take(0x130);
+        put(p + 0xe8, table);
+        put(p + 0x108, [TABLE_A, 0xff, 0xff, 0xff]);
+        put(p + 0x112, [ROOT_UAV, 1]);
+        put(p + 0x120, object);
+        p
+    });
+    d.set(Pipe::Compute.values().3, RESULTS);
+    d.write(HIGH + 0x3000, &[1, 2, 3, 4, 95, 96, 97, 98, 95, 96, 97, 98, 99, 99, 99, 99]);
+    d.constants(2, HIGH + 0x3000, 16);
+    let word = |at: usize| unsafe { get::<u32>(at) };
+    d.set(at::PROGRAM, programs[0]);
+    // SAFETY: the context is as the engine leaves it before a dispatch, and this is its thread.
+    unsafe {
+        d.rec.dispatch([1, 1, 1], None);
+        d.rec.dispatch([2, 1, 1], None);
+        d.set(at::PROGRAM, programs[1]);
+        d.rec.dispatch([1, 1, 1], None);
+    }
+    // Three groups of eight, the largest of sixteen numbers, and nought where the constants are over.
+    assert_eq!(d.results(4), [2, 0, 55, 124]);
+    assert_eq!((word(boxes), word(last), word(other)), (55, 124, 24));
+    // (One run of dispatches, one way there and back.)
+    assert_eq!([d.count(|c| &c.bounds), d.count(|c| &c.short), d.count(|c| &c.short_left)], [1, 2, 0]);
+    // Another list begins with what the processor wrote meanwhile; and constants the card may write are read where they are.
+    put(boxes, 1000u32);
+    d.r.space.card_writes(HIGH + 0x3000, 16);
+    d.set(at::PROGRAM, programs[0]);
+    // SAFETY: as above.
+    unsafe { d.rec.dispatch([1, 1, 1], None) };
+    assert_eq!(d.results(2), [2, 99]);
+    assert_eq!((word(boxes), word(last), word(other)), (1000, 132, 32));
+    assert_eq!([d.count(|c| &c.bounds), d.count(|c| &c.short), d.count(|c| &c.short_left)], [2, 2, 1]);
+    // Constants of the frames' data, too: their copy is one for the list.
+    d.arena_words(0x400, &[5, 6, 7, 8, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9]);
+    d.constants(2, ARENA + 0x400, 16);
+    d.raise(engine::table_bits(2));
+    // SAFETY: as above.
+    unsafe { d.rec.dispatch([1, 1, 1], None) };
+    assert_eq!(d.results(2), [6, 0]);
+    assert_eq!(d.count(|c| &c.short_frame), 1);
+    d.quiet();
+}
+
 const PLACES: &str = "
     cbuffer W : register(b0) { uint4 w[1]; };
     struct I { float2 at : POSITION; float4 colour : COLOR; };

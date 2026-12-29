@@ -7,8 +7,8 @@ pub(super) struct Package {
     launcher: Vec<u8>,
 }
 
-fn program(name: &str) -> PathBuf {
-    Path::new("bases").join(bases::BASE_ID).join(name)
+fn program(id: &str, name: &str) -> PathBuf {
+    Path::new("bases").join(id).join(name)
 }
 
 pub(super) fn unpack(archive_file: File, rollback: Option<&str>) -> Result<Package> {
@@ -64,9 +64,13 @@ pub(super) fn unpack(archive_file: File, rollback: Option<&str>) -> Result<Packa
     }
 
     let launcher = launcher_bytes.context("Downloaded VIbe release is missing VIbe-launcher.exe")?;
-    for name in local_base::PROGRAMS {
+    // (Releases before 3.0 have the Native method alone.)
+    let translation = Path::new("bases").join(bases::TRANSLATION_ID);
+    let both = entries.iter().any(|(path, _)| path.starts_with(&translation));
+    let translation = local_base::TRANSLATION_PROGRAMS.iter().filter(|_| both).map(|name| (bases::TRANSLATION_ID, *name));
+    for (id, name) in local_base::PROGRAMS.iter().map(|name| (bases::BASE_ID, *name)).chain(translation) {
         ensure!(
-            entries.iter().any(|(path, _)| *path == program(name)),
+            entries.iter().any(|(path, _)| *path == program(id, name)),
             "Downloaded VIbe release is missing {name}"
         );
     }
@@ -395,9 +399,9 @@ mod tests {
     fn package() -> Package {
         Package {
             entries: vec![
-                (program("VIbe_runtime.dll"), b"new runtime".to_vec()),
-                (program("VIbe-maker.exe"), b"new maker".to_vec()),
-                (program("shadermaker.exe"), b"new packer".to_vec()),
+                (program(bases::BASE_ID, "VIbe_runtime.dll"), b"new runtime".to_vec()),
+                (program(bases::BASE_ID, "VIbe-maker.exe"), b"new maker".to_vec()),
+                (program(bases::BASE_ID, "shadermaker.exe"), b"new packer".to_vec()),
                 ("LICENSE".into(), b"new licence".to_vec()),
             ],
             launcher: b"new launcher".to_vec(),
@@ -418,7 +422,7 @@ mod tests {
 
     /// A program of an installed release, in `root`.
     fn installed(root: &Path, name: &str) -> PathBuf {
-        let path = root.join(program(name));
+        let path = root.join(program(bases::BASE_ID, name));
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(&path, b"original").unwrap();
         path
@@ -445,7 +449,7 @@ mod tests {
         let attempt = || apply(package(), root, Some(&current), |_| panic!("stale launch"));
 
         // A late staging error must be reported before even attempting to move the core.
-        let maker = root.join(program("VIbe-maker.exe"));
+        let maker = root.join(program(bases::BASE_ID, "VIbe-maker.exe"));
         fs::create_dir(&licence).unwrap();
         assert!(attempt().is_err());
         assert!(licence.is_dir() && !maker.exists());
@@ -518,8 +522,8 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path();
         let current = root.join("VIbe-launcher.exe");
-        let script = root.join(program("VIbe-maker.exe"));
-        let shader = root.join(program("shadermaker.exe"));
+        let script = root.join(program(bases::BASE_ID, "VIbe-maker.exe"));
+        let shader = root.join(program(bases::BASE_ID, "shadermaker.exe"));
         fs::write(&current, b"original launcher").unwrap();
         fs::create_dir_all(script.parent().unwrap()).unwrap();
         fs::write(&script, b"original script").unwrap();
@@ -606,7 +610,7 @@ mod tests {
         drop(locks);
         cleanup_backup(&append_suffix(&current, ".old"));
         assert!(error.contains("launch failed") && error.contains("Could not restore"));
-        assert!(!root.join(program("VIbe-maker.exe")).exists());
+        assert!(!root.join(program(bases::BASE_ID, "VIbe-maker.exe")).exists());
         assert!(!root.join("LICENSE").exists());
         let mut originals = Vec::new();
         for entry in fs::read_dir(root)
@@ -669,7 +673,7 @@ mod tests {
             for name in original {
                 assert_eq!(fs::read(root.join(name)).unwrap(), name.as_bytes());
             }
-            assert!(!root.join(program("VIbe-maker.exe")).exists());
+            assert!(!root.join(program(bases::BASE_ID, "VIbe-maker.exe")).exists());
             assert!(!root.join("LICENSE").exists());
         }
     }

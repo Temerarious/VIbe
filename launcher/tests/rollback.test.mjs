@@ -24,7 +24,7 @@ function fixture() {
   const state = {
     modsBusy: false, setupBusy: null, updateRevision: 0, capturingBind: null, regions,
     pathFields: [], cacheEdit: undefined, el: () => null,
-    starting: false, process: undefined, runtimeBusy: false, updateInstalling: false, updateChecking: false,
+    starting: false, switching: false, process: undefined, runtimeBusy: false, updateInstalling: false, updateChecking: false,
     config: { paths: { gameDir: folder } }, notices, requests, icons: { chevron: '' },
     t: (text, arg) => text.replace('{0}', arg), tx: text => text, formatBytes: String,
     setNotice: error => notices.push(String(error)),

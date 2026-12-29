@@ -300,6 +300,15 @@ fn prepare_command(config: &Config, root: &Path) -> Result<Command> {
         child.env("VIbe_DSTORAGE_CACHE_GB", s);
     }
 
+    if bases::method() == bases::Method::Translation {
+        translation_env(&mut child, launch, &saved_settings, &dir, [&fsr_dir, &xess_dir, &streamline_dir]);
+        child.arg("run").arg(config::title_exe(&paths.game_dir).unwrap_or_else(|| paths.game_dir.clone()));
+        child.args(["--execute", "--console", &launch.console, "--"]);
+        if launch.skip_intro {
+            child.arg("-skipToIIS");
+        }
+        return Ok(child);
+    }
     let runtimes = local_base::Runtimes { dlss: dlss_dir, streamline: streamline_dir, fsr: fsr_dir, xess: xess_dir };
     child.envs(local_base::play_env(config, &saved_settings, &runtimes));
     if launch.skip_intro {
@@ -308,8 +317,41 @@ fn prepare_command(config: &Config, root: &Path) -> Result<Command> {
     Ok(child)
 }
 
+/// What the Translation method's program is told besides what both are.
+fn translation_env(child: &mut Command, launch: &config::LaunchOptions, saved: &Values, dir: &Path, [fsr, xess, streamline]: [&Option<PathBuf>; 3]) {
+    // Without a size it would take the one the title saved, whatever the screen has.
+    if launch.resolution == DEFAULT
+        && let Some(size) = crate::hardware::screen_size().and_then(settings::size_for)
+    {
+        child.env("VIbe_RESOLUTION", size);
+    }
+    child.env("VIbe_SHADER_REPLACE", dir.join("shader-replace"));
+    child.env("VIbe_LAZY_PIPELINES", "0");
+    for (key, folder) in [("VIbe_FSR_PATH", fsr), ("VIbe_XESS_PATH", xess), ("VIbe_STREAMLINE_DIR", streamline)] {
+        if let Some(folder) = folder {
+            child.env(key, folder);
+        }
+    }
+    let said = |key: &str| saved.get(key).map(String::as_str);
+    if said("frame_generator") == Some("xess")
+        && let Some(times) = said("frame_generation").and_then(|rate| rate.strip_suffix('x'))
+    {
+        child.env("VIbe_XESS_FG", times);
+    }
+    if launch.ds_input == PlayStationInput::Native {
+        child.env("VIbe_DS_SDL", "0");
+    }
+}
+
 fn progress(text: &str) -> Option<(u64, u64)> {
     let text = text.trim();
+    // The Translation method's: "PROGRESS 12/400", "programs 12 translated of 400".
+    let two = text.strip_prefix("PROGRESS ").and_then(|rest| rest.split_whitespace().next()?.split_once('/'));
+    let two = two.or_else(|| text.strip_prefix("programs ")?.trim().split_once(" translated of "));
+    if let Some((done, total)) = two {
+        let (done, total): (u64, u64) = (done.parse().ok()?, total.split_whitespace().next()?.parse().ok()?);
+        return (total > 0).then_some((done.min(total), total));
+    }
     // "  1024 of 37977 programs (2%), about 9 minutes left".
     let (done, rest) = text.split_once(" of ")?;
     let (total, _) = rest.split_once(" programs (")?;
@@ -656,6 +698,7 @@ impl Runner {
     ) -> Result<()> {
         let mut active = self.active.lock().unwrap();
         ensure!(active.kind.is_none(), "An operation is already running");
+        bases::choose(&config);
         config.validate()?;
         let root = bases::app_dir(&config)?;
         // A portable config may have been created on an RTX machine. Only
@@ -713,7 +756,7 @@ impl Runner {
                 dir.join(local_base::PROGRAM).display()
             ));
             if copied > 0 {
-                output.note(format!("Copied {copied} of your VIbe 1.0 saves. The originals stay as they are."));
+                output.note(format!("Copied {copied} of your earlier saves. The originals stay as they are."));
             }
             if truekeys {
                 output.note(

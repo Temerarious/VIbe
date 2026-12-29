@@ -47,7 +47,7 @@ const formattedMessages: readonly [RegExp, string][] = [
   [/^The launcher keeps up to (\d+) profiles\.$/, 'The launcher keeps up to {0} profiles.'],
   [/^Installed Save Garage (.+)\.$/, 'Installed Save Garage {0}.'],
   // The setup and the start of the game (core/src/process.rs, updater/install.rs).
-  [/^Copied (\d+) of your VIbe 1\.0 saves\. The originals stay as they are\.$/, 'Copied {0} of your VIbe 1.0 saves. The originals stay as they are.'],
+  [/^Copied (\d+) of your earlier saves\. The originals stay as they are\.$/, 'Copied {0} of your earlier saves. The originals stay as they are.'],
   [/^VIbe could not be set up: (.+) Start the setup again: it goes on from here\.$/s, 'VIbe could not be set up: {0} Start the setup again: it goes on from here.'],
   [/^VIbe cannot start: (.+)\.$/s, 'VIbe cannot start: {0}.'],
   [/^(.+) must not be in a release\. This one was not installed\.$/, '{0} must not be in a release. This one was not installed.'],

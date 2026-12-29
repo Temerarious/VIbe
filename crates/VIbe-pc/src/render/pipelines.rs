@@ -43,6 +43,7 @@ use super::bindings::Bindings;
 use super::compiled::{self, Compiled, NAMELESS, Name};
 use super::desc::{Graphics, Input, Pipeline, Stage, TOPOLOGY_QUADS, TOPOLOGY_RECTANGLES};
 use super::finished::Finished;
+use super::fixes;
 use super::formats::{Formats, plain};
 use super::pack::{Code, Pack};
 use super::plan::{Plan, Source};
@@ -119,6 +120,8 @@ pub struct Made {
 /// A pipeline state, and whether some list had it set before ([`Made::set`]).
 struct State {
     state: ID3D12PipelineState,
+    /// The same with the usual forms of its programs, where the tight ones come and go in turn ([`fixes::tight`]).
+    usual: Option<Box<State>>,
     used: OnceLock<()>,
     born: Instant,
     /// How often lists had it set, while somebody wants to know ([`slow::begins`]).
@@ -180,7 +183,8 @@ impl Made {
 
     fn there(&self) -> Option<&State> {
         // SAFETY: a box of [`Self::finish`]'s, or null. Who takes it away lets nobody have it who may still use it ([`Pipelines::turn`]).
-        unsafe { self.state.load(Ordering::SeqCst).as_ref() }
+        let there = unsafe { self.state.load(Ordering::SeqCst).as_ref() }?;
+        Some(there.usual.as_deref().filter(|_| !fixes::tight()).unwrap_or(there))
     }
 
     /// Sets the pipeline state in `list`. False: there is none (yet).
@@ -235,11 +239,13 @@ impl Made {
     }
 
     /// For whoever began to make it. One refused for a reason that passes has neither a state nor a [`Self::failed`]: see [`Self::again`].
-    fn finish(&self, result: Result<ID3D12PipelineState, impl Into<Refused>>) {
+    fn finish(&self, result: Result<States, impl Into<Refused>>) {
         let mut done = lock(&self.done);
         match result {
             Ok(state) => {
-                let state = State { state, used: OnceLock::new(), born: Instant::now(), sets: AtomicU32::new(0) };
+                let States(state, usual) = state;
+                let of = |state, usual| State { state, usual, used: OnceLock::new(), born: Instant::now(), sets: AtomicU32::new(0) };
+                let state = of(state, usual.map(|usual| Box::new(of(usual, None))));
                 self.state.store(Box::into_raw(Box::new(state)), Ordering::SeqCst);
             }
             Err(refused) => {
@@ -593,8 +599,10 @@ impl Pipelines {
             return Ok(Missing::Nothing);
         }
         let recipe = s.recipe(of, quad)?.1;
-        let (first, pixel) = recipe.programs.code(&s.pack).map_err(|why| format!("{}: {why}", recipe.programs))?;
-        Ok(recipe.missing(recipe.name_with(&first, pixel.as_deref()), compiled, s.finished.get()))
+        let forms = recipe.programs.forms(&s.pack).map_err(|why| format!("{}: {why}", recipe.programs))?;
+        let each = forms.iter().map(|(first, pixel)| recipe.missing(recipe.name_with(first, pixel.as_deref()), compiled, s.finished.get()));
+        let all: Vec<Missing> = each.collect();
+        Ok([Missing::Whole, Missing::Rest].into_iter().find(|m| all.contains(m)).unwrap_or(Missing::Nothing))
     }
 
     /// What the driver has to do for a pipeline whose programs are new to it, in milliseconds of a thread: by how long their code is. (From 1,500 of
@@ -609,7 +617,7 @@ impl Pipelines {
     pub(super) fn trial(&self, of: &Pipeline, quad: bool, from: Option<&HashMap<Name, Vec<u8>>>, library: Option<&ID3D12PipelineLibrary1>) -> Result<Trial, String> {
         let s = &*self.shared;
         let recipe = s.recipe(of, quad)?.1;
-        let (first, pixel) = recipe.programs.code(&s.pack)?;
+        let (first, pixel) = recipe.programs.forms(&s.pack)?.swap_remove(0);
         let name = recipe.name_with(&first, pixel.as_deref());
         let given = match from {
             Some(from) => from.get(&name).cloned(),
@@ -1059,6 +1067,15 @@ enum Pixel {
     MaskAlone,
 }
 
+/// A pipeline state, and the same of the usual forms where both are there ([`State::usual`]).
+struct States(ID3D12PipelineState, Option<ID3D12PipelineState>);
+
+impl From<ID3D12PipelineState> for States {
+    fn from(state: ID3D12PipelineState) -> States {
+        States(state, None)
+    }
+}
+
 struct Programs {
     first: Shader,
     pixel: Pixel,
@@ -1121,6 +1138,28 @@ impl Programs {
             Pixel::MaskAlone => Pixel::MaskAlone,
         };
         Some(Programs { first: of(&self.first)?, pixel })
+    }
+
+    /// The code to make a pipeline of: tight where the pack has both programs so ([`Self::tight`]), else as [`Self::code`] has it. Both, the tight one
+    /// first, where the two come and go in turn.
+    fn forms(&self, pack: &Pack) -> Result<Vec<(Code, Option<Taken>)>, String> {
+        match self.tight(pack) {
+            Some(tight) if fixes::tight_in_turn() => Ok(vec![tight, self.code(pack)?]),
+            Some(tight) => Ok(vec![tight]),
+            None => Ok(vec![self.code(pack)?]),
+        }
+    }
+
+    /// A mesh and a pixel program that have their 16-bit values two to a dword between them. (What a mesh program hands on waits in the card's memory
+    /// for the pixels, and where that is full no more groups begin.) None: the pack has them not, or that is left out.
+    fn tight(&self, pack: &Pack) -> Option<(Code, Option<Taken>)> {
+        let Pixel::Of(pixel) = &self.pixel else { return None };
+        if !fixes::tight_at_all() || self.first.stage != Stage::Mesh || self.each().any(|p| p.fidelity) {
+            return None;
+        }
+        let (first, pixel) = (pack.tight(self.first.hash, Stage::Mesh)?, pack.tight(pixel.hash, pixel.stage)?);
+        let fits = values::misfit(&values::handed_on(&first).ok()?, &values::taken(&pixel).ok()?, true).is_none();
+        fits.then_some((first, Some(Taken::Of(pixel))))
     }
 
     /// The code of the first program and of the pixel program, in the forms that fit each other. An error says what does not.
@@ -1198,10 +1237,9 @@ struct Recipe {
 
 impl Recipe {
     /// The pipeline, and whether the driver had made it before and only had to be given that back.
-    fn make(&self, device: &ID3D12Device2, pack: &Pack, compiled: Option<&Compiled>) -> Result<(ID3D12PipelineState, bool), Refused> {
-        let make = || {
-            let (first, pixel) = self.programs.code(pack)?;
-            let Some(compiled) = compiled.filter(|_| self.lasting) else { return Ok((self.make_of(device, &first, pixel.as_deref(), None)?, false)) };
+    fn make(&self, device: &ID3D12Device2, pack: &Pack, compiled: Option<&Compiled>) -> Result<(States, bool), Refused> {
+        let make = |(first, pixel): (Code, Option<Taken>)| {
+            let Some(compiled) = compiled.filter(|_| self.lasting) else { return Ok::<_, Refused>((self.make_of(device, &first, pixel.as_deref(), None)?, false)) };
             let name = self.name_with(&first, pixel.as_deref());
             if let Some(blob) = compiled.get(name) {
                 if let Ok(state) = self.make_of(device, &first, pixel.as_deref(), Some(&blob)) {
@@ -1210,6 +1248,20 @@ impl Recipe {
                 compiled.refused();
             }
             Ok((self.compile(device, &first, pixel.as_deref(), compiled, name)?, false))
+        };
+        let make = || {
+            let mut forms = self.programs.forms(pack)?.into_iter();
+            let (state, from_disk) = match make(forms.next().expect("one at least")) {
+                // (What a driver does not take in the tight form it may take in the usual one.)
+                Err(refused) if !refused.passes && self.programs.tight(pack).is_some() => {
+                    tracing::warn!("PC renderer: {}: not in the tight form: {}", self.programs, refused.why);
+                    return make(self.programs.code(pack)?).map(|(state, from_disk)| (state.into(), from_disk));
+                }
+                made => made?,
+            };
+            let usual = forms.next().map(make).transpose()?;
+            let from_disk = from_disk && usual.as_ref().is_none_or(|u| u.1);
+            Ok((States(state, usual.map(|u| u.0)), from_disk))
         };
         make().map_err(|refused: Refused| Refused { why: format!("{}: {}", self.programs, refused.why), ..refused })
     }
@@ -1226,12 +1278,11 @@ impl Recipe {
 
     /// Has the driver do what is missing. `Ok(false)`: nothing was.
     fn keep(&self, device: &ID3D12Device2, pack: &Pack, compiled: &Compiled, finished: Option<&Finished>) -> Result<bool, Refused> {
-        let keep = || {
-            let (first, pixel) = self.programs.code(pack)?;
+        let keep = |(first, pixel): (Code, Option<Taken>)| {
             let name = self.name_with(&first, pixel.as_deref());
             let missing = self.missing(name, compiled, finished);
             if missing == Missing::Nothing {
-                return Ok(false);
+                return Ok::<_, Refused>(false);
             }
             // (One that waits to be written cannot be read yet: it has only just been compiled.)
             let half = if missing == Missing::Rest { compiled.get(name) } else { None };
@@ -1240,6 +1291,13 @@ impl Recipe {
             }
             finished.inspect(|f| f.add(name));
             Ok(true)
+        };
+        let keep = || {
+            let mut any = false;
+            for form in self.programs.forms(pack)? {
+                any |= keep(form)?;
+            }
+            Ok(any)
         };
         keep().map_err(|refused: Refused| Refused { why: format!("{}: {}", self.programs, refused.why), ..refused })
     }
@@ -2562,7 +2620,7 @@ pub(crate) mod tests {
                     let recipe = made.recipe.as_ref().unwrap();
                     let (Pixel::Of(pixel), first) = (&recipe.programs.pixel, &recipe.programs.first) else { panic!() };
                     let ours = values::misfit(&values::handed_on(&first.code).unwrap(), &values::taken(&pixel.code).unwrap(), is_mesh);
-                    made.finish(recipe.make_of(&idle.shared.device, &first.code, Some(&pixel.code), None));
+                    made.finish(recipe.make_of(&idle.shared.device, &first.code, Some(&pixel.code), None).map(States::from));
                     let it = format!("{takes}, behind {}: we say {ours:?}, D3D12 {:?}", if is_mesh { "a mesh program" } else { "a vertex program" }, made.failed());
                     assert_eq!((ours.is_none(), made.state().is_some()), (want.is_some(), want.is_some()), "{it}");
                     if let Some(want) = want {
@@ -2726,6 +2784,78 @@ pub(crate) mod tests {
         }
         println!("{} pairs, of which D3D12 takes {}: {taken:?}", asked.len(), taken.len());
         assert!(!asked.is_empty() && taken.is_empty());
+    }
+
+    /// A mesh and a pixel program go together in the tight form where the pack has both so and they fit, and else in the usual one.
+    #[test]
+    fn a_pair_is_tight_only_if_both_are() {
+        let mesh = |out: &str, value: &str| {
+            compiled("ms_6_5", &format!("struct V {{ float4 at : SV_Position; {out} : TEXCOORD0; }};
+                [outputtopology(\"triangle\")] [numthreads(1, 1, 1)] void main(out vertices V v[3], out indices uint3 t[1]) {{
+                SetMeshOutputCounts(3, 1); t[0] = uint3(0, 1, 2); for (uint n = 0; n < 3; ++n) {{ v[n].at = float4(n, n, 0, 1); v[n].a = {value}; }} }}"))
+        };
+        let pixel = |taken: &str| compiled("ps_6_0", &format!("float4 main(float4 at : SV_Position, {taken} : TEXCOORD0) : SV_Target {{ return a.x; }}"));
+        let (Some(usual), Some(tight), Some(takes), Some(takes_tight)) =
+            (mesh("float2 a", "n"), mesh("nointerpolation uint a", "n"), pixel("float2 a"), pixel("nointerpolation uint a"))
+        else {
+            return;
+        };
+        let of = |stage| Data::of(stage).written();
+        let all = [
+            (0x61, 4, 0, of(MESH), usual.clone()),
+            (0x61, 4, 10, Vec::new(), tight.clone()),
+            (0x62, 2, 0, of(PIXEL), takes.clone()),
+            (0x62, 2, 10, Vec::new(), takes_tight.clone()),
+        ];
+        let pipeline = Pipeline { mesh: Some(0x61), vertex: None, ..described(0, Some(0x62), state()) };
+        let forms = |programs: &[(u64, u8, u8, Vec<u8>, Vec<u8>)]| {
+            let pack = pack("tight", programs);
+            let forms = Programs::of(&pack, &pipeline, false).unwrap().forms(&pack).unwrap();
+            forms.iter().map(|(mesh, pixel)| (mesh.to_vec(), pixel.as_deref().unwrap().to_vec())).collect::<Vec<_>>()
+        };
+        assert!(forms(&all) == [(tight, takes_tight)]);
+        // One of the two alone, or two that do not fit each other.
+        assert!(forms(&all[..3]) == [(usual.clone(), takes.clone())]);
+        let mut other = all.clone();
+        other[3].4 = takes.clone();
+        assert!(forms(&other) == [(usual, takes)]);
+    }
+
+    /// The card takes the pairs that have tight halves. `VIbe_TEST_LIST`: the list of pipelines, `VIbe_PART=n`: every n-th pair.
+    #[test]
+    #[ignore = "needs a pack with tight halves (`VIbe_TEST_PACK`) and the list of the game's pipelines (`VIbe_TEST_LIST`)"]
+    fn the_card_takes_the_tight_pairs() {
+        let device = chosen_device(false);
+        let pack = Arc::new(Pack::open(&real()).unwrap());
+        let pipelines = Pipelines::new(&device, pack.clone(), 0).unwrap();
+        let every: usize = std::env::var("VIbe_PART").ok().and_then(|n| n.parse().ok()).unwrap_or(8);
+        let mut seen = std::collections::BTreeSet::new();
+        let all = created::pipelines(Path::new(&std::env::var("VIbe_TEST_LIST").unwrap())).unwrap();
+        let recipes: Vec<Recipe> = all
+            .iter()
+            .filter(|p| p.mesh.is_some() && p.pixel.is_some() && seen.insert((p.mesh, p.pixel)))
+            .enumerate()
+            .filter_map(|(n, p)| pipelines.shared.recipe(p, n % 3 == 0).ok())
+            .map(|(_, recipe)| recipe)
+            .filter(|recipe| recipe.programs.tight(&pack).is_some())
+            .collect();
+        let these: Vec<&Recipe> = recipes.iter().step_by(every).collect();
+        let (next, bad) = (std::sync::atomic::AtomicUsize::new(0), Mutex::new(Vec::new()));
+        std::thread::scope(|s| {
+            for _ in 0..8 {
+                s.spawn(|| {
+                    while let Some(recipe) = these.get(next.fetch_add(1, Ordering::Relaxed)) {
+                        let (first, pixel) = recipe.programs.tight(&pack).unwrap();
+                        if let Err(refused) = recipe.make_of(&pipelines.shared.device, &first, pixel.as_deref(), None) {
+                            lock(&bad).push(format!("{}: {}", recipe.programs, refused.why));
+                        }
+                    }
+                });
+            }
+        });
+        println!("{} pairs, {} tight, {} made", seen.len(), recipes.len(), these.len());
+        let bad = lock(&bad);
+        assert!(!these.is_empty() && bad.is_empty(), "{} refused: {:?}", bad.len(), bad.iter().take(4).collect::<Vec<_>>());
     }
 
     /// (c) Some of each kind of the game's pipelines, one of each set of targets and blending, and every pair of programs that is joined.

@@ -334,6 +334,7 @@ impl Recorder {
         let r = self.shared();
         let (mut to, mut from, mut len) = (r.space.title_address(to), r.space.title_address(from), len);
         self.reach("a copy", to, len);
+        r.space.card_writes(to, len);
         self.reach("a copy", from, len);
         let list = self.list();
         self.tracker.emit(&list);

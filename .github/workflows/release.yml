@@ -1,6 +1,6 @@
 name: Release
 
-# Builds VIbe-2.0, its launcher and VIbe-Setup.exe from this repository's source.
+# Builds VIbe (both rendering methods), its launcher and VIbe-Setup.exe from this repository's source.
 # A push to main only builds and tests. A version tag (v2.0.0, ...) also publishes
 # what was built as a GitHub release, with SHA256SUMS.txt and an attestation of
 # where it was built, which anyone can check:
@@ -28,7 +28,7 @@ concurrency:
 jobs:
   release:
     runs-on: windows-2025
-    timeout-minutes: 90
+    timeout-minutes: 180
     defaults:
       run:
         shell: powershell
@@ -61,6 +61,8 @@ jobs:
       - name: Fetch the libraries
         run: |
           cargo fetch --locked
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cargo fetch --locked --manifest-path translation/Cargo.toml
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           cargo fetch --locked --manifest-path launcher/src-tauri/Cargo.toml
           if ($LASTEXITCODE) { exit $LASTEXITCODE }

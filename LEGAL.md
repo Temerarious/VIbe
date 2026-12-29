@@ -1,13 +1,13 @@
 # Interoperability notice
 
-VIbe-2.0 is an independently created compatibility layer. Its purpose is to let a program that a person already has the right to use work with Windows, Direct3D 12 and PC hardware. This page says what it does and which law it was designed around. It is not legal advice, and no court or authority has reviewed this project.
+VIbe is an independently created compatibility layer. Its purpose is to let a program that a person already has the right to use work with Windows, Direct3D 12 and PC hardware. This page says what it does and which law it was designed around. It is not legal advice, and no court or authority has reviewed this project.
 
 ## What VIbe does and does not contain
 
 - It contains no title's program, shaders, pictures, sound or other assets. What belongs to a title is read from the player's own copy, on the player's own PC.
 - It contains corrections of single graphics programs. They are written as differences: where to change something and what to put there, with a checksum to recognise the program by. Without the player's copy they make nothing.
 - It contains no decryption code, no keys and no means of obtaining a title. It works only on files the player already has in readable form.
-- What it makes on a PC (the PC program and the pack of graphics programs) is made from the player's owned copy, for that PC. It must never be shared with anyone.
+- What it makes on a PC (the PC program and the graphics programs, for either rendering method) is made from the player's owned copy, for that PC. It must never be shared with anyone.
 - It does not connect a title to any online service. The launcher itself goes online for updates from its own repository, for the runtimes from their makers, and for the Mod Store.
 - It contains no mods. The Mod Store reads a public list made by others and downloads a mod only when the player asks for it, from its creator's own releases. Mods belong to their creators, and the terms of a title's maker on mods apply to the player, who can read them with that maker.
 

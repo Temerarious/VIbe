@@ -8,6 +8,14 @@ cargo fetch --locked
 cargo build --release --locked --offline -p VIbe-runtime -p VIbe-shadermaker
 ```
 
+The Translation method's program is a workspace of its own in the folder `translation`. Its `VIbe.exe` is called `VIbe-translation.exe` in a release:
+
+```
+cargo fetch --locked --manifest-path translation/Cargo.toml
+cd translation
+cargo build --release --locked --offline -p VIbe
+```
+
 For a release use `build-release.ps1` instead. It builds the same and the launcher, without the folders of your PC in them, and puts the folder, the zip and (with
 NSIS) `VIbe-Setup.exe` into `dist`. The launcher needs Node.js and its packages, once:
 

@@ -384,7 +384,7 @@ let storeProgress: StoreProgress | undefined
 let storeLogo = ''
 let storeRequest = 0
 // The store category shown.
-let storeCategory = 'menus'
+let storeCategory = 'vibe'
 
 async function refreshStore(refresh = false): Promise<void> {
   const id = ++storeRequest
@@ -493,7 +493,7 @@ async function chooseModFolder(clear: boolean): Promise<void> {
 }
 
 function isBusyProcess(): boolean {
-  return starting || !!process?.active
+  return starting || switching || !!process?.active
 }
 
 /** Where VIbe keeps the profile's saves and settings. */
@@ -1042,7 +1042,8 @@ function renderSegmentedHtml(
   options: SegmentedOption[],
   disabled = false,
 ): string {
-  const label = kind === 'setting' ? definitions.get(key)?.label : launchFields.find(f => f.key === key)?.label
+  const label = kind === 'setting' ? definitions.get(key)?.label
+    : key === 'translationBase' ? 'Rendering method' : launchFields.find(f => f.key === key)?.label
   if (!isRtxGpu() && (key === 'upscaler' || key === 'frame_generator')) {
     // (An upscaler's Auto is DLSS.)
     options = options.filter(option => option.value !== 'dlss' && (key !== 'upscaler' || option.value !== 'default' || !hardware))
@@ -1247,6 +1248,7 @@ function renderFirstRunSetup(): string {
 
   return `
     <section class="onboarding-card" aria-label="${tx('First-time setup')}">
+      ${renderMethodRow()}
       <ol class="setup-steps">
         ${step(1, gameDone, true, t('Choose your game folder'),
           gameDone ? config.paths.gameDir : pathStates.gameDir.state === 'error' ? backendText(pathStates.gameDir.detail) : t("Folder containing the title's .exe"),
@@ -1296,6 +1298,61 @@ function renderMissingRuntimes(): string {
     .join('')
 }
 
+const METHODS: SegmentedOption[] = [
+  { value: 'translation', label: 'Translation' },
+  { value: 'vibe-2.0', label: 'Native' },
+]
+let switching = false
+
+/** Goes over to the other way to draw the game. Each has its own programs, shaders, settings and saves. */
+async function switchMethod(id: string): Promise<void> {
+  const before = config.launch.translationBase
+  if (id === before || isBusyProcess()) return
+  switching = true
+  try {
+    // What was just changed is still the old one's.
+    await flushSettingWrites()
+    config.launch.translationBase = id
+    try {
+      await saveConfig(`${t('Rendering method')}: ${t(METHODS.find(method => method.value === id)?.label ?? id)}`)
+    } catch (error) {
+      config.launch.translationBase = before
+      throw error
+    }
+    boot.baseSettings = await invoke<Bootstrap['baseSettings']>('base_settings')
+    definitions = new Map(boot.baseSettings.definitions.map(def => [def.key, def]))
+    values = {}
+    if (config.launch.resolution !== 'default' && !definitions.get('resolution')?.choices.includes(config.launch.resolution)) {
+      config.launch.resolution = 'default'
+      await saveConfig()
+    }
+    program = undefined
+    await refreshSettings()
+    await refreshProgram()
+  } catch (error) {
+    setNotice(error, true)
+  } finally {
+    switching = false
+    renderPane()
+    updateChrome()
+  }
+}
+
+/** The first choice there is: what the setup makes depends on it. */
+function renderMethodRow(): string {
+  const method = config.launch.translationBase
+  return `
+      <div class="quick-item">
+        <div class="quick-copy">
+          <span class="quick-label">${tx('Rendering method')}</span>
+          <small class="quick-hint">${esc(t(method === 'translation'
+            ? 'Translates the game while it runs. Its shaders are built from your copy.'
+            : 'Builds PC shaders from your copy first, then runs them directly.'))}</small>
+        </div>
+        <div class="quick-pair">${renderSegmentedHtml('option', 'translationBase', method, METHODS, isBusyProcess())}</div>
+      </div>`
+}
+
 function renderQuickGraphicsInner(): string {
   const up = settingValue('upscaler')
   const fg = settingValue('frame_generation')
@@ -1313,6 +1370,7 @@ function renderQuickGraphicsInner(): string {
 
   return `
     <div class="quick-grid">
+      ${needsSetup() ? '' : renderMethodRow()}
       ${row(
         t('Console profile'),
         t('Series S uses less video memory. Series X shows more detail.'),
@@ -3611,6 +3669,10 @@ async function openRuntimeFolderDialog(pkgId: string): Promise<void> {
  * ============================================================================ */
 
 function setLaunchOptionValue(key: keyof LaunchOptions, value: string | boolean | number | null): void {
+  if (key === 'translationBase') {
+    void switchMethod(String(value))
+    return
+  }
   Object.assign(config.launch, { [key]: value })
   const field = launchFields.find(f => f.key === key)
   const label = key === 'resolution' ? t('Resolution') : t(field?.label ?? key)

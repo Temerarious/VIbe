@@ -15,7 +15,7 @@
 use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Acquire, Ordering::Relaxed, Ordering::Release};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Instant;
 
 use windows::Win32::Foundation::RECT;
@@ -29,7 +29,7 @@ use super::engine::{self, Engine, Pipe, Roots, at, block};
 use super::fast::Map;
 use super::fidelity;
 use super::fixes;
-use super::kept::Kept;
+use super::kept::{self, Kept};
 use super::clock;
 use super::crash;
 use super::layouts::{Bound, Range, Tracker};
@@ -167,6 +167,8 @@ pub(crate) struct Renderer {
     parts: Parts,
     nothing: Mapped,
     pub(crate) kept: Kept,
+    /// Where the particles' bounds are while the card works on them ([`bounds`]), made for the first. None: there was no memory.
+    bounds: OnceLock<Option<ID3D12Resource>>,
     pub(crate) rays: Arc<Rays>,
     pub(crate) counts: Counts,
     whys: Mutex<HashMap<String, u64>>,
@@ -234,6 +236,13 @@ counts! {
     /// Constants copied for a list, and their bytes.
     beside,
     beside_bytes,
+    /// Constants a program reads past the end of that got noughts there: those kept for all lists, those of the frames' data, and those left as they are.
+    short,
+    short_frame,
+    short_left,
+    short_over,
+    /// How often the particles' bounds went to the card.
+    bounds,
 }
 
 impl Renderer {
@@ -288,6 +297,7 @@ impl Renderer {
             pieces: Blocks::new((views.tables.bytes - WORDS) / PIECE),
             nothing: Mapped::new(device, NOTHING)?,
             kept: Kept::new(space.clone()),
+            bounds: OnceLock::new(),
             rays,
             uploads: Uploads::new(device),
             queries: Queries::default(),
@@ -460,6 +470,13 @@ impl Renderer {
             n(&c.changes),
             n(&c.entered),
             n(&c.handed)
+        ) + &format!(
+            "; constants read past their end: {} times and {} of the frames' data with noughts there, {} left as the card writes them and {} for want of time; the particles' bounds {} times with the card",
+            n(&c.short),
+            n(&c.short_frame),
+            n(&c.short_left),
+            n(&c.short_over),
+            n(&c.bounds)
         )
     }
 }
@@ -476,6 +493,10 @@ pub(crate) enum Work {
 
 /// The pixel program that draws the lit windows of buildings far away.
 const FAR_WINDOWS: u64 = 0xa09d_cf11_2c93_45a7;
+/// The compute program that empties the counts of how bright the picture is, right before another one counts.
+const EMPTIES_COUNTS: u64 = 0xd511_f57a_b09c_0a90;
+/// Copies of constants of the frames' data a list makes only for the noughts behind them, at the most: the processor reads that memory slowly.
+const SHORT_ONES: u32 = 32;
 
 /// Where a table's entry leads.
 #[derive(Clone, Copy, Debug)]
@@ -610,8 +631,12 @@ pub(crate) struct Recorder {
     went: u64,
     /// The frame in which the piece and the block of the ring were taken.
     frame: u64,
-    /// Constants copied for this list, by the title's address and size: their places in the tables' buffer.
-    beside: Map<(u64, u32), (u64, u64)>,
+    /// Constants copied for this list, by the title's address, size, and the bytes with the noughts behind them: their places in the tables' buffer.
+    beside: Map<(u64, u32, u32), (u64, u64)>,
+    /// See [`SHORT_ONES`].
+    short_ones: u32,
+    /// See [`bounds`].
+    bounds: Option<bounds::Bounds>,
     /// Queries that have begun in this list.
     asking: Vec<Asking>,
     /// Our piece of the tables' buffer and our block of the ring, and what is used of them.
@@ -648,6 +673,8 @@ use transfer::{Asking, Queries, Uploads};
 mod structures;
 #[path = "rr/behind.rs"]
 mod behind;
+#[path = "bounds.rs"]
+mod bounds;
 
 impl Recorder {
     /// `compute_queue`: the context records for a compute queue.
@@ -683,6 +710,8 @@ impl Recorder {
             went: 0,
             frame: 0,
             beside: Map::default(),
+            short_ones: 0,
+            bounds: None,
             asking: Vec::new(),
             piece: (0, PIECE),
             ring: (0, BLOCK),
@@ -760,6 +789,13 @@ impl Recorder {
     /// This and every other `unsafe` function here: the recorder's context is one of the engine's, and this is the thread that records
     /// into it.
     pub(crate) unsafe fn begin(&mut self) -> bool {
+        self.bounds_home();
+        // SAFETY: the caller's.
+        unsafe { self.begin_beside() }
+    }
+
+    /// [`Self::begin`] for what may leave the particles' bounds with the card ([`bounds`]).
+    unsafe fn begin_beside(&mut self) -> bool {
         let r = self.shared();
         let list = self.block + block::LIST;
         let take = if self.compute_queue { r.engine.take_async } else { r.engine.take };
@@ -808,6 +844,7 @@ impl Recorder {
         self.targets_of = None;
         self.runs.clear();
         self.beside.clear();
+        self.short_ones = 0;
         // What is left of a piece or a block goes with its frame: some frames on it is another recorder's. (Each of the engine's: a copy shows what a
         // view was then.)
         let frame = r.ends.all();
@@ -852,6 +889,7 @@ impl Recorder {
     /// Our list ends here, if one is open: it runs in front of the engine's list it was begun for.
     pub(crate) fn end(&mut self) {
         self.loose = false;
+        self.bounds_home();
         let Some(mut open) = self.open.take() else { return };
         let r = self.shared();
         self.end_queries(&open.list);
@@ -1165,7 +1203,7 @@ impl Recorder {
     pub(crate) unsafe fn dispatch(&mut self, groups: [u32; 3], indirect: Option<(u64, u32)>) {
         // SAFETY: the caller's, all the way down.
         unsafe {
-            if !self.begin() {
+            if !self.begin_beside() {
                 return;
             }
             let pipe = if self.compute_queue { Pipe::Async } else { Pipe::Compute };
@@ -1190,6 +1228,11 @@ impl Recorder {
             if clock::running().is_some() || crash::on() {
                 let names = self.program.as_ref().map(|(_, p)| p.names()).unwrap_or_default();
                 self.mark(object as u64, || names.clone());
+            }
+            if self.program.as_ref().is_some_and(|(_, p)| bounds::has(p)) {
+                self.bounds_here(pipe, made);
+            } else {
+                self.bounds_home();
             }
             if !self.arguments(&list, pipe, made, 0) {
                 r.counts.left_out.fetch_add(1, Relaxed);
@@ -1233,6 +1276,11 @@ impl Recorder {
             }
             self.first_group = 0;
             slow::is_over(began, || format!("to dispatch {} ({pipe:?}, {indirect:x?})", made.past()));
+            // (The engine's own barriers do not have the counting wait for the emptying: what is counted meanwhile is lost, and the picture's brightness
+            // jumps.)
+            if fixes::counts() && self.program.as_ref().is_some_and(|(_, p)| p.computes(EMPTIES_COUNTS)) {
+                self.tracker.memory();
+            }
             if listing::on() {
                 let mut what = indirect.map_or_else(|| format!("dispatch {} {} {}", groups[0], groups[1], groups[2]), |a| format!("dispatch at {a:#x}"));
                 if parts > 1 {
@@ -1868,7 +1916,7 @@ impl Recorder {
                 let short = if address % 16 == 0 { r.space.short(address, len).map_or(0, short_word) } else { 0 };
                 if short == 0 && constants.is_some() {
                     // SAFETY: bytes the card would read.
-                    if let Some((va, short)) = unsafe { self.copy_constants(address, len as u32) } {
+                    if let Some((va, short)) = unsafe { self.copy_constants(address, len as u32, 0) } {
                         return Cell { record, slot: NONE, short: short_word(short), va, known: true };
                     }
                     r.why_of("constants of a draw the programs cannot name", || format!("{len} bytes at {address:#x}"));
@@ -1900,7 +1948,7 @@ impl Recorder {
         unsafe {
             match if c.record != 0 && c.va != 0 { Views::constants_at(c.record) } else { None } {
                 Some((_, size)) => {
-                    let va = if c.va % 256 == 0 { c.va } else { self.beside(n, i, entry).map_or(0, |(va, _)| va) };
+                    let va = if c.va % 256 == 0 { c.va } else { self.beside(n, i, entry, 0).map_or(0, |(va, _)| va) };
                     self.r.views.copied(slot, va, size);
                 }
                 None => {
@@ -1931,8 +1979,9 @@ impl Recorder {
     }
 
     /// The card's address of a copy of an entry's constants that begins on 256 bytes, made once a list, and their size. (Blocks of constants in
-    /// the game's files begin on 16 bytes, which a card of a PC does not take as constants.) `None`: they are no constants, or have no memory.
-    unsafe fn beside(&mut self, n: usize, i: usize, entry: u32) -> Option<(u64, u32)> {
+    /// the game's files begin on 16 bytes, which a card of a PC does not take as constants.) `end`: a program reads so far, and finds nought behind
+    /// them. `None`: they are no constants, or have no memory.
+    unsafe fn beside(&mut self, n: usize, i: usize, entry: u32, end: u32) -> Option<(u64, u32)> {
         // SAFETY: the caller's: a record the engine wrote, and bytes the card would read.
         unsafe {
             let record = self.cell(n, i, entry).record;
@@ -1940,33 +1989,65 @@ impl Recorder {
                 return None;
             }
             let (address, size) = Views::constants_at(record)?;
-            let (va, _) = self.copy_constants(self.r.space.title_address(address), size)?;
+            let (va, _) = self.copy_constants(self.r.space.title_address(address), size, if fixes::ends() { end } else { 0 })?;
             Some((va, size.min(65536)))
         }
     }
 
+    /// The card's address of a copy of an entry's constants with noughts behind them, for a program that reads past their end, up to `end`: the console
+    /// gave it nought there. `None`: it does not, or nobody can copy them (the card writes them itself).
+    unsafe fn whole(&mut self, n: usize, i: usize, entry: u32, end: u32) -> Option<u64> {
+        if end == 0 || !fixes::ends() {
+            return None;
+        }
+        // SAFETY: the caller's: a record the engine wrote, and bytes the card would read.
+        unsafe {
+            let record = self.cell(n, i, entry).record;
+            let (address, size) = if record == 0 { None } else { Views::constants_at(record) }?;
+            if address == 0 || size == 0 || size >= end {
+                return None;
+            }
+            let r = self.shared();
+            let address = r.space.title_address(address);
+            let of_frame = r.space.in_arena(address);
+            if of_frame && self.short_ones >= SHORT_ONES || !of_frame && r.space.by_card(address, size.into()) {
+                if of_frame { self.tally.short_over += 1 } else { self.tally.short_left += 1 }
+                return None;
+            }
+            self.short_ones += u32::from(of_frame);
+            let (va, _) = self.copy_constants(address, size, end)?;
+            if of_frame { self.tally.short_frame += 1 } else { self.tally.short += 1 }
+            Some(va)
+        }
+    }
+
     /// A copy of constants of the title's on a multiple of 256 bytes: its address on the card, and the short one. It serves until their memory
-    /// is written again ([`Kept`]); where nobody sees that it is one of this list's, in the tables' buffer. `None`: they have no memory.
-    unsafe fn copy_constants(&mut self, address: u64, size: u32) -> Option<(u64, u64)> {
+    /// is written again ([`Kept`]); where nobody sees that it is one of this list's, in the tables' buffer. Behind them there is nought, up to `end` at
+    /// least. `None`: they have no memory.
+    unsafe fn copy_constants(&mut self, address: u64, size: u32, end: u32) -> Option<(u64, u64)> {
         let size = size.min(65536);
-        if let Some(&found) = self.beside.get(&(address, size)) {
+        let long = kept::long(size, end);
+        let key = (address, size, long);
+        if let Some(&found) = self.beside.get(&key) {
             return Some(found);
         }
         // SAFETY: the caller's: bytes the card would read.
-        if let Some(found) = unsafe { self.r.kept.get(address, size) } {
-            self.beside.insert((address, size), found);
+        if let Some(found) = unsafe { self.r.kept.get(address, size, end) } {
+            self.beside.insert(key, found);
             return Some(found);
         }
-        let (at, to) = self.room(u64::from(size), 256);
+        let (at, to) = self.room(u64::from(long), 256);
         // SAFETY: the caller's: bytes the card would read; the room is this long.
         if !unsafe { self.r.space.read(address, to.cast(), u64::from(size)) } {
             return None;
         }
+        // SAFETY: the rest of the room.
+        unsafe { std::ptr::write_bytes(to.cast::<u8>().add(size as usize), 0, (long - size) as usize) };
         self.tally.beside += 1;
         self.tally.beside_bytes += u64::from(size);
         let t = &self.r.views.tables;
         let found = (t.va + at, t.short + at);
-        self.beside.insert((address, size), found);
+        self.beside.insert(key, found);
         Some(found)
     }
 
@@ -2054,7 +2135,7 @@ impl Recorder {
                 return if c.record != 0 && r.views.twin(twin, c.record) { r.views.slot_word(twin, packed) } else { r.views.slot_word(self.slot_of(n, i, e), packed) };
             }
             if how.numbers.binary_search(&(title_slot, e)).is_ok() {
-                let copy = if c.va % 256 != 0 { self.beside(n, i, e) } else { None };
+                let copy = if c.va % 256 != 0 { self.beside(n, i, e, 0) } else { None };
                 return if let Some((va, size)) = copy {
                     let slot = self.ring_slots(1);
                     r.views.copied(slot, va, size);
@@ -2135,8 +2216,8 @@ impl Recorder {
             for v in &stage.cbvs {
                 let va = match roots.table_at(v.slot) {
                     Some(i) => match self.bytes_of(n, i, v.entry) {
-                        va if va % 256 == 0 => va,
-                        _ => self.beside(n, i, v.entry).map_or(0, |(va, _)| va),
+                        va if va % 256 == 0 => self.whole(n, i, v.entry, v.end).unwrap_or(va),
+                        _ => self.beside(n, i, v.entry, v.end).map_or(0, |(va, _)| va),
                     },
                     None => 0,
                 };
@@ -2251,7 +2332,10 @@ impl Recorder {
         let shift = |v: &super::plan::TableView, slot: u32| if v.shift_index < 16 { r.views.shift(slot) << (2 * v.shift_index) } else { 0 };
         // SAFETY: the caller's.
         unsafe {
+            // (The particles' bounds are somewhere else for a while.)
+            let instead = self.bounds.as_ref().filter(|_| n == 1).map(|b| (b.entry, b.slot)).filter(|(e, _)| run.views.iter().any(|(_, v)| (v.slot, v.entry) == *e));
             if let (1, [(0, v)]) = (run.count, &run.views[..])
+                && instead.is_none()
                 && halves.binary_search(&(v.slot, v.entry)).is_err()
             {
                 return match roots.table_at(v.slot) {
@@ -2265,7 +2349,7 @@ impl Recorder {
             }
             let stamps = [0, 1, 2, 3].map(|i| self.tables[n][i].stamp);
             let key = (std::ptr::from_ref(run) as usize, stamps);
-            if let Some(&known) = self.runs.get(&key) {
+            if let Some(&known) = self.runs.get(&key).filter(|_| instead.is_none()) {
                 self.tally.runs_kept += 1;
                 return known;
             }
@@ -2282,7 +2366,10 @@ impl Recorder {
             let mut shifts = 0;
             for (place, v) in &run.views {
                 let Some(i) = roots.table_at(v.slot) else { continue };
-                let mut slot = self.slot_of(n, i, v.entry);
+                let mut slot = match instead {
+                    Some((entry, slot)) if entry == (v.slot, v.entry) => slot,
+                    _ => self.slot_of(n, i, v.entry),
+                };
                 self.bring(slot);
                 if halves.binary_search(&(v.slot, v.entry)).is_ok() {
                     let (twin, record) = (self.ring_slots(1), self.cell(n, i, v.entry).record);
@@ -2297,12 +2384,16 @@ impl Recorder {
             }
             if from.windows(2).all(|w| w[1] == w[0] + 1) {
                 self.tally.runs_in_place += 1;
-                self.runs.insert(key, (from[0], shifts));
+                if instead.is_none() {
+                    self.runs.insert(key, (from[0], shifts));
+                }
                 return (from[0], shifts);
             }
             if let Some(&first) = self.copies.get(&*from) {
                 self.tally.runs_again += 1;
-                self.runs.insert(key, (first, shifts));
+                if instead.is_none() {
+                    self.runs.insert(key, (first, shifts));
+                }
                 return (first, shifts);
             }
             let first = self.ring_slots(run.count);
@@ -2315,7 +2406,9 @@ impl Recorder {
             }
             self.tally.runs += 1;
             self.copies.insert((&*from).into(), first);
-            self.runs.insert(key, (first, shifts));
+            if instead.is_none() {
+                self.runs.insert(key, (first, shifts));
+            }
             (first, shifts)
         }
     }

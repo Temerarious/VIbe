@@ -16,6 +16,12 @@ Push-Location $PSScriptRoot
 try { cargo build --release --locked --offline -j6 -p VIbe-runtime -p VIbe-shadermaker; $code = $LASTEXITCODE } finally { Pop-Location }
 if ($code) { exit $code }
 
+# The Translation method's program is a workspace of its own.
+$env:CARGO_TARGET_DIR = Join-Path $Target 'translation'
+Push-Location (Join-Path $PSScriptRoot 'translation')
+try { cargo build --release --locked --offline -j6 -p VIbe; $code = $LASTEXITCODE } finally { Pop-Location }
+if ($code) { exit $code }
+
 # The launcher: its page, then its program with the page in it.
 Push-Location (Join-Path $PSScriptRoot 'launcher')
 try {
@@ -38,6 +44,11 @@ if (Test-Path $all) { Remove-Item -Recurse -Force $all }
 $base = Join-Path $all 'bases\vibe-2.0'
 New-Item -ItemType Directory -Force $base | Out-Null
 foreach ($name in 'VIbe-maker.exe', 'shadermaker.exe', 'VIbe_runtime.dll') { Copy-Item -ErrorAction Stop (Join-Path $Target "release\$name") $base }
+$translation = Join-Path $all 'bases\translation'
+New-Item -ItemType Directory -Force $translation | Out-Null
+# (Its name in a release: launchers up to 2.0.1 refuse one with a VIbe.exe in it, as only a player's PC made those.)
+Copy-Item -ErrorAction Stop (Join-Path $Target 'translation\release\VIbe.exe') (Join-Path $translation 'VIbe-translation.exe')
+Copy-Item -ErrorAction Stop (Join-Path $Target 'release\shadermaker.exe') $translation
 Copy-Item -ErrorAction Stop (Join-Path $Target 'launcher\release\VIbe-launcher.exe') $all
 foreach ($name in 'LICENSE', 'LEGAL.md', 'README.md', 'CHANGELOG.md', 'THIRD-PARTY-LICENSES.txt') { Copy-Item -ErrorAction Stop (Join-Path $PSScriptRoot $name) $all }
 

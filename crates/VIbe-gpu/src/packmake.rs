@@ -84,6 +84,41 @@ fn translated(container: &[u8], quad: bool) -> Result<(HostShader, Vec<u8>)> {
     Ok((host, bindings))
 }
 
+/// The programs of `game` that the Translation method's runtime takes finished, as files of the folder it reads them from (`<hash>.<stage>.made`,
+/// `shader_replace` there): those with rays, whose walks through the console's structures become ray queries, and `more`. Each stands
+/// with all the host binds for it, nothing of it promoted, as that runtime binds what it has from elsewhere. Also says which could not be made.
+pub fn made_files(game: &BTreeMap<u64, &[u8]>, more: &BTreeSet<u64>, threads: usize) -> (Vec<(String, Vec<u8>)>, Vec<String>) {
+    use VIbe_shader::emit::sites;
+    let wanted: Vec<(u64, &[u8])> = game.iter().filter(|(hash, _)| sites::listed(**hash) || more.contains(hash)).map(|(&hash, &one)| (hash, one)).collect();
+    let one = |&(hash, container): &(u64, &[u8])| {
+        let made = caught(|| {
+            let (host, _) = crate::shader_cache::interface(container, false, Form::new(true, Strips::default()))?;
+            if sites::listed(hash) && !host.root_srvs.iter().any(|&s| sites::is_rtas_slot(s)) {
+                return Err("its rays were not found in its code".to_owned());
+            }
+            let stage = stage_name(host.stage).ok_or("of a stage that is not drawn with")?;
+            let of = crate::shader_cache::made_for();
+            let mut file = b"VIMADE01".to_vec();
+            file.extend((of.len() as u32).to_le_bytes());
+            file.extend(of.as_bytes());
+            file.push(u8::from(sites::heap_views(hash)));
+            file.extend(crate::shader_cache::encode_made(&host));
+            Ok((format!("{hash:016x}.{stage}.made"), file))
+        });
+        made.map_err(|why| format!("{hash:016x}: {why}"))
+    };
+    let (mut files, mut without) = (Vec::new(), Vec::new());
+    for made in on_threads(&wanted, threads, one) {
+        match made {
+            Ok(file) => files.push(file),
+            Err(why) => without.push(why),
+        }
+    }
+    files.sort();
+    without.sort();
+    (files, without)
+}
+
 /// `f` of every one of `items`, `threads` at a time. (Large programs go deep.)
 fn on_threads<T: Sync, R: Send>(items: &[T], threads: usize, f: impl Fn(&T) -> R + Sync) -> Vec<R> {
     let (next, results) = (AtomicUsize::new(0), Mutex::new(Vec::with_capacity(items.len())));
@@ -197,6 +232,54 @@ pub fn joined_halves(game: &BTreeMap<u64, &[u8]>, pairs: &BTreeSet<(u64, u64)>, 
     }
     eprintln!("{} pairs need joined halves: {} halves", needed.len(), halves.len());
     (halves.into_values().collect(), needed)
+}
+
+/// Dwords a mesh program may hand on for each vertex and still leave the card room for enough groups at a time: with the position's four, eight
+/// groups of 128 vertices fit into the 48 KB two processors of an NVIDIA card share. More of them are not needed.
+const ENOUGH: u32 = 8;
+
+/// The tight halves ([`Form::tight`]) of the pairs that gain by them: those that hand on more than [`ENOUGH`], and less in this form. Without
+/// binding data, like [`joined_halves`]; `joined` are the pairs that need those, which have none of these. Also says how many pairs they serve.
+pub fn tight_halves(game: &BTreeMap<u64, &[u8]>, pairs: &BTreeSet<(u64, u64)>, joined: &BTreeSet<(u64, u64)>, threads: usize) -> (Vec<Made>, usize) {
+    use VIbe_shader::emit::{translate_tight, values_handed_on, with_direct_tables, with_postfx_strips};
+    let half = |hash: u64, stage: u8| {
+        let container = game[&hash];
+        let made = caught(|| {
+            let (usual, _) = translated(container, stage == QUAD)?;
+            let tight = with_postfx_strips(Strips::default(), || with_direct_tables(false, || translate_tight(container, stage == QUAD))).map_err(|e| e.to_string())?;
+            if !binds_alike(&tight, &usual) {
+                return Err("it binds otherwise than its program".to_owned());
+            }
+            if stage == MESH && (values_handed_on(&usual.dxil) <= ENOUGH || values_handed_on(&tight.dxil) >= values_handed_on(&usual.dxil)) {
+                return Err("nothing gained".to_owned());
+            }
+            Ok(Made { hash, stage, form: Form::tight().number(), mark: mark_of(&tight), bindings: Vec::new(), code: tight.dxil })
+        });
+        (hash, made)
+    };
+    let all: Vec<(u64, u64)> = pairs.difference(joined).copied().filter(|(mesh, pixel)| game.contains_key(mesh) && game.contains_key(pixel)).collect();
+    let mut whys = Counts::new();
+    let mut kept = |made: Vec<(u64, Result<Made>)>| {
+        let mut good = BTreeMap::new();
+        for (hash, made) in made {
+            match made {
+                Ok(m) => _ = good.insert(hash, m),
+                Err(why) => *whys.entry(why).or_default() += 1,
+            }
+        }
+        good
+    };
+    let meshes: Vec<u64> = all.iter().map(|p| p.0).collect::<BTreeSet<_>>().into_iter().collect();
+    let meshes = kept(on_threads(&meshes, threads, |&hash| half(hash, MESH)));
+    let pixels: Vec<u64> = all.iter().filter(|p| meshes.contains_key(&p.0)).map(|p| p.1).collect::<BTreeSet<_>>().into_iter().collect();
+    let whole = kept(on_threads(&pixels, threads, |&hash| half(hash, PIXEL)));
+    let quads = kept(on_threads(&whole.keys().copied().collect::<Vec<_>>(), threads, |&hash| half(hash, QUAD)));
+    let served: Vec<_> = all.iter().filter(|(mesh, pixel)| meshes.contains_key(mesh) && whole.contains_key(pixel) && quads.contains_key(pixel)).collect();
+    let (of_mesh, of_pixel): (BTreeSet<u64>, BTreeSet<u64>) = served.iter().map(|p| (p.0, p.1)).unzip();
+    let mut halves: Vec<Made> = meshes.into_values().filter(|m| of_mesh.contains(&m.hash)).collect();
+    halves.extend(whole.into_values().chain(quads.into_values()).filter(|m| of_pixel.contains(&m.hash)));
+    eprintln!("{} of {} pairs have tight halves: {} of them; without: {whys:?}", served.len(), all.len(), halves.len());
+    (halves, served.len())
 }
 
 /// The mesh and pixel programs that are drawn with each other in a list of pipelines as the port keeps it (`crates/VIbe-pc`,

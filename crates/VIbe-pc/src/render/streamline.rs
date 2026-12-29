@@ -37,7 +37,7 @@ static MODE: AtomicU32 = AtomicU32::new(1);
 
 /// How many frames are to be generated to each of the engine's (2x is one).
 pub(crate) fn count() -> u32 {
-    COUNT.load(Relaxed)
+    if super::fixes::frames() { COUNT.load(Relaxed) } else { 0 }
 }
 
 /// It is to generate so many, or none; from the next frame on. ([`super::generator`] says so, by the options.)
@@ -47,7 +47,7 @@ pub(crate) fn generate(count: u32) {
 
 /// Reflex's mode: 0 off, 1 on, 2 with boost. While frames are generated it is never off: NVIDIA's frame generation does not run without.
 pub(crate) fn low_latency() -> u32 {
-    mode_with(MODE.load(Relaxed), count())
+    mode_with(MODE.load(Relaxed), COUNT.load(Relaxed))
 }
 
 fn mode_with(chosen: u32, count: u32) -> u32 {

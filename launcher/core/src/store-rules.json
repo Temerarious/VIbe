@@ -2951,5 +2951,64 @@
     "dc9c5915272796e7e0d0f7ac2033f20d8361a9ab1f55ebe4d605888245235b3b"
    ]
   }
+ },
+ "own": {
+  "vibestation": {
+   "summary": "Puts a console with your own emulators, games and PC titles into the living room.",
+   "needs": [
+    "vise"
+   ],
+   "assets": [
+    "VIbeStation5-*.zip"
+   ],
+   "place": [
+    {
+     "from": "plugins/**",
+     "to": "plugins"
+    },
+    {
+     "from": "scripts/**",
+     "to": "scripts"
+    },
+    {
+     "from": "VIbeStation5/**",
+     "to": "runner/VIbeStation5"
+    }
+   ]
+  },
+  "undocumented-podcast": {
+   "summary": "Adds a creator's podcast series, with their permission, to the podcasts you can play on demand.",
+   "needs": [
+    "vise"
+   ],
+   "assets": [
+    "*.zip",
+    "*.asi"
+   ],
+   "target": "plugins"
+  },
+  "vibe-together": {
+   "summary": "Play together with other people who use VIbe.",
+   "needs": [
+    "vise"
+   ],
+   "assets": [
+    "VIbe-Together-*.zip"
+   ],
+   "place": [
+    {
+     "from": "plugins/**",
+     "to": "plugins"
+    },
+    {
+     "from": "scripts/**",
+     "to": "scripts"
+    }
+   ]
+  },
+  "oceanbridge": {
+   "summary": "A project of VIbe's own. It has not been described yet.",
+   "manual": true
+  }
  }
 }

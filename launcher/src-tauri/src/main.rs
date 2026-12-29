@@ -79,6 +79,8 @@ fn bootstrap(state: State<'_, Launcher>) -> Bootstrap {
         Ok(config) => (config, None),
         Err(error) => (Config::initial(&state.base), Some(format!("{error:#}"))),
     };
+    // What follows is told of its method.
+    bases::choose(&config);
     Bootstrap {
         app_version: updater::CURRENT_VERSION.to_owned(),
         system_language: config::system_language(),
@@ -166,6 +168,12 @@ fn updater_drains_saves_rejects_late_writes_and_reopens_only_on_failure() {
 fn save_config(state: State<'_, Launcher>, config: Config) -> Reply<()> {
     let _lock = settings_write(&state.settings_io)?;
     reply(config.save(&state.base))
+}
+
+/// The settings of the rendering method in use.
+#[tauri::command]
+fn base_settings() -> bases::BaseSettings {
+    bases::settings()
 }
 
 #[tauri::command]
@@ -673,6 +681,7 @@ fn main() {
             hardware_info,
             check_path,
             save_config,
+            base_settings,
             load_settings,
             save_settings,
             load_bindings,

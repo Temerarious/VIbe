@@ -35,6 +35,8 @@ const HELP: &str = "\
 shadermaker: makes render.pack from your own copy of the game
 
   shadermaker make <folder of the game> <new render.pack> [<option> ...]
+  shadermaker translation <folder of the game> <new folder>
+                       the finished programs the Translation method takes; it translates all others as they come
   shadermaker fetch <bin folder> direct3d | nvidia
                        gets files of Microsoft's or NVIDIA's from their own pages, and checks them
 
@@ -65,6 +67,8 @@ fn main() -> ExitCode {
     let done = match args.first().map(String::as_str) {
         Some("make") => Job::of(&args[1..]).and_then(|job| make(&job)),
         Some("work") => Job::of(&args[1..]).and_then(|job| work(&job)),
+        Some("translation") => Job::of(&args[1..]).and_then(|job| translation(&job)),
+        Some("translation-work") => Job::of(&args[1..]).and_then(|job| translation_work(&job)),
         Some("pairs") => Job::of(&args[1..]).and_then(|job| say_pairs(&job)),
         Some("fetch") if args.len() > 2 => args[2..].iter().try_for_each(|name| fetch::fetch(Path::new(&args[1]), name)),
         // (By its end, for MAKE.cmd to ask before it fetches: 0 is there, 1 is not.)
@@ -220,7 +224,8 @@ fn make(job: &Job) -> Result<()> {
     });
     let of = format!("programs {} {settings}", &digest.finalize().to_hex()[..16]);
     let with = pairs.iter().map(|(mesh, pixel)| format!("{mesh:016x} {pixel:016x}\n")).collect::<String>();
-    let note = format!("{of}\n{with}");
+    // (The last line: the pack has tight halves. One made before there were any is added to.)
+    let note = format!("{of}\n{with}tight 1\n");
     let (known, made) = (text_of(&job.note()), job.pack.exists());
     if made && known == note {
         println!("  The pack is there already and nothing is new.");
@@ -274,6 +279,67 @@ fn make(job: &Job) -> Result<()> {
         println!("{without} programs could not be made, see {}", log.display());
     }
     Ok(())
+}
+
+/// Programs without rays that are made for the Translation method's runtime too, by their hashes.
+const TRANSLATION_MORE: [u64; 8] = [
+    // It does not translate this one on every card.
+    0xe4a9_f58e_3acf_cf7b,
+    // Two of the nine that share the local lights' shadow atlas: all have to have the layer's layout of it.
+    0xb1eb_5db3_61c1_0621,
+    0xc078_2359_1d4c_66c0,
+    // What is infinite or missing in what these read stays out of what they write (`FINITE_PRODUCTS`, `FINITE_DECALS`):
+    // that runtime's translator does not know it of them.
+    0x2dc3_64df_5d32_78b8,
+    0x34fb_51b8_a031_2e82,
+    0x940c_2635_dc13_12f4,
+    0xb968_8048_2a17_f632,
+    0xc418_3d3c_bee2_8e8e,
+];
+
+/// `shadermaker translation`: the folder is put in its place whole, or not at all.
+fn translation(job: &Job) -> Result<()> {
+    println!("Making the ray-tracing programs from your copy of the game...");
+    // (Which programs are made counts too.)
+    let settings = format!("{} more {TRANSLATION_MORE:x?}", asked_settings(job)?);
+    let note = job.pack.join("made.txt");
+    if text_of(&note).trim_end() == settings {
+        println!("  They are there already and nothing is new.");
+        return Ok(());
+    }
+    let new = job.pack.with_extension("new");
+    if new.exists() {
+        std::fs::remove_dir_all(&new).map_err(at(&new))?;
+    }
+    std::fs::create_dir_all(&new).map_err(at(&new))?;
+    let mut command = again("translation-work", job)?;
+    let done = command.arg("--work").arg(&new).status().map_err(|e| e.to_string())?;
+    if !done.success() {
+        return Err("The programs could not be made.".to_owned());
+    }
+    std::fs::write(new.join("made.txt"), settings).map_err(at(&new))?;
+    if job.pack.exists() {
+        if !note.exists() && std::fs::read_dir(&job.pack).map_err(at(&job.pack))?.next().is_some() {
+            return Err(format!("{}: this folder was not made by VIbe, so it is left alone.", job.pack.display()));
+        }
+        std::fs::remove_dir_all(&job.pack).map_err(at(&job.pack))?;
+    }
+    std::fs::rename(&new, &job.pack).map_err(at(&job.pack))
+}
+
+fn translation_work(job: &Job) -> Result<()> {
+    packmake::settings()?;
+    let all = programs(job)?;
+    let refs: BTreeMap<u64, &[u8]> = all.iter().map(|(&hash, one)| (hash, &one[..])).collect();
+    let (files, without) = packmake::made_files(&refs, &BTreeSet::from(TRANSLATION_MORE), job.threads);
+    for (name, bytes) in &files {
+        std::fs::write(job.work.join(name), bytes).map_err(at(&job.work))?;
+    }
+    println!("  {} programs made.", files.len());
+    if !without.is_empty() {
+        println!("  {} could not be made:\n    {}", without.len(), without.join("\n    "));
+    }
+    if files.is_empty() { Err("There is no such program in this copy.".to_owned()) } else { Ok(()) }
 }
 
 /// Itself again for `what`, with the renderer's settings and none that happen to be set here.
@@ -383,7 +449,8 @@ fn work(job: &Job) -> Result<()> {
     let trying = file("halves.trying");
     std::fs::write(&trying, "").map_err(at(&trying))?;
     if !file("halves.pack").exists() {
-        let halves = packmake::joined_halves(&refs, &pairs, job.threads).0;
+        let (mut halves, joined) = packmake::joined_halves(&refs, &pairs, job.threads);
+        halves.extend(packmake::tight_halves(&refs, &pairs, &joined, job.threads).0);
         put(&file("halves.pack"), |new| packmake::write(new, halves))?;
     }
     std::fs::remove_file(&trying).map_err(at(&trying))?;

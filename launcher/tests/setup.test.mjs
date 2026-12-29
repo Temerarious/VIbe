@@ -16,7 +16,7 @@ const { esc } = await import('../src/ui.ts')
 
 // The first run and the page of what is made on this PC, with a stub backend.
 const src = ts.createSourceFile('main.ts', readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8'), ts.ScriptTarget.Latest)
-const names = ['refreshProgram', 'setUp', 'removeProgram', 'canSetUp', 'needsSetup', 'renderFirstRunSetup', 'renderProgram', 'renderCopyNotice', 'isBusyProcess']
+const names = ['refreshProgram', 'setUp', 'removeProgram', 'canSetUp', 'needsSetup', 'renderFirstRunSetup', 'renderProgram', 'renderCopyNotice', 'isBusyProcess', 'renderMethodRow', 'switchMethod']
 const handlers = src.statements.filter(node => ts.isFunctionDeclaration(node) && names.includes(node.name?.text))
 assert.equal(handlers.length, names.length)
 const script = new Script(ts.transpileModule(handlers.map(node => node.getText(src)).join('\n'), {
@@ -29,7 +29,12 @@ function fixture({ gameDir = ok, program = { available: true, ready: false, fold
   const state = {
     calls, notices, icons, esc, pathsReady, failures, program, answer: true, upscaler: 'default',
     t: (text, ...args) => args.reduce((s, a, i) => s.replace(`{${i}}`, a), text), backendText: String,
-    tab: 'Play', downloadsView: 'builds', config: { paths: { gameDir: 'F:\\title' } },
+    tab: 'Play', downloadsView: 'builds', config: { paths: { gameDir: 'F:\\title' }, launch: { translationBase: 'vibe-2.0', resolution: '1664x936' } },
+    METHODS: [{ value: 'translation', label: 'Translation' }, { value: 'vibe-2.0', label: 'Native' }], switching: false,
+    boot: {}, definitions: new Map(), values: { upscaler: 'dlss' }, flushSettingWrites: async () => { calls.push(['flush', state.config.launch.translationBase]) },
+    saveConfig: async () => { calls.push(['save', state.config.launch.translationBase]); if (state.saveFails) throw new Error('no room') },
+    refreshSettings: async () => { calls.push('settings') },
+    renderSegmentedHtml: (kind, key, current, options, disabled) => `<method ${current}${disabled ? ' disabled' : ''}>`,
     pathStates: { gameDir, dataDir: ok, cacheDir: ok }, hardware: {}, packages: [{ id: 'agility' }],
     runtimesChecked: true, pending: [], settingUp: false, starting: false, process: undefined,
     runtimeBusy: false, modsBusy: false, updateInstalling: false,
@@ -42,6 +47,7 @@ function fixture({ gameDir = ok, program = { available: true, ready: false, fold
     tools: { confirm: async () => state.answer },
     invoke: async command => {
       calls.push(command)
+      if (command === 'base_settings') return { definitions: [{ key: 'resolution', choices: ['1920x1080'] }] }
       if (command === 'program_view') return program
       if (command === 'program_remove') return { ...program, ready: false }
       throw new Error('unexpected ' + command)
@@ -101,6 +107,25 @@ test('a card without DLSS gets its own upscaler, unless one was chosen', async (
   chosen.upscaler = 'xess'
   await chosen.setUp()
   assert.deepEqual(chosen.calls, ['runtimes', 'shaders'])
+})
+
+test('the rendering method comes first, and each keeps its own settings', async () => {
+  const s = fixture()
+  const html = s.renderFirstRunSetup()
+  assert.ok(html.indexOf('<method vibe-2.0>') > 0 && html.indexOf('<method') < html.indexOf('<li'))
+  await s.switchMethod('translation')
+  // What was changed before goes to the old method; a size the new one lacks is not kept.
+  assert.deepEqual(JSON.parse(JSON.stringify(s.calls)), [['flush', 'vibe-2.0'], ['save', 'translation'], 'base_settings', ['save', 'translation'], 'settings', 'program_view'])
+  assert.equal(s.config.launch.resolution, 'default')
+  assert.equal(s.switching, false)
+  s.process = { active: true }
+  await s.switchMethod('vibe-2.0')
+  assert.equal(s.config.launch.translationBase, 'translation', 'not while something runs')
+  s.process = undefined
+  s.saveFails = true
+  await s.switchMethod('vibe-2.0')
+  assert.equal(s.config.launch.translationBase, 'translation', 'nor when it could not be saved')
+  assert.deepEqual([...s.notices], ['Error: no room'])
 })
 
 test('what must not be shared is said during setup and after it', () => {

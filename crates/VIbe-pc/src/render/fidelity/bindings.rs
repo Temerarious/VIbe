@@ -82,7 +82,7 @@ pub(super) fn of(host: &HostShader, used: Option<&[Used]>) -> Result<Bindings, S
     let (mut cbvs, mut raw_srvs) = (Vec::new(), Vec::new());
     for d in &host.direct_constants {
         if root_cbvs.contains(&d.root_slot) {
-            cbvs.push(Constants { register: d.root_slot, slot: d.table_param, entry: d.entry });
+            cbvs.push(Constants { register: d.root_slot, slot: d.table_param, entry: d.entry, end: 0 });
         } else if reads('t', d.root_slot) {
             raw_srvs.push(RawBuffer { register: d.root_slot, slot: d.table_param, entry: d.entry, max_bytes: 0 });
         }
@@ -248,7 +248,7 @@ mod tests {
         h.half_views = vec![(1, 16), (1, 8), (1, 16)];
         h.slot_views = vec![(1, 4), (0, EVERY_ENTRY), (1, 2)];
         let b = of(&h, None).unwrap();
-        assert_eq!(b.cbvs, [Constants { register: 128, slot: 1, entry: 7 }]);
+        assert_eq!(b.cbvs, [Constants { register: 128, slot: 1, entry: 7, end: 0 }]);
         assert_eq!(b.raw_srvs, [RawBuffer { register: 129, slot: 1, entry: 9, max_bytes: 0 }]);
         assert_eq!((&b.root_srvs[..], &b.root_uavs[..], b.system), (&[4][..], &[5][..], true));
         assert_eq!((&b.halves[..], &b.slot_entries[..], &b.slot_tables[..]), (&[(1, 1), (1, 2)][..], &[(1, 2), (1, 4)][..], &[0][..]));

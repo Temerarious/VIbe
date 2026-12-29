@@ -121,11 +121,11 @@ test('an installed package with a mismatched hash still needs repair', () => {
 const item = (more = {}) => ({
   id: 'a-mod', name: 'A mod', author: 'Someone', summary: 'Does something', repo: 'someone/a-mod', needs: [], provides: null,
   installed: null, latest: '1.0', published: '2026-12-01T00:00:00Z', notes: null, update: false, present: false, missing: [], conflicts: [],
-  category: 'fun', manual: false, gone: false, ...more,
+  category: 'fun', manual: false, unreleased: false, gone: false, ...more,
 })
 const storeOf = (...mods) => ({
   catalog: '', found: true, ready: true, components: [item({ id: 'vise', name: 'VISE', provides: 'vise', category: '' })], mods,
-  categories: ['menus', 'multiplayer', 'hooks', 'graphics', 'fixes', 'fun', 'other'], listed: 1, warnings: [],
+  categories: ['vibe', 'menus', 'multiplayer', 'hooks', 'graphics', 'fixes', 'fun', 'other'], listed: 1, warnings: [],
 })
 
 test('the store shows the list’s categories without launchers', () => {
@@ -160,4 +160,18 @@ test('the store says when native mods are turned off', () => {
   const page = off => renderStore(storeOf(item()), '', null, undefined, false, false, 'fun', off)
   assert.match(page(true), /Native mods are turned off/)
   assert.doesNotMatch(page(false), /Native mods are turned off/)
+})
+
+test('VIbe’s own projects are in a tab of their own', () => {
+  const own = item({ id: 'thing', name: 'Thing', category: 'vibe', latest: null, published: null, unreleased: true })
+  const page = category => renderStore(storeOf(item(), own), '', null, undefined, false, false, category)
+  assert.match(page('vibe'), /id="store-category-vibe"[^>]*aria-selected="true">VIbe /)
+  assert.match(page('vibe'), /store-card-thing/)
+  assert.doesNotMatch(page('vibe'), /store-card-a-mod/)
+  assert.doesNotMatch(page('fun'), /store-card-thing/)
+  // Without a release there is only its page.
+  assert.match(page('vibe'), /Not released yet/)
+  assert.doesNotMatch(page('vibe'), /store-install-thing/)
+  const released = renderStore(storeOf(item({ id: 'thing', category: 'vibe' })), '', null, undefined, false, false, 'vibe')
+  assert.match(released, /id="store-install-thing"/)
 })

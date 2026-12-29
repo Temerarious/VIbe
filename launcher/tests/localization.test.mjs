@@ -462,7 +462,7 @@ test('catalogs cover launcher controls, messages and runtime descriptions', asyn
     assert.ok(backendText('Custom, up to 42 GB.').includes('42'))
     assert.notEqual(backendText('Custom, up to 42 GB.'), 'Custom, up to 42 GB.')
     for (const [message, kept] of [
-      ['Copied 3 of your VIbe 1.0 saves. The originals stay as they are.', '3'],
+      ['Copied 3 of your earlier saves. The originals stay as they are.', '3'],
       ['VIbe could not be set up: disk full. Start the setup again: it goes on from here.', 'disk full.'],
       ['VIbe cannot start: no Direct3D device.', 'no Direct3D device'],
       ['render.pack must not be in a release. This one was not installed.', 'render.pack'],

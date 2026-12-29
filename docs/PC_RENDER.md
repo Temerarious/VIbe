@@ -186,6 +186,12 @@ for constants of a frame, the number in its code that said 16 says 256 (`on256.r
 `Space::stamp`). Whatever is left is copied for the list that uses it and counted (`beside`). Copies of constants that the card itself writes would go
 stale; no such constants are copied since they lie on 256 from the start.
 
+A program may read past the end of its constants. The console gave it nought there; a card of a PC gives what lies behind them, up to the next 256 bytes or, of
+a root view, however far. How far each program reads at places fixed in its code stands in its binding data, and where that is past the end it gets a copy
+with noughts behind (`Recorder::whole`, `kept.rs`). Not where the card may have written into the same 64 KiB (`Space::by_card`: the copy would be old),
+not more than 32 a list of the frames' data, which the processor reads slowly, and not for constants a program finds by a word of a table. The log's
+`recorded:` line counts them.
+
 ### Sizes
 
 The engine has fixed sizes for what it keeps constants in, measured with 16 bytes from one to the next. With 256 they fill up faster, and nothing
@@ -338,6 +344,9 @@ A texture's change of layout names exactly what is done in the layout it is writ
 sides such a change costs the card 2.6 us, with the use named 0.5 us, whatever else is in the call (`barriers_cost.rs` measures it). With 2,000 to
 3,000 changes a frame that was 1 to 1.6 ms.
 
+The engine empties the counts of how bright the picture is and has them counted right behind that without a barrier between the two. The recorder puts one
+there (`EMPTIES_COUNTS`).
+
 ## The recorder
 
 `recorder.rs`: one for each context of the engine. It opens a list at the first command, compares the context with what the list has, and sets
@@ -354,6 +363,12 @@ at each draw cost a third of the frame.
 
 Corner cases that are the console's: rectangles are three corners (`Rectangles`), fans and quads use the engine's own index buffers, a part of
 each quad of pixels is drawn by the program's own form for it (stage `Quad`).
+
+### The particles' bounds
+
+One program moves the particles and widens a box for each effect. The boxes are in a buffer the processor reads some frames later, so in the title's own
+memory, and every change of them goes over the bus. For a run of dispatches of that program they lie with the card: copied there before the first, and back before
+anything else is recorded (`bounds.rs`).
 
 ## Pipelines before play
 
@@ -702,12 +717,23 @@ may make the same one at once; the first in stays), and each of the engine's sha
   Ten seconds after the last touch the scene goes back to its place, its time of day and the title's camera (`scene: back to`), and goes on from there;
   a wait begins again.
 
+## Tight programs
+
+What a mesh program hands on waits in the card's memory for the pixels, and while that is full no more groups begin. The console handed 16-bit values on two to a
+dword; here each took a dword of its own. The maker also makes the mesh and pixel programs of the pairs this PC has drawn in a form that keeps them two to a dword
+(form 10 of the pack), where the mesh program hands on more than eight dwords and the pair gains: whole numbers without interpolation, which the pixel program
+takes apart and weighs by the place in the triangle itself. A pair is tight only if the pack has both programs so and they fit; what the driver refuses is made in
+the usual form (`Programs::forms`).
+
 ## Switches
 
 | switch | |
 |---|---|
 | `VIbe_PC_RENDER_WATCH=1` | writes down slots that show another picture than their own; F11 marks a moment in the log, F6 stops the moving of textures and lets it go on |
 | `VIbe_FIX_VIEWS=0`, `VIbe_FIX_LISTS=0` | leaves out the order in which a slot that borrows lets go, or going on over a list's split; `VIbe_FIX_LISTS=swap`: in turn, with the frames' times in the log |
+| `VIbe_FIX_TIGHT=0`, `VIbe_FIX_BOUNDS=0` | no pipelines of tight programs; the particles' bounds stay in the title's memory while the card works on them (`swap`: in turn, as above. Of several that swap each next one does so half as often. With the first, each such pipeline is made twice) |
+| `VIbe_FIX_COUNTS=0`, `VIbe_FIX_ENDS=0` | no wait for the emptied counts of the picture's brightness; what lies behind constants is read as it is |
+| `VIbe_FIX_FRAMES=0` | no frames are generated, whatever the player chose (`swap`: in turn, as above: what they cost the engine's own) |
 | `VIbe_FIX_CUTS=0`, `VIbe_FIX_MEMORY=0` | lists end where a pass says its number or writes a word nobody waits for (`swap`: in turn, as above); memory is dealt out in heaps of 4 MiB, the first free piece first |
 | `VIbe_PC_RENDER_PACK=<file>` | the finished programs, with the list of the engine's pipelines beside them (`.pipelines`); without it `render.pack` beside the program |
 | `VIbe_PC_RENDER_COMPILE=<threads>` | compiles every pipeline that is not kept yet, and ends; the title does not run |
