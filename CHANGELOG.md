@@ -1,5 +1,10 @@
 # Changelog
 
+## VIbe 3.0.1
+
+- The store can install VIbe-Roster. It asks for VIbe Together first and never touches VIbe Together's files.
+- A project without a release now says "Code only, no download yet".
+
 ## VIbe 3.0.0
 
 - One launcher for both ways to run a title: **Rendering method** is its first setting. Native is VIbe 2.0. Translation is the engine of VIbe 1.0, whose source is in the folder `translation`.

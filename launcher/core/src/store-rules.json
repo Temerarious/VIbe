@@ -3006,6 +3006,22 @@
     }
    ]
   },
+  "vibe-roster": {
+   "summary": "Adds up to two characters of your own to the title's character selector. Needs VIbe Together 1.6.0 or newer.",
+   "needs": [
+    "vise",
+    "vibe-together"
+   ],
+   "assets": [
+    "VIbe-Roster-*.zip"
+   ],
+   "place": [
+    {
+     "from": "plugins/extra-characters.asi",
+     "to": "plugins"
+    }
+   ]
+  },
   "oceanbridge": {
    "summary": "A project of VIbe's own. It has not been described yet.",
    "manual": true

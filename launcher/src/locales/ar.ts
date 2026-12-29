@@ -1482,7 +1482,7 @@ export default {
   "No mods downloaded from the Mod Store yet.": "لم تُنزَّل أي تعديلات من متجر التعديلات بعد.",
   "The mods of PortWatch’s public list that were found to work with VIbe. Each one belongs to its creator and is downloaded from its creator’s own releases. Whether you may use mods is up to the terms of the game’s company.": "تعديلات من قائمة PortWatch العامة وُجد أنها تعمل مع VIbe. كل تعديل ملك لصانعه ويُنزَّل من إصدارات صانعه نفسه. السماح باستخدام التعديلات يعود إلى شروط الشركة صاحبة اللعبة.",
   "Version unknown": "الإصدار غير معروف",
-  "Not released yet": "لم يُصدر بعد",
+  "Code only, no download yet": "الشيفرة فقط، لا يوجد تنزيل بعد",
   "VIbe’s own projects, from its page on GitHub.": "مشاريع VIbe الخاصة، من صفحته على GitHub.",
   "The mod list could not be read. Check your connection, then try again.": "تعذّرت قراءة قائمة التعديلات. تحقق من اتصالك ثم حاول مجددًا.",
   "Fixes": "إصلاحات",

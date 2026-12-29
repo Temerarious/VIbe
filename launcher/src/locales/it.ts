@@ -1482,7 +1482,7 @@ export default {
   "No mods downloaded from the Mod Store yet.": "Nessuna mod scaricata dal Mod Store.",
   "The mods of PortWatch’s public list that were found to work with VIbe. Each one belongs to its creator and is downloaded from its creator’s own releases. Whether you may use mods is up to the terms of the game’s company.": "Le mod della lista pubblica di PortWatch che funzionano con VIbe. Ognuna appartiene al suo creatore e viene scaricata dalle sue pubblicazioni. Se puoi usare le mod dipende dalle condizioni dell’azienda del gioco.",
   "Version unknown": "Versione sconosciuta",
-  "Not released yet": "Non ancora pubblicato",
+  "Code only, no download yet": "Solo codice, ancora nessun download",
   "VIbe’s own projects, from its page on GitHub.": "I progetti di VIbe, dalla sua pagina su GitHub.",
   "The mod list could not be read. Check your connection, then try again.": "Impossibile leggere la lista delle mod. Controlla la connessione e riprova.",
   "Fixes": "Correzioni",

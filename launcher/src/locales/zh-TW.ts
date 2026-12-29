@@ -1720,7 +1720,7 @@ export default {
   "No mods downloaded from the Mod Store yet.": "尚未從模組商店下載模組。",
   "The mods of PortWatch’s public list that were found to work with VIbe. Each one belongs to its creator and is downloaded from its creator’s own releases. Whether you may use mods is up to the terms of the game’s company.": "PortWatch 公開清單中經確認可在 VIbe 上運作的模組。每個模組歸其作者所有，並從作者自己的發行頁下載。能否使用模組取決於遊戲公司的條款。",
   "Version unknown": "版本未知",
-  "Not released yet": "尚未發布",
+  "Code only, no download yet": "僅有程式碼，尚無下載",
   "VIbe’s own projects, from its page on GitHub.": "VIbe 自己的專案，來自其 GitHub 頁面。",
   "The mod list could not be read. Check your connection, then try again.": "無法讀取模組清單。請檢查網路連線後再試一次。",
   "Fixes": "修正",

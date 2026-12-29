@@ -144,7 +144,7 @@ function when(iso: string | null): string {
 }
 
 function loaderName(store: StoreView, need: string): string {
-  return store.components.find(item => item.provides === need)?.name ?? need
+  return (store.components.find(item => item.provides === need) ?? store.mods.find(item => item.id === need))?.name ?? need
 }
 
 function progressText(progress: StoreProgress | undefined): string {
@@ -221,7 +221,7 @@ function storeCard(item: StoreItem, store: StoreView, logo: string, busyId: stri
       ${item.author ? `<p class="store-author">${esc(t('by {0}', item.author))}</p>` : ''}
       <p class="store-summary">${esc(item.summary)}</p>
       <div class="store-badges">${badges}</div>
-      <p class="store-version">${versionLine(item) || esc(t(item.unreleased ? 'Not released yet' : 'Version unknown'))}</p>
+      <p class="store-version">${versionLine(item) || esc(t(item.unreleased ? 'Code only, no download yet' : 'Version unknown'))}</p>
       ${busy ? `<p class="store-progress" id="store-progress" role="status">${esc(progressText(progress))}</p>` : ''}
       <div class="store-actions">${storeButtons(item, store, busyId, locked)}</div>
     </div>

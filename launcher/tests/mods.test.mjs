@@ -170,8 +170,12 @@ test('VIbe’s own projects are in a tab of their own', () => {
   assert.doesNotMatch(page('vibe'), /store-card-a-mod/)
   assert.doesNotMatch(page('fun'), /store-card-thing/)
   // Without a release there is only its page.
-  assert.match(page('vibe'), /Not released yet/)
+  assert.match(page('vibe'), /Code only, no download yet/)
   assert.doesNotMatch(page('vibe'), /store-install-thing/)
+  // One that needs another of them says which, and waits for it.
+  const both = missing => renderStore(storeOf(item({ id: 'b', name: 'The other', category: 'vibe' }), item({ category: 'vibe', needs: ['b'], missing })), '', null, undefined, false, false, 'vibe')
+  assert.match(both(['b']), /id="store-install-a-mod"[^>]* disabled title="Needs The other first"/)
+  assert.doesNotMatch(both([]), /id="store-install-a-mod"[^>]* disabled/)
   const released = renderStore(storeOf(item({ id: 'thing', category: 'vibe' })), '', null, undefined, false, false, 'vibe')
   assert.match(released, /id="store-install-thing"/)
 })

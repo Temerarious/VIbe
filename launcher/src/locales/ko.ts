@@ -1694,7 +1694,7 @@ export default {
   "No mods downloaded from the Mod Store yet.": "아직 모드 스토어에서 내려받은 모드가 없습니다.",
   "The mods of PortWatch’s public list that were found to work with VIbe. Each one belongs to its creator and is downloaded from its creator’s own releases. Whether you may use mods is up to the terms of the game’s company.": "PortWatch의 공개 목록에서 VIbe와 작동하는 것으로 확인된 모드입니다. 각 모드는 제작자의 것이며 제작자의 릴리스에서 직접 다운로드됩니다. 모드 사용이 허용되는지는 게임 회사의 약관에 따릅니다.",
   "Version unknown": "버전 알 수 없음",
-  "Not released yet": "아직 출시되지 않음",
+  "Code only, no download yet": "코드만 있음, 아직 다운로드 없음",
   "VIbe’s own projects, from its page on GitHub.": "VIbe의 GitHub 페이지에 있는 자체 프로젝트입니다.",
   "The mod list could not be read. Check your connection, then try again.": "모드 목록을 읽을 수 없습니다. 연결을 확인한 후 다시 시도하세요.",
   "Fixes": "수정",

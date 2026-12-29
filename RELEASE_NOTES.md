@@ -1,4 +1,4 @@
-# VIbe 3.0.0
+# VIbe 3.0.1
 
 An independent compatibility layer for Windows and Direct3D 12, with its launcher. It now runs a title in either of two ways.
 
@@ -11,6 +11,11 @@ An independent compatibility layer for Windows and Direct3D 12, with its launche
 - `SHA256SUMS.txt` has the checksums of both.
 
 The files are not signed, so Windows may show a warning. Every file is built on GitHub from the source of this tag.
+
+## What is new in 3.0.1
+
+- The Mod Store's VIbe tab can install **VIbe-Roster**, once VIbe Together is there.
+- A project that has no release yet says so more clearly: "Code only, no download yet".
 
 ## What is new in 3.0
 

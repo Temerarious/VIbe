@@ -1482,7 +1482,7 @@ export default {
   "No mods downloaded from the Mod Store yet.": "Mod Mağazasından henüz mod indirilmedi.",
   "The mods of PortWatch’s public list that were found to work with VIbe. Each one belongs to its creator and is downloaded from its creator’s own releases. Whether you may use mods is up to the terms of the game’s company.": "PortWatch’ın herkese açık listesindeki, VIbe ile çalıştığı görülen modlar. Her biri yapımcısına aittir ve yapımcısının kendi sürümlerinden indirilir. Mod kullanıp kullanamayacağınız oyun şirketinin koşullarına bağlıdır.",
   "Version unknown": "Sürüm bilinmiyor",
-  "Not released yet": "Henüz yayımlanmadı",
+  "Code only, no download yet": "Yalnızca kod, henüz indirme yok",
   "VIbe’s own projects, from its page on GitHub.": "VIbe’ın GitHub sayfasındaki kendi projeleri.",
   "The mod list could not be read. Check your connection, then try again.": "Mod listesi okunamadı. Bağlantınızı kontrol edip yeniden deneyin.",
   "Fixes": "Düzeltmeler",

@@ -108,7 +108,7 @@ struct Entry {
     repo: String,
     #[serde(default)]
     summary: String,
-    /// Loaders this mod needs: `vise`, `vicehook`.
+    /// What this mod needs: `vise`, `vicehook`, or for one of VIbe's own another of them.
     #[serde(default)]
     needs: Vec<String>,
     /// For a loader itself: which of the needs it meets.
@@ -556,10 +556,12 @@ fn check_catalog(catalog: &Catalog) -> Result<()> {
         }
         for need in &entry.needs {
             ensure!(
-                catalog
-                    .components
-                    .iter()
-                    .any(|c| c.provides.as_deref() == Some(need)),
+                // (One of VIbe's own may need another, whether or not that one is listed now.)
+                entry.category == OWN
+                    || catalog
+                        .components
+                        .iter()
+                        .any(|c| c.provides.as_deref() == Some(need)),
                 "{} needs {need}, which the store does not list",
                 entry.id
             );
@@ -942,6 +944,32 @@ fn present(config: &Config, provides: &str) -> bool {
     }
 }
 
+/// Whether a need is met: the loader is there, or the store put the mod in.
+fn met(config: &Config, manifest: &Manifest, need: &str) -> bool {
+    present(config, need) || manifest.items.contains_key(need)
+}
+
+/// What a need is called.
+fn need_name<'a>(catalog: &'a Catalog, need: &'a str) -> &'a str {
+    catalog
+        .components
+        .iter()
+        .find(|c| c.provides.as_deref() == Some(need))
+        .or_else(|| catalog.mods.iter().find(|m| m.id == need))
+        .map_or(need, |c| c.name.as_str())
+}
+
+/// The installed mods that need `entry`.
+fn users_of<'a>(catalog: &'a Catalog, manifest: &Manifest, entry: &Entry) -> Vec<&'a str> {
+    let is_it = |need: &String| *need == entry.id || Some(need) == entry.provides.as_ref();
+    catalog
+        .mods
+        .iter()
+        .filter(|m| manifest.items.contains_key(&m.id) && m.needs.iter().any(is_it))
+        .map(|m| m.name.as_str())
+        .collect()
+}
+
 /// The names of what is installed that `entry` cannot run beside: a loader
 /// it lists (found however it got there) or another store mod.
 fn conflicting(catalog: &Catalog, entry: &Entry, config: &Config, manifest: &Manifest) -> Vec<String> {
@@ -1166,7 +1194,7 @@ pub fn view(base: &Path, config: &Config, refresh: bool) -> Result<StoreView> {
         let missing = entry
             .needs
             .iter()
-            .filter(|need| !present(config, need))
+            .filter(|need| !met(config, &manifest, need))
             .cloned()
             .collect();
         ItemView {
@@ -1784,17 +1812,13 @@ pub fn install(app: &AppHandle, base: &Path, config: &Config, id: &str) -> Resul
         entry.name
     );
     let roots = Roots::new(config)?;
+    let manifest = load_manifest(&roots.runner)?;
     for need in &entry.needs {
-        if !present(config, need) {
-            let loader = catalog
-                .components
-                .iter()
-                .find(|c| c.provides.as_deref() == Some(need))
-                .map_or(need.as_str(), |c| c.name.as_str());
+        if !met(config, &manifest, need) {
+            let loader = need_name(&catalog, need);
             bail!("{} needs {loader}. Install {loader} first.", entry.name);
         }
     }
-    let manifest = load_manifest(&roots.runner)?;
     let conflicts = conflicting(&catalog, &entry, config, &manifest);
     if !manifest.items.contains_key(&entry.id) && !conflicts.is_empty() {
         bail!("{} cannot run beside {}. Remove that first.", entry.name, conflicts.join(", "));
@@ -2071,14 +2095,8 @@ pub fn remove(base: &Path, config: &Config, id: &str) -> Result<String> {
         .context("The store did not install this mod")?;
     if let Ok(catalog) = load_catalog(base)
         && let Ok(entry) = catalog.find(id)
-        && let Some(provides) = &entry.provides
     {
-        let users: Vec<&str> = catalog
-            .mods
-            .iter()
-            .filter(|m| manifest.items.contains_key(&m.id) && m.needs.contains(provides))
-            .map(|m| m.name.as_str())
-            .collect();
+        let users = users_of(&catalog, &manifest, entry);
         ensure!(
             users.is_empty(),
             "{} is needed by {}. Remove those first.",
@@ -2463,7 +2481,7 @@ mod tests {
         for (key, rule) in rules.mods.iter().chain(&rules.own) {
             assert!(rule.manual || !rule.assets.is_empty(), "{key} says nothing about its download");
             for need in &rule.needs {
-                assert!(["vise", "vicehook"].contains(&need.as_str()), "{key}: {need}");
+                assert!(["vise", "vicehook"].contains(&need.as_str()) || rules.own.contains_key(key) && rules.own.contains_key(need), "{key}: {need}");
             }
             for conflict in &rule.conflicts {
                 assert!(rules.mods.contains_key(conflict) || ["vise", "vicehook"].contains(&conflict.as_str()), "{key}");
@@ -2539,6 +2557,33 @@ mod tests {
             let placed = layout(&rule, &list).unwrap().into_iter().map(|(_, root, rel)| format!("{root:?}/{}", rel.join("/")));
             assert_eq!(placed.collect::<Vec<_>>(), ["Plugins/vibe-together.asi", "Scripts/lib/a.luau"]);
         }
+    }
+
+    #[test]
+    fn a_project_that_needs_another_waits_for_it_and_leaves_its_files_alone() {
+        let project = |repo: &str| Project { repo: format!("Temerarious/{repo}"), summary: String::new() };
+        let mods = own_entries(&rules().unwrap(), &[project("VIbe-Roster"), project("VIbe-Together")]);
+        let list = ["plugins/extra-characters.asi", "plugins/vibe-together.asi", "plugins/modmee_core/modmee_core.dll", "scripts/vibe_together.luau", "README.md", "licenses/vise.txt"];
+        let placed = layout(&mods[0], &paths(&list)).unwrap().into_iter().map(|(_, root, rel)| format!("{root:?}/{}", rel.join("/")));
+        assert_eq!(placed.collect::<Vec<_>>(), ["Plugins/extra-characters.asi"]);
+
+        let mut catalog: Catalog = serde_json::from_str(r#"{"schema":"vibe.mod-store.v1","mods":[]}"#).unwrap();
+        // The project it needs may be gone from the account: the store still opens.
+        catalog.mods = vec![mods[0].clone()];
+        check_catalog(&catalog).unwrap();
+        assert_eq!(need_name(&catalog, "vibe-together"), "vibe-together");
+        catalog.mods = mods;
+        assert_eq!(need_name(&catalog, "vibe-together"), "VIbe Together");
+
+        let mut manifest = Manifest::default();
+        let config = Config::default();
+        let there = |name: &str| Installed { name: name.into(), version: "1".into(), installed: 0, files: Vec::new(), adopted: false };
+        assert!(!met(&config, &manifest, "vibe-together"));
+        manifest.items.insert("vibe-together".into(), there("a"));
+        assert!(met(&config, &manifest, "vibe-together"));
+        assert!(users_of(&catalog, &manifest, &catalog.mods[1]).is_empty());
+        manifest.items.insert("vibe-roster".into(), there("b"));
+        assert_eq!(users_of(&catalog, &manifest, &catalog.mods[1]), ["VIbe Roster"]);
     }
 
     #[test]
