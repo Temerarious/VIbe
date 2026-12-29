@@ -1,6 +1,6 @@
 # VIbe 3.0
 
-Runs your own copy of the game (Xbox Series build 1.0.2.1) on Windows and draws it with Direct3D 12, in one of two ways. The launcher asks for one first:
+Runs your own copy of a newer title on Windows and draws it with Direct3D 12, in one of two ways. The launcher asks for one first:
 
 * **Native** makes a Windows program and a pack of finished graphics programs out of your copy, and draws with ordinary Direct3D 12.
 * **Translation** runs the copy's own program and translates what it asks of the console's system and graphics chip while it plays. The graphics programs that need
