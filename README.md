@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="logo.png" alt="VIbe logo" width="320">
+</p>
+
 # VIbe 3.0
 
 Runs your own copy of a newer title on Windows and draws it with Direct3D 12, in one of two ways. The launcher asks for one first:
