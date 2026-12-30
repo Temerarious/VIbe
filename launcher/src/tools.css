@@ -93,3 +93,20 @@
 .station-bar .select-wrap { flex: 1 1 240px; }
 .station-bar .input { flex: 2 1 280px; min-width: 0; }
 .station-adding { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+
+.mod-settings-nav { display: flex; align-items: flex-start; gap: 12px; }
+.mod-settings-name { flex: 1; min-width: 0; text-align: center; }
+.mod-settings-name .select-native { font-size: 16px; font-weight: 700; text-align-last: center; }
+.mod-settings-name .runtime-detail { margin: 6px 0 0; }
+.mod-settings-arrow { flex: none; width: 44px; height: 40px; }
+.mod-settings-arrow.is-previous svg { transform: rotate(90deg); }
+.mod-settings-arrow.is-next svg { transform: rotate(-90deg); }
+html[dir="rtl"] .mod-settings-arrow.is-previous svg { transform: rotate(-90deg); }
+html[dir="rtl"] .mod-settings-arrow.is-next svg { transform: rotate(90deg); }
+.mod-settings-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.mod-settings-head .runtime-detail { flex: 1 1 240px; margin: 0; }
+.mod-settings-head .input { flex: 0 1 240px; min-width: 0; }
+.mod-settings-part[hidden], .mod-settings-part .setting-row[hidden] { display: none; }
+.mod-setting-long summary { cursor: pointer; list-style: none; }
+.mod-setting-long:not([open]) summary { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.mod-settings-name .mod-path { display: inline; }

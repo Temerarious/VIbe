@@ -12,6 +12,7 @@ mod family;
 mod github;
 pub mod hardware;
 pub mod local_base;
+pub mod mod_settings;
 pub mod mods;
 pub mod music;
 mod names;

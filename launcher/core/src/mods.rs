@@ -450,7 +450,7 @@ const PROXY: &str = "xinput1_4.dll";
 const PROXY_OFF: &str = "xinput1_4.dll.off";
 const PROXY_DISABLED: &str = "xinput1_4.dll.disabled";
 
-fn read_optional(path: &Path, limit: u64) -> Result<Option<Vec<u8>>> {
+pub(crate) fn read_optional(path: &Path, limit: u64) -> Result<Option<Vec<u8>>> {
     let Some(meta) = metadata(path)? else {
         return Ok(None);
     };

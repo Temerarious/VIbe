@@ -17,7 +17,7 @@ use VIbe_launcher_core::{
     config::{self, Config},
     process,
     profiles::{self, ProfileEdit, ProfilesChange},
-    music, save_manager, savegarage, settings, vibestation,
+    music, save_manager, savegarage, settings, mod_settings, vibestation,
 };
 
 use crate::{Launcher, Reply, bridge, reply, settings_write};
@@ -562,6 +562,21 @@ pub fn saves_open_folder(data_dir: PathBuf, id: Option<String>, save_garage: boo
 /// Runs `work` off the window's thread.
 async fn away<T: Send + 'static>(work: impl FnOnce() -> Result<T> + Send + 'static) -> Reply<T> {
     async_runtime::spawn_blocking(move || reply(work())).await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn mod_settings_view(config: Config) -> Reply<Vec<mod_settings::ModSettings>> {
+    away(move || mod_settings::view(&config)).await
+}
+
+#[tauri::command]
+pub async fn mod_settings_set(config: Config, id: String, section: String, key: String, value: String) -> Reply<()> {
+    away(move || mod_settings::set(&config, &id, &section, &key, &value)).await
+}
+
+#[tauri::command]
+pub async fn mod_settings_open_folder(config: Config, id: Option<String>) -> Reply<()> {
+    away(move || crate::open_directory(&mod_settings::folder(&config, id.as_deref())?)).await
 }
 
 #[tauri::command]

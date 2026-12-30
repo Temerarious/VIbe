@@ -1,5 +1,9 @@
 # Changelog
 
+## VIbe 3.0.3
+
+- Tools has a last page, **Mod Settings**: the settings of the installed mods, one mod at a time, with arrows to the one before and after. It is made out of each mod's own .ini file and its comments. A mod can describe its settings better with a file in the folder `mod-settings`; `docs/MOD-SETTINGS.md` says how.
+
 ## VIbe 3.0.2
 
 - Tools has a page for **VIbe Music**: your own podcasts and radio stations. It can be installed there or from the store's VIbe tab.

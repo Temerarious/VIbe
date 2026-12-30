@@ -1,4 +1,4 @@
-# VIbe 3.0.2
+# VIbe 3.0.3
 
 An independent compatibility layer for Windows and Direct3D 12, with its launcher. It now runs a title in either of two ways.
 
@@ -11,6 +11,10 @@ An independent compatibility layer for Windows and Direct3D 12, with its launche
 - `SHA256SUMS.txt` has the checksums of both.
 
 The files are not signed, so Windows may show a warning. Every file is built on GitHub from the source of this tag.
+
+## What is new in 3.0.3
+
+- **Tools > Mod Settings:** the settings of your installed mods in one place. The arrows go from mod to mod, and changes are saved in the mod's own file. Mod makers can describe their settings, see `docs/MOD-SETTINGS.md`.
 
 ## What is new in 3.0.2
 

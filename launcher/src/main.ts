@@ -101,6 +101,7 @@ import './vibe.css'
 import './tools.css'
 import { Storage } from './storage'
 import { Tools, avatar, type ToolsView } from './tools'
+import { ModSettings } from './mod-settings'
 import { Station } from './station'
 import { startBackground } from './background'
 import { FIRST_LIVE_SCENE } from './scenes'
@@ -3212,6 +3213,7 @@ function renderPane(): void {
   // The pages of Save Garage and VIbe Music follow their frame in the Tools tab, or hide.
   tools?.queueSync()
   station?.drawPictures()
+  if (tab === 'Tools' && tools?.view === 'modSettings') modSettings.filter()
   updateChrome()
 }
 
@@ -3968,6 +3970,7 @@ function renderSaves(): string {
 
 let tools: Tools
 let station: Station
+let modSettings: ModSettings
 let storage: Storage
 
 function storageHost() {
@@ -4018,6 +4021,13 @@ function stationHost() {
   }
 }
 
+function modSettingsHost() {
+  return {
+    ...toolsHost(),
+    render: () => { if (tab === 'Tools' && tools.view === 'modSettings') renderPane() },
+  }
+}
+
 /** Whether Tools > Saves (the saves of another build) is on screen. */
 function savesOnScreen(): boolean {
   return tab === 'Tools' && tools?.view === 'saves'
@@ -4032,6 +4042,7 @@ function openTools(view: ToolsView): void {
     void tools.open(view)
   }
   if (view === 'station') void station.refresh()
+  if (view === 'modSettings') void modSettings.refresh()
   if (view === 'saves') {
     storage.forget()
     void refreshSaveSources()
@@ -4063,6 +4074,7 @@ function renderTools(): string {
   else if (tools.view === 'saveGarage') body = tools.renderSaveGarage()
   else if (tools.view === 'music') body = tools.renderMusic()
   else if (tools.view === 'station') body = station.render()
+  else if (tools.view === 'modSettings') body = modSettings.render()
   else body = `<div class="runtimes-stack">${storage.renderSaves()}${renderSaves() || `<div class="empty-state">${tx('Choose the save data folder in Settings > Game & Paths first.')}</div>`}</div>`
   return `<div class="tabs-row">${tools.renderTabs()}</div>` + body
 }
@@ -4135,6 +4147,7 @@ function selectTab(next: Tab, focus = false): void {
       void tools.open()
       storage.forget()
       if (tools.view === 'station') void station.refresh()
+      if (tools.view === 'modSettings') void modSettings.refresh()
       if (tools.view === 'saves') void refreshSaveSources()
     }
     if (tab === 'Mods') {
@@ -4414,6 +4427,18 @@ async function runAction(name: string, triggerBtn?: HTMLButtonElement): Promise<
       break
     case 'station-cancel':
       await station.cancel()
+      break
+    case 'mod-settings-previous':
+      modSettings.step(-1)
+      break
+    case 'mod-settings-next':
+      modSettings.step(1)
+      break
+    case 'mod-settings-folder':
+      await modSettings.openFolder()
+      break
+    case 'mod-settings-reset':
+      await modSettings.reset(Number(triggerBtn?.dataset.index))
       break
     case 'station-folder':
       await station.openFolder()
@@ -4887,6 +4912,11 @@ function wireEvents(): void {
       void changeLanguage(target.value).catch(error => setNotice(error, true))
     } else if (target.id === 'station-system') {
       station.choose(target.value)
+    } else if (target.id === 'mod-settings-mod') {
+      modSettings.choose(target.value)
+      el('mod-settings-mod')?.focus()
+    } else if (target.dataset.modSetting) {
+      void modSettings.changed(target)
     } else if (target.dataset.railProfile) {
       if (target.value) void tools.selectProfile(target.value)
     } else if (target.dataset.path) {
@@ -4951,6 +4981,8 @@ function wireEvents(): void {
       station.link = typed.value
       return
     }
+    if (typed.id === 'mod-settings-find') return modSettings.search(typed.value)
+    if (typed.dataset.modSetting) return modSettings.sliding(typed)
     if (updateInstalling) return
     const target = event.target as HTMLInputElement
 
@@ -5405,6 +5437,7 @@ async function main(): Promise<void> {
   config.profile ??= { id: '', name: '' }
   tools = new Tools(toolsHost())
   station = new Station(stationHost())
+  modSettings = new ModSettings(modSettingsHost())
   storage = new Storage(storageHost())
   await setLanguage(config.language, boot.systemLanguage).catch(() => setLanguage('en', null))
   mountShell()

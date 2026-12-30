@@ -60,8 +60,8 @@ const MAX_LIST: u64 = 16 << 20;
 const RULES_SCHEMA: &str = "vibe.mod-rules.v1";
 const RULES: &str = include_str!("store-rules.json");
 const CATALOG_SCHEMA: &str = "vibe.mod-store.v1";
-const MANIFEST_SCHEMA: &str = "vibe.mod-store-installed.v1";
-const MANIFEST: &str = "vibe-mod-store.json";
+pub(crate) const MANIFEST_SCHEMA: &str = "vibe.mod-store-installed.v1";
+pub(crate) const MANIFEST: &str = "vibe-mod-store.json";
 const STAGING: &str = ".vibe-store-tmp";
 /// Whose projects are VIbe's own.
 const OWNER: &str = "Temerarious";
@@ -873,6 +873,12 @@ fn load_manifest(runner: &Path) -> Result<Manifest> {
     Ok(manifest)
 }
 
+/// Which installed mod each file is of, by its path in small letters.
+pub(crate) fn owners(runner: &Path) -> HashMap<String, String> {
+    let items = load_manifest(runner).map(|m| m.items).unwrap_or_default();
+    items.into_values().flat_map(|i| { let name = i.name; i.files.into_iter().map(move |f| (lower(&f.path), name.clone())) }).collect()
+}
+
 fn save_manifest(runner: &Path, manifest: &Manifest) -> Result<()> {
     write_atomic(&runner.join(MANIFEST), &serde_json::to_vec_pretty(manifest)?)
 }
@@ -1432,6 +1438,11 @@ fn junk(path: &str) -> bool {
 
 /// Works out where each file of a download goes. `paths` are the download's
 /// files (`/`-separated); the answer pairs each placed file with its folder.
+/// What a mod says of its own settings, for Tools > Mod Settings.
+fn describes_settings(parts: &[String]) -> bool {
+    parts.len() == 2 && parts[0].eq_ignore_ascii_case(crate::mod_settings::FOLDER) && glob("*.json", &parts[1])
+}
+
 fn layout(entry: &Entry, paths: &[String]) -> Result<Vec<(usize, Root, Vec<String>)>> {
     let mut files: Vec<(usize, Vec<String>)> = paths
         .iter()
@@ -1472,6 +1483,9 @@ fn layout(entry: &Entry, paths: &[String]) -> Result<Vec<(usize, Root, Vec<Strin
         for (index, parts) in &files {
             let path = parts.join("/");
             let Some(rule) = entry.place.iter().find(|r| glob(&r.from, &path)) else {
+                if describes_settings(parts) {
+                    out.push((*index, Root::Runner, parts.clone()));
+                }
                 continue;
             };
             let (root, mut rel) = root_of(&rule.to)?;
@@ -1510,6 +1524,7 @@ fn layout(entry: &Entry, paths: &[String]) -> Result<Vec<(usize, Root, Vec<Strin
         let Some(first) = parts.first() else { continue };
         let top = parts.len() == 1;
         let to = match lower(first).as_str() {
+            crate::mod_settings::FOLDER => describes_settings(parts).then_some((Root::Runner, parts)),
             "plugins" if !top && (vise_dirs || bin) => Some((Root::Plugins, &parts[1..])),
             "scripts" if !top && (vise_dirs || bin) => Some((Root::Scripts, &parts[1..])),
             "mods" if !top && (mods_only || bin) => Some((Root::Mods, &parts[1..])),
@@ -2631,5 +2646,14 @@ mod tests {
         let base = PathBuf::from(std::env::var_os("VIbe_STORE_CATALOG").expect("set VIbe_STORE_CATALOG"));
         let catalog = load_catalog(&base).unwrap();
         assert!(!catalog.mods.is_empty());
+    }
+
+    /// A mod may bring what `Tools > Mod Settings` says of it, and nothing else that way.
+    #[test]
+    fn a_download_can_describe_its_settings() {
+        let rule = own_entries(&rules().unwrap(), &[Project { repo: "Temerarious/VIbe-Music".into(), summary: String::new() }]).remove(0);
+        let list: Vec<String> = ["plugins/vibe-music.asi", "mod-settings/x.json", "mod-settings/x.dll", "mod-settings/deep/x.json"].map(String::from).to_vec();
+        let placed: Vec<String> = layout(&rule, &list).unwrap().into_iter().map(|(_, root, rel)| format!("{root:?}/{}", rel.join("/"))).collect();
+        assert_eq!(placed, ["Plugins/vibe-music.asi", "Runner/mod-settings/x.json"]);
     }
 }

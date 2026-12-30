@@ -12,7 +12,7 @@ import { esc } from './ui'
 import { vibeIcons } from './vibeIcons'
 import type { Config } from './types'
 
-export type ToolsView = 'profiles' | 'saveGarage' | 'music' | 'station' | 'saves'
+export type ToolsView = 'profiles' | 'saveGarage' | 'music' | 'station' | 'saves' | 'modSettings'
 
 export interface ProfileView {
   id: string
@@ -505,6 +505,7 @@ export class Tools {
           ${tab('music', 'VIbe Music')}
           ${tab('station', 'VIbeStation')}
           ${tab('saves', t('Saves'))}
+          ${tab('modSettings', t('Mod Settings'))}
         </div>`
   }
 
