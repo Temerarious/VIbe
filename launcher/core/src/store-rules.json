@@ -3042,8 +3042,27 @@
    ]
   },
   "oceanbridge": {
-   "summary": "A project of VIbe's own. It has not been described yet.",
-   "manual": true
+   "summary": "Expands the world with an ocean highway bridge and an optional connected island built locally from your own predecessor title copy. Configure it in Tools > OceanBridge.",
+   "needs": [
+    "vise"
+   ],
+   "assets": [
+    "OceanBridge-*.zip"
+   ],
+   "place": [
+    {
+     "from": "plugins/**",
+     "to": "plugins"
+    },
+    {
+     "from": "builder/**",
+     "to": "plugins/ocean-bridge/builder"
+    }
+   ],
+   "keep": [
+    "ocean_bridge.ini",
+    "ls_map.ini"
+   ]
   }
  }
 }

@@ -102,6 +102,7 @@ import './tools.css'
 import { Storage } from './storage'
 import { Tools, avatar, type ToolsView } from './tools'
 import { ModSettings } from './mod-settings'
+import { OceanBridge } from './oceanbridge'
 import { Station } from './station'
 import { startBackground } from './background'
 import { FIRST_LIVE_SCENE } from './scenes'
@@ -3971,6 +3972,7 @@ function renderSaves(): string {
 let tools: Tools
 let station: Station
 let modSettings: ModSettings
+let oceanBridge: OceanBridge
 let storage: Storage
 
 function storageHost() {
@@ -4028,6 +4030,13 @@ function modSettingsHost() {
   }
 }
 
+function oceanBridgeHost() {
+  return {
+    ...toolsHost(),
+    render: () => { if (tab === 'Tools' && tools.view === 'oceanBridge') renderPane() },
+  }
+}
+
 /** Whether Tools > Saves (the saves of another build) is on screen. */
 function savesOnScreen(): boolean {
   return tab === 'Tools' && tools?.view === 'saves'
@@ -4043,6 +4052,7 @@ function openTools(view: ToolsView): void {
   }
   if (view === 'station') void station.refresh()
   if (view === 'modSettings') void modSettings.refresh()
+  if (view === 'oceanBridge') void oceanBridge.refresh()
   if (view === 'saves') {
     storage.forget()
     void refreshSaveSources()
@@ -4075,6 +4085,7 @@ function renderTools(): string {
   else if (tools.view === 'music') body = tools.renderMusic()
   else if (tools.view === 'station') body = station.render()
   else if (tools.view === 'modSettings') body = modSettings.render()
+  else if (tools.view === 'oceanBridge') body = oceanBridge.render()
   else body = `<div class="runtimes-stack">${storage.renderSaves()}${renderSaves() || `<div class="empty-state">${tx('Choose the save data folder in Settings > Game & Paths first.')}</div>`}</div>`
   return `<div class="tabs-row">${tools.renderTabs()}</div>` + body
 }
@@ -4148,6 +4159,7 @@ function selectTab(next: Tab, focus = false): void {
       storage.forget()
       if (tools.view === 'station') void station.refresh()
       if (tools.view === 'modSettings') void modSettings.refresh()
+      if (tools.view === 'oceanBridge') void oceanBridge.refresh()
       if (tools.view === 'saves') void refreshSaveSources()
     }
     if (tab === 'Mods') {
@@ -4439,6 +4451,18 @@ async function runAction(name: string, triggerBtn?: HTMLButtonElement): Promise<
       break
     case 'mod-settings-reset':
       await modSettings.reset(Number(triggerBtn?.dataset.index))
+      break
+    case 'oceanbridge-install':
+      await oceanBridge.install()
+      break
+    case 'oceanbridge-folder':
+      await oceanBridge.openFolder()
+      break
+    case 'oceanbridge-builder':
+      await oceanBridge.launchBuilder()
+      break
+    case 'oceanbridge-reset':
+      await oceanBridge.reset(Number(triggerBtn?.dataset.index))
       break
     case 'station-folder':
       await station.openFolder()
@@ -4917,6 +4941,8 @@ function wireEvents(): void {
       el('mod-settings-mod')?.focus()
     } else if (target.dataset.modSetting) {
       void modSettings.changed(target)
+    } else if (target.dataset.oceanbridgeSetting && target instanceof HTMLInputElement) {
+      void oceanBridge.changed(target)
     } else if (target.dataset.railProfile) {
       if (target.value) void tools.selectProfile(target.value)
     } else if (target.dataset.path) {
@@ -4983,6 +5009,7 @@ function wireEvents(): void {
     }
     if (typed.id === 'mod-settings-find') return modSettings.search(typed.value)
     if (typed.dataset.modSetting) return modSettings.sliding(typed)
+    if (typed.dataset.oceanbridgeSetting) return oceanBridge.sliding(typed)
     if (updateInstalling) return
     const target = event.target as HTMLInputElement
 
@@ -5438,6 +5465,7 @@ async function main(): Promise<void> {
   tools = new Tools(toolsHost())
   station = new Station(stationHost())
   modSettings = new ModSettings(modSettingsHost())
+  oceanBridge = new OceanBridge(oceanBridgeHost())
   storage = new Storage(storageHost())
   await setLanguage(config.language, boot.systemLanguage).catch(() => setLanguage('en', null))
   mountShell()

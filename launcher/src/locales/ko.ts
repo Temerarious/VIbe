@@ -1737,4 +1737,7 @@ export default {
   "Changes are saved at once in the mod's own file.": "변경 내용은 모드 자체 파일에 바로 저장됩니다.",
   "Find a setting…": "설정 찾기…",
   "No setting fits this search.": "이 검색에 맞는 설정이 없습니다.",
+  "Install OceanBridge": "OceanBridge 설치",
+  "Open Builder": "빌더 열기",
+  "Expands the world with an ocean highway bridge and an optional connected island built locally from your own copy of the predecessor title. Runs in its own window when used outside VIbe.": "해상 고속도로 다리와 이전 타이틀의 본인 사본으로 로컬에서 생성한 선택형 연결 섬으로 월드를 확장합니다. VIbe 외부에서 사용할 때는 자체 창으로 실행됩니다.",
 } satisfies Record<string, string>

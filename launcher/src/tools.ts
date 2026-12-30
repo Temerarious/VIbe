@@ -12,7 +12,7 @@ import { esc } from './ui'
 import { vibeIcons } from './vibeIcons'
 import type { Config } from './types'
 
-export type ToolsView = 'profiles' | 'saveGarage' | 'music' | 'station' | 'saves' | 'modSettings'
+export type ToolsView = 'profiles' | 'saveGarage' | 'music' | 'station' | 'saves' | 'modSettings' | 'oceanBridge'
 
 export interface ProfileView {
   id: string
@@ -502,10 +502,11 @@ export class Tools {
         <div class="underline-tabs" role="tablist" aria-label="${tx('Tools')}">
           ${tab('profiles', t('Profiles'))}
           ${tab('saveGarage', t('Save Garage'))}
-          ${tab('music', 'VIbe Music')}
-          ${tab('station', 'VIbeStation')}
           ${tab('saves', t('Saves'))}
           ${tab('modSettings', t('Mod Settings'))}
+          ${tab('oceanBridge', 'OceanBridge')}
+          ${tab('music', 'VIbe Music')}
+          ${tab('station', 'VIbeStation')}
         </div>`
   }
 

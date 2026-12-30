@@ -1525,4 +1525,7 @@ export default {
   "Changes are saved at once in the mod's own file.": "Değişiklikler modun kendi dosyasına hemen kaydedilir.",
   "Find a setting…": "Ayar bul…",
   "No setting fits this search.": "Bu aramaya uyan ayar yok.",
+  "Install OceanBridge": "OceanBridge kur",
+  "Open Builder": "Oluşturucuyu aç",
+  "Expands the world with an ocean highway bridge and an optional connected island built locally from your own copy of the predecessor title. Runs in its own window when used outside VIbe.": "Dünyayı bir okyanus otoyol köprüsü ve önceki oyunun kendi kopyanızdan yerel olarak oluşturulan isteğe bağlı bağlı bir ada ile genişletir. VIbe dışında kullanıldığında kendi penceresinde çalışır.",
 } satisfies Record<string, string>

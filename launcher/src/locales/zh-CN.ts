@@ -1721,4 +1721,7 @@ export default {
   "Changes are saved at once in the mod's own file.": "更改会立即保存到模组自己的文件中。",
   "Find a setting…": "查找设置…",
   "No setting fits this search.": "没有符合此搜索的设置。",
+  "Install OceanBridge": "安装 OceanBridge",
+  "Open Builder": "打开构建器",
+  "Expands the world with an ocean highway bridge and an optional connected island built locally from your own copy of the predecessor title. Runs in its own window when used outside VIbe.": "通过跨海高速大桥和由您本地前作副本构建的可选相连岛屿来扩展世界。在 VIbe 之外使用时将在独立窗口中运行。",
 } satisfies Record<string, string>

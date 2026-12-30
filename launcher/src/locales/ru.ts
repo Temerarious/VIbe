@@ -1781,4 +1781,7 @@ export default {
   "Changes are saved at once in the mod's own file.": "Изменения сразу сохраняются в собственном файле мода.",
   "Find a setting…": "Найти настройку…",
   "No setting fits this search.": "Нет настроек, подходящих под этот поиск.",
+  "Install OceanBridge": "Установить OceanBridge",
+  "Open Builder": "Открыть сборщик",
+  "Expands the world with an ocean highway bridge and an optional connected island built locally from your own copy of the predecessor title. Runs in its own window when used outside VIbe.": "Расширяет мир океанским мостом и дополнительным связанным островом, собранным локально из вашей копии предыдущего тайтла. Вне VIbe открывается в собственном окне.",
 } satisfies Record<string, string>

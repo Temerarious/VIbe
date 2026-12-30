@@ -1,4 +1,4 @@
-# VIbe 3.0.3
+# VIbe 3.0.4
 
 An independent compatibility layer for Windows and Direct3D 12, with its launcher. It now runs a title in either of two ways.
 
@@ -11,6 +11,10 @@ An independent compatibility layer for Windows and Direct3D 12, with its launche
 - `SHA256SUMS.txt` has the checksums of both.
 
 The files are not signed, so Windows may show a warning. Every file is built on GitHub from the source of this tag.
+
+## What is new in 3.0.4
+
+- **Tools > OceanBridge:** manage OceanBridge right in the launcher between Mod Settings and VIbe Music. Install it from the store when absent, or tune its bridge geometry, streaming, gameplay, and pause-map settings directly when installed. OceanBridge remains independent of the VIbe folder and defaults to its own window when run outside VIbe.
 
 ## What is new in 3.0.3
 

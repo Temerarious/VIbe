@@ -1,5 +1,9 @@
 # Changelog
 
+## VIbe 3.0.4
+
+- Tools has a new **OceanBridge** tab between **Mod Settings** and **VIbe Music**. When OceanBridge is not installed, it offers a one-click install from the store; when installed, it shows OceanBridge's main settings and customization options (`ocean_bridge.ini` and optional `ls_map.ini`), build status, and a button to open its standalone builder.
+
 ## VIbe 3.0.3
 
 - Tools has a last page, **Mod Settings**: the settings of the installed mods, one mod at a time, with arrows to the one before and after. It is made out of each mod's own .ini file and its comments. A mod can describe its settings better with a file in the folder `mod-settings`; `docs/MOD-SETTINGS.md` says how.

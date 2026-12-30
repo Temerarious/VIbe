@@ -16,6 +16,7 @@ pub mod mod_settings;
 pub mod mods;
 pub mod music;
 mod names;
+pub mod oceanbridge;
 pub mod pcsetup;
 pub mod process;
 pub mod profiles;

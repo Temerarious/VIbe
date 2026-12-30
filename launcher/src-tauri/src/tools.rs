@@ -17,7 +17,7 @@ use VIbe_launcher_core::{
     config::{self, Config},
     process,
     profiles::{self, ProfileEdit, ProfilesChange},
-    music, save_manager, savegarage, settings, mod_settings, vibestation,
+    music, oceanbridge, save_manager, savegarage, settings, mod_settings, vibestation,
 };
 
 use crate::{Launcher, Reply, bridge, reply, settings_write};
@@ -577,6 +577,32 @@ pub async fn mod_settings_set(config: Config, id: String, section: String, key: 
 #[tauri::command]
 pub async fn mod_settings_open_folder(config: Config, id: Option<String>) -> Reply<()> {
     away(move || crate::open_directory(&mod_settings::folder(&config, id.as_deref())?)).await
+}
+
+#[tauri::command]
+pub async fn oceanbridge_view(config: Config) -> Reply<oceanbridge::View> {
+    away(move || oceanbridge::view(&config)).await
+}
+
+#[tauri::command]
+pub async fn oceanbridge_set(
+    config: Config,
+    file: String,
+    section: String,
+    key: String,
+    value: String,
+) -> Reply<()> {
+    away(move || oceanbridge::set(&config, &file, &section, &key, &value)).await
+}
+
+#[tauri::command]
+pub async fn oceanbridge_open_folder(config: Config) -> Reply<()> {
+    away(move || crate::open_directory(&oceanbridge::folder(&config)?)).await
+}
+
+#[tauri::command]
+pub async fn oceanbridge_launch_builder(config: Config) -> Reply<()> {
+    away(move || oceanbridge::launch_builder(&config)).await
 }
 
 #[tauri::command]
