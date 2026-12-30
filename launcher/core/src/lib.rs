@@ -13,6 +13,7 @@ mod github;
 pub mod hardware;
 pub mod local_base;
 pub mod mods;
+pub mod music;
 mod names;
 pub mod pcsetup;
 pub mod process;
@@ -26,6 +27,7 @@ pub mod settings;
 pub mod store;
 pub mod title;
 pub mod updater;
+pub mod vibestation;
 mod events;
 
 pub use events::{AppHandle, Emitter, Event, Manager, Window};

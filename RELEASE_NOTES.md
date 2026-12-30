@@ -1,4 +1,4 @@
-# VIbe 3.0.1
+# VIbe 3.0.2
 
 An independent compatibility layer for Windows and Direct3D 12, with its launcher. It now runs a title in either of two ways.
 
@@ -11,6 +11,12 @@ An independent compatibility layer for Windows and Direct3D 12, with its launche
 - `SHA256SUMS.txt` has the checksums of both.
 
 The files are not signed, so Windows may show a warning. Every file is built on GitHub from the source of this tag.
+
+## What is new in 3.0.2
+
+- **Tools > VIbe Music:** your own podcasts in the radio's On Demand menu, and your own stations on the radio wheel, from your audio files and links. Each station takes the place of a built-in one while VIbe Music is on.
+- **Tools > VIbeStation:** add games you own to the console in the living room, from this PC or by a link, and give each a name, a description and a picture. VIbe names no games and no places to get them. It needs VIbeStation 0.2.0.
+- Both can be installed from their page or from the Mod Store's VIbe tab. They work with the Native method.
 
 ## What is new in 3.0.1
 

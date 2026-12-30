@@ -6,8 +6,8 @@
 mod tools;
 
 use VIbe_launcher_core::{
-    self as core, bases, bindings, config, hardware, mods, pcsetup, process, runtimes, save_import, savegarage,
-    settings, store, updater,
+    self as core, bases, bindings, config, hardware, mods, music, pcsetup, process, runtimes, save_import, savegarage,
+    settings, store, updater, vibestation,
 };
 
 use std::{
@@ -29,6 +29,8 @@ pub(crate) struct Launcher {
     settings_io: Arc<Mutex<bool>>,
     runner: process::Runner,
     save_garage: savegarage::Service,
+    music: music::Service,
+    station: vibestation::Service,
 }
 
 pub(crate) type Reply<T> = std::result::Result<T, String>;
@@ -478,6 +480,7 @@ async fn store_view(
 async fn store_install(app: AppHandle, state: State<'_, Launcher>, config: Config, id: String) -> Reply<String> {
     let state = state.inner().clone();
     async_runtime::spawn_blocking(move || {
+        tools::music_away(&app, &state, &id);
         change_mod(&state, || store::install(&bridge(&app), &state.base, &config, &id))
     })
     .await
@@ -485,7 +488,8 @@ async fn store_install(app: AppHandle, state: State<'_, Launcher>, config: Confi
 }
 
 #[tauri::command]
-fn store_remove(state: State<'_, Launcher>, config: Config, id: String) -> Reply<String> {
+fn store_remove(app: AppHandle, state: State<'_, Launcher>, config: Config, id: String) -> Reply<String> {
+    tools::music_away(&app, &state, &id);
     change_mod(&state, || store::remove(&state.base, &config, &id))
 }
 
@@ -649,6 +653,8 @@ fn main() {
                 settings_io: Arc::default(),
                 runner: process::Runner::default(),
                 save_garage: savegarage::Service::default(),
+                music: music::Service::default(),
+                station: vibestation::Service::default(),
             });
             let window = &app.config().app.windows[0];
             let result = tauri::WebviewWindowBuilder::from_config(app, window)?
@@ -729,6 +735,18 @@ fn main() {
             tools::save_garage_open_folder,
             tools::save_garage_view,
             tools::save_garage_window,
+            tools::music_status,
+            tools::music_start,
+            tools::music_stop,
+            tools::music_view,
+            tools::music_window,
+            tools::station_view,
+            tools::station_picture,
+            tools::station_edit,
+            tools::station_add_files,
+            tools::station_add_link,
+            tools::station_cancel,
+            tools::station_open_folder,
             tools::cache_usage,
             tools::cache_clean,
             tools::saves_list,

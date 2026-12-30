@@ -1,6 +1,7 @@
 // The Tools section: Profiles (offline players, each with its own saves and
-// settings), Save Garage (NotHGM's save editor, shown in its own webview over
-// its tab) and Saves (saves from another build). The page's state lives here;
+// settings), Save Garage (NotHGM's save editor) and VIbe Music (the player's
+// podcasts and radio stations), both shown in webviews of their own over their
+// tabs, VIbeStation (station.ts) and Saves (saves from another build). The page's state lives here;
 // main.ts renders it in its pane and passes it the clicks.
 import { invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
@@ -11,7 +12,7 @@ import { esc } from './ui'
 import { vibeIcons } from './vibeIcons'
 import type { Config } from './types'
 
-export type ToolsView = 'profiles' | 'saveGarage' | 'saves'
+export type ToolsView = 'profiles' | 'saveGarage' | 'music' | 'station' | 'saves'
 
 export interface ProfileView {
   id: string
@@ -45,6 +46,7 @@ export interface SaveGarageState {
   page: string
   window: boolean
 }
+interface MusicState { installed: boolean; url: string | null; port: number | null; window: boolean }
 interface SaveGarageProgress { stage: string; bytes: number; total: number }
 
 /** What the Tools section needs from the rest of the page. */
@@ -56,11 +58,15 @@ export interface ToolsHost {
   notice(text: unknown, error?: boolean): void
   /** The page's zoom: CSS pixels to the window's logical pixels. */
   zoom(): number
-  /** Whether the Save Garage tab is on screen. */
+  /** Whether Tools is on screen. */
   showing(): boolean
   /** The game (or another VIbe process) is running. */
   busy(): boolean
   flush(): Promise<void>
+  /** Installs a mod of VIbe's own from the store. */
+  install(id: string): Promise<void>
+  /** The store is installing something. */
+  installing(): boolean
   formatBytes(bytes: number): string
   app(): HTMLElement
 }
@@ -93,10 +99,15 @@ export class Tools {
   sgBusy: 'install' | 'start' | 'stop' | null = null
   sgProgress: SaveGarageProgress | undefined
   sgLatest: { version: string; size: number } | null | undefined
-  private lastBounds = ''
+  music: MusicState | undefined
+  private musicBusy = false
+  private musicFailed = false
+  private lastBounds: Record<string, string> = {}
   private frameObserver: ResizeObserver | undefined
   private observedFrame: Element | null = null
   private syncQueued = false
+  private syncing = false
+  private syncAgain = false
 
   constructor(private host: ToolsHost) {
     void listen<SaveGarageProgress>('save-garage-progress', event => {
@@ -104,6 +115,7 @@ export class Tools {
       this.drawProgress()
     })
     void listen('save-garage-status', () => void this.refreshSaveGarage())
+    void listen('music-status', () => void this.refreshMusic())
     void listen<{ path: string | null; success: boolean }>('save-garage-download', event => {
       const { path, success } = event.payload
       if (success && path) host.notice(t('Save Garage saved {0}', path))
@@ -125,7 +137,7 @@ export class Tools {
 
   async open(view: ToolsView = this.view): Promise<void> {
     this.view = view
-    await Promise.all([this.refreshProfiles(), this.refreshSaveGarage()])
+    await Promise.all([this.refreshProfiles(), this.refreshSaveGarage(), view === 'music' ? this.openMusic() : undefined])
   }
 
   // -------------------------------------------------------------------------
@@ -279,7 +291,7 @@ export class Tools {
       this.host.notice(error, true)
     } finally {
       this.sgBusy = null
-      this.lastBounds = ''
+      delete this.lastBounds.save_garage_view
       this.host.render()
     }
   }
@@ -287,7 +299,7 @@ export class Tools {
   async popOut(): Promise<void> {
     try {
       await invoke('save_garage_window')
-      this.lastBounds = ''
+      delete this.lastBounds.save_garage_view
     } catch (error) {
       this.host.notice(error, true)
     }
@@ -300,6 +312,80 @@ export class Tools {
     } catch (error) {
       this.host.notice(error, true)
     }
+  }
+
+  // -------------------------------------------------------------------------
+  // VIbe Music
+
+  async refreshMusic(): Promise<void> {
+    try {
+      this.music = await invoke<MusicState>('music_status', { config: this.host.config() })
+    } catch (error) {
+      this.host.notice(error, true)
+    }
+    if (!this.music?.url) delete this.lastBounds.music_view
+    this.host.render()
+    this.queueSync()
+  }
+
+  /** The tab was opened: its page comes up by itself. */
+  async openMusic(): Promise<void> {
+    await this.refreshMusic()
+    if (!this.music?.installed || this.music.url || this.musicBusy) return
+    this.musicBusy = true
+    this.musicFailed = false
+    try {
+      await this.host.flush()
+      this.music = await invoke<MusicState>('music_start', { config: this.host.config() })
+    } catch (error) {
+      this.musicFailed = true
+      this.host.notice(error, true)
+    } finally {
+      this.musicBusy = false
+      this.host.render()
+      this.queueSync()
+    }
+  }
+
+  async installMusic(): Promise<void> {
+    await this.host.install('vibe-music')
+    await this.openMusic()
+  }
+
+  async popOutMusic(): Promise<void> {
+    try {
+      await invoke('music_window')
+      delete this.lastBounds.music_view
+    } catch (error) {
+      this.host.notice(error, true)
+    }
+    await this.refreshMusic()
+  }
+
+  renderMusic(): string {
+    const music = this.music
+    if (music?.installed && !this.musicFailed) {
+      return music.window
+        ? `<div class="runtimes-stack sg-stack"><div class="sg-frame is-away"><p>${tx('VIbe Music is open in its own window.')}</p>
+             <button type="button" class="btn sm" data-action="music-window">${tx('Show its window')}</button></div></div>`
+        : `<div class="runtimes-stack sg-stack"><div class="sg-frame" id="music-frame" aria-label="VIbe Music"><p>${tx('Opening VIbe Music…')}</p></div></div>`
+    }
+    const busy = this.host.busy() || this.host.installing() || this.musicBusy
+    return `
+        <div class="runtimes-stack">
+          <section class="runtimes-header-bar">
+            <div class="runtimes-summary">
+              <div class="runtimes-summary-top"><h2 class="card-title">VIbe Music</h2></div>
+              <p class="runtime-detail">${tx('Your own podcasts and radio stations in the game, from your audio files and links.')}</p>
+              ${!music?.installed && this.host.busy() ? `<p class="runtime-detail setup-tag-warn">${tx('Close the game to install mods.')}</p>` : ''}
+            </div>
+            <div class="runtimes-top-actions">
+              ${music?.installed
+                ? `<button type="button" class="btn primary" data-action="music-start"${this.musicBusy ? ' disabled' : ''}>${icons.play}<span>${tx('Open VIbe Music')}</span></button>`
+                : `<button type="button" class="btn primary" data-action="music-install"${busy || !music ? ' disabled' : ''}>${icons.download}<span>${tx('Install VIbe Music')}</span></button>`}
+            </div>
+          </section>
+        </div>`
   }
 
   /** Before Play: Save Garage closes first, if the player agrees. */
@@ -322,12 +408,19 @@ export class Tools {
     this.syncQueued = true
     requestAnimationFrame(() => {
       this.syncQueued = false
-      void this.sync()
+      // One at a time: a page that is still being made must not be made twice.
+      if (this.syncing) { this.syncAgain = true; return }
+      this.syncing = true
+      void this.sync().finally(() => {
+        this.syncing = false
+        if (this.syncAgain) this.queueSync()
+        this.syncAgain = false
+      })
     })
   }
 
   private async sync(): Promise<void> {
-    const frame = document.getElementById('sg-frame')
+    const frame = document.getElementById('sg-frame') ?? document.getElementById('music-frame')
     if (frame !== this.observedFrame) {
       this.frameObserver?.disconnect()
       this.observedFrame = frame
@@ -338,14 +431,18 @@ export class Tools {
     }
     const covered = document.querySelector('dialog[open], .palette-drawer[aria-hidden="false"]')
     let bounds: { x: number; y: number; width: number; height: number } | null = null
-    if (frame && !covered && this.host.showing() && this.running() && !this.saveGarage?.window) {
-      // The frame fills the page from where it starts to the window's bottom.
-      const top = frame.getBoundingClientRect().top
-      frame.style.height = Math.max(320, window.innerHeight - top - 16) + 'px'
+    const page = frame?.id === 'sg-frame' ? this.saveGarage : this.music
+    if (frame && !covered && this.host.showing() && page?.url && !page.window) {
+      // The frame fills the page from where it starts to the bottom of the
+      // part that scrolls, above the Play bar.
+      const area = document.getElementById('canvas')?.getBoundingClientRect()
+      const bottom = Math.min(area?.bottom ?? window.innerHeight, window.innerHeight)
+      const top = frame.getBoundingClientRect().top + (document.getElementById('canvas')?.scrollTop ?? 0)
+      frame.style.height = Math.max(320, bottom - top - 16) + 'px'
       const rect = frame.getBoundingClientRect()
       const zoom = this.host.zoom() || 1
-      const visibleTop = Math.max(rect.top, 0)
-      const visibleBottom = Math.min(rect.bottom, window.innerHeight)
+      const visibleTop = Math.max(rect.top, area?.top ?? 0, 0)
+      const visibleBottom = Math.min(rect.bottom, bottom)
       if (visibleBottom - visibleTop > 40 && rect.width > 40) {
         bounds = {
           x: Math.round(rect.left * zoom),
@@ -355,13 +452,20 @@ export class Tools {
         }
       }
     }
+    // One page is shown at most; the other one hides.
+    const music = frame?.id === 'music-frame'
+    await this.place('save_garage_view', music ? null : bounds)
+    await this.place('music_view', music ? bounds : null)
+  }
+
+  private async place(command: string, bounds: object | null): Promise<void> {
     const key = JSON.stringify(bounds)
-    if (key === this.lastBounds) return
-    this.lastBounds = key
+    if (key === (this.lastBounds[command] ?? 'null')) return
+    this.lastBounds[command] = key
     try {
-      await invoke('save_garage_view', { bounds })
+      await invoke(command, { bounds })
     } catch (error) {
-      this.lastBounds = ''
+      delete this.lastBounds[command]
       if (bounds) this.host.notice(error, true)
     }
   }
@@ -398,6 +502,8 @@ export class Tools {
         <div class="underline-tabs" role="tablist" aria-label="${tx('Tools')}">
           ${tab('profiles', t('Profiles'))}
           ${tab('saveGarage', t('Save Garage'))}
+          ${tab('music', 'VIbe Music')}
+          ${tab('station', 'VIbeStation')}
           ${tab('saves', t('Saves'))}
         </div>`
   }

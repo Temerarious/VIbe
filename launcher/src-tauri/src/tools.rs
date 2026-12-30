@@ -17,8 +17,7 @@ use VIbe_launcher_core::{
     config::{self, Config},
     process,
     profiles::{self, ProfileEdit, ProfilesChange},
-    save_manager,
-    savegarage, settings,
+    music, save_manager, savegarage, settings, vibestation,
 };
 
 use crate::{Launcher, Reply, bridge, reply, settings_write};
@@ -27,6 +26,19 @@ use crate::{Launcher, Reply, bridge, reply, settings_write};
 const VIEW: &str = "save-garage";
 /// Save Garage in a window of its own.
 const WINDOW: &str = "save-garage-window";
+
+/// A page of another program on this PC that the launcher shows.
+#[derive(Clone, Copy)]
+struct Page {
+    title: &'static str,
+    view: &'static str,
+    window: &'static str,
+    /// Told to the launcher's page when the window closes.
+    event: &'static str,
+}
+
+const SAVE_GARAGE: Page = Page { title: "Save Garage", view: VIEW, window: WINDOW, event: "save-garage-status" };
+const MUSIC: Page = Page { title: "VIbe Music", view: "vibe-music", window: "vibe-music-window", event: "music-status" };
 
 // ---------------------------------------------------------------------------
 // Profiles
@@ -208,10 +220,14 @@ pub struct Bounds {
 }
 
 fn close_views(app: &AppHandle) {
-    if let Some(view) = app.get_webview(VIEW) {
+    close_page(app, SAVE_GARAGE);
+}
+
+fn close_page(app: &AppHandle, page: Page) {
+    if let Some(view) = app.get_webview(page.view) {
         let _ = view.close();
     }
-    if let Some(window) = app.get_webview_window(WINDOW) {
+    if let Some(window) = app.get_webview_window(page.window) {
         let _ = window.close();
     }
 }
@@ -282,8 +298,17 @@ pub async fn save_garage_view(
     state: State<'_, Launcher>,
     bounds: Option<Bounds>,
 ) -> Reply<()> {
-    reply((|| {
-        let existing = app.get_webview(VIEW);
+    reply(show_view(&app, &state, SAVE_GARAGE, bounds, || page_url(&state)))
+}
+
+fn show_view(
+    app: &AppHandle,
+    state: &Launcher,
+    page: Page,
+    bounds: Option<Bounds>,
+    address: impl Fn() -> Result<(Url, u16)>,
+) -> Result<()> {
+        let existing = app.get_webview(page.view);
         let shown = bounds.filter(|b| b.width >= 1.0 && b.height >= 1.0 && b.x.is_finite() && b.y.is_finite());
         let Some(bounds) = shown else {
             if let Some(view) = existing {
@@ -291,7 +316,7 @@ pub async fn save_garage_view(
             }
             return Ok(());
         };
-        let (url, port) = page_url(&state)?;
+        let (url, port) = address()?;
         let position = LogicalPosition::new(bounds.x, bounds.y);
         let size = LogicalSize::new(bounds.width, bounds.height);
         if let Some(view) = existing {
@@ -305,27 +330,29 @@ pub async fn save_garage_view(
         }
         let main = app.get_webview_window("main").context("No launcher window")?;
         let window = main.as_ref().window();
-        window.add_child(builder(&app, &state, VIEW, url, port), position, size)?;
+        window.add_child(builder(app, state, page.view, url, port), position, size)?;
         Ok(())
-    })())
 }
 
 /// Opens the page in a window of its own (or brings it forward).
 #[tauri::command]
 pub async fn save_garage_window(app: AppHandle, state: State<'_, Launcher>) -> Reply<()> {
-    reply((|| {
-        if let Some(window) = app.get_webview_window(WINDOW) {
+    reply(show_window(&app, &state, SAVE_GARAGE, || page_url(&state)))
+}
+
+fn show_window(app: &AppHandle, state: &Launcher, page: Page, address: impl Fn() -> Result<(Url, u16)>) -> Result<()> {
+        if let Some(window) = app.get_webview_window(page.window) {
             window.unminimize()?;
             window.set_focus()?;
             return Ok(());
         }
-        let (url, port) = page_url(&state)?;
-        if let Some(view) = app.get_webview(VIEW) {
+        let (url, port) = address()?;
+        if let Some(view) = app.get_webview(page.view) {
             view.hide()?;
         }
         let downloads = app.clone();
-        let window = WebviewWindowBuilder::new(&app, WINDOW, WebviewUrl::External(url))
-            .title("Save Garage")
+        let window = WebviewWindowBuilder::new(app, page.window, WebviewUrl::External(url))
+            .title(page.title)
             .inner_size(1280.0, 820.0)
             .min_inner_size(900.0, 600.0)
             .data_directory(state.base.join("webview"))
@@ -343,19 +370,88 @@ pub async fn save_garage_window(app: AppHandle, state: State<'_, Launcher>) -> R
             })
             .on_download(move |_, event| on_download(&downloads, event))
             .build()?;
-        let page = app.clone();
+        let launcher = app.clone();
         window.on_window_event(move |event| {
             if let tauri::WindowEvent::Destroyed = event {
-                let _ = tauri::Emitter::emit(&page, "save-garage-status", ());
+                let _ = tauri::Emitter::emit(&launcher, page.event, ());
             }
         });
         Ok(())
-    })())
 }
 
 /// The launcher is closing: the engine ends with it.
 pub fn on_close(state: &Launcher) {
     state.save_garage.release();
+    state.music.release();
+}
+
+// ---------------------------------------------------------------------------
+// VIbe Music
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MusicState {
+    #[serde(flatten)]
+    status: music::Status,
+    window: bool,
+}
+
+fn music_state(app: &AppHandle, state: &Launcher, config: &Config) -> MusicState {
+    MusicState { status: state.music.status(config), window: app.get_webview_window(MUSIC.window).is_some() }
+}
+
+#[tauri::command]
+pub fn music_status(app: AppHandle, state: State<'_, Launcher>, config: Config) -> MusicState {
+    music_state(&app, &state, &config)
+}
+
+#[tauri::command]
+pub async fn music_start(app: AppHandle, state: State<'_, Launcher>, config: Config) -> Reply<MusicState> {
+    let service = state.music.clone();
+    let settings = state.base.join("launcher-config.json");
+    let wanted = config.clone();
+    let started = async_runtime::spawn_blocking(move || service.start(&wanted, &settings)).await.map_err(|e| e.to_string())?;
+    reply(started)?;
+    let (page, service) = (app.clone(), state.music.clone());
+    std::thread::spawn(move || {
+        while service.running() {
+            std::thread::sleep(std::time::Duration::from_secs(1));
+        }
+        close_page(&page, MUSIC);
+        let _ = tauri::Emitter::emit(&page, MUSIC.event, ());
+    });
+    Ok(music_state(&app, &state, &config))
+}
+
+#[tauri::command]
+pub async fn music_stop(app: AppHandle, state: State<'_, Launcher>, config: Config) -> Reply<MusicState> {
+    close_page(&app, MUSIC);
+    let service = state.music.clone();
+    let _ = async_runtime::spawn_blocking(move || service.stop()).await;
+    Ok(music_state(&app, &state, &config))
+}
+
+/// Before the store changes VIbe Music's files: its program must not run.
+pub fn music_away(app: &AppHandle, state: &Launcher, id: &str) {
+    if id == music::ID && state.music.running() {
+        close_page(app, MUSIC);
+        state.music.stop();
+    }
+}
+
+fn music_url(state: &Launcher) -> Result<(Url, u16)> {
+    let (url, port) = state.music.address().context("VIbe Music is not running.")?;
+    Ok((url.parse().context("VIbe Music's address")?, port))
+}
+
+#[tauri::command]
+pub async fn music_view(app: AppHandle, state: State<'_, Launcher>, bounds: Option<Bounds>) -> Reply<()> {
+    reply(show_view(&app, &state, MUSIC, bounds, || music_url(&state)))
+}
+
+#[tauri::command]
+pub async fn music_window(app: AppHandle, state: State<'_, Launcher>) -> Reply<()> {
+    reply(show_window(&app, &state, MUSIC, || music_url(&state)))
 }
 
 // ---------------------------------------------------------------------------
@@ -458,4 +554,75 @@ pub fn saves_open_folder(data_dir: PathBuf, id: Option<String>, save_garage: boo
         ensure!(path.is_dir(), "There are no saves to back up yet.");
         crate::open_directory(&path)
     })())
+}
+
+// ---------------------------------------------------------------------------
+// VIbeStation's library
+
+/// Runs `work` off the window's thread.
+async fn away<T: Send + 'static>(work: impl FnOnce() -> Result<T> + Send + 'static) -> Reply<T> {
+    async_runtime::spawn_blocking(move || reply(work())).await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn station_view(config: Config) -> Reply<vibestation::View> {
+    away(move || vibestation::view(&config)).await
+}
+
+#[tauri::command]
+pub async fn station_picture(config: Config, name: String) -> Reply<String> {
+    away(move || vibestation::picture(&config, &name)).await
+}
+
+/// One change of the library at a time.
+async fn station_change<T: Send + 'static>(
+    state: &Launcher,
+    work: impl FnOnce(&std::sync::atomic::AtomicBool) -> Result<T> + Send + 'static,
+) -> Reply<T> {
+    let station = state.station.clone();
+    away(move || {
+        let _busy = station.busy.try_lock().map_err(|_| anyhow::anyhow!("Another game is still being added."))?;
+        station.cancel.store(false, std::sync::atomic::Ordering::Relaxed);
+        work(&station.cancel)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn station_edit(state: State<'_, Launcher>, config: Config, system: String, edit: vibestation::Edit) -> Reply<()> {
+    station_change(&state, move |_| vibestation::edit(&config, &system, edit)).await
+}
+
+#[tauri::command]
+pub async fn station_add_files(
+    app: AppHandle,
+    state: State<'_, Launcher>,
+    config: Config,
+    system: String,
+    files: Vec<PathBuf>,
+) -> Reply<usize> {
+    let events = bridge(&app);
+    station_change(&state, move |cancel| vibestation::add_files(&events, &config, &system, &files, cancel)).await
+}
+
+#[tauri::command]
+pub async fn station_add_link(
+    app: AppHandle,
+    state: State<'_, Launcher>,
+    config: Config,
+    system: String,
+    link: String,
+) -> Reply<String> {
+    let events = bridge(&app);
+    station_change(&state, move |cancel| vibestation::add_link(&events, &config, &system, &link, cancel)).await
+}
+
+#[tauri::command]
+pub fn station_cancel(state: State<'_, Launcher>) {
+    state.station.cancel.store(true, std::sync::atomic::Ordering::Relaxed);
+}
+
+#[tauri::command]
+pub async fn station_open_folder(config: Config, system: String) -> Reply<()> {
+    away(move || crate::open_directory(&vibestation::games_folder(&config, &system)?)).await
 }

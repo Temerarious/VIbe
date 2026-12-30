@@ -82,3 +82,14 @@
 }
 .sg-frame.is-away { gap: 10px; align-content: center; padding: 40px 24px; text-align: center; }
 .sg-frame p { margin: 0; }
+
+/* VIbeStation: the games, with their pictures */
+.station-game { align-items: center; }
+.station-art { width: 56px; height: 72px; flex: none; border-radius: var(--radius-sm); object-fit: cover; background: var(--surface); }
+.station-art.lg { width: 96px; height: 124px; object-fit: contain; }
+.station-art.is-empty { display: grid; place-items: center; color: var(--fg-subtle); font-size: 20px; font-weight: 700; }
+.station-about { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.station-bar { display: flex; flex-wrap: wrap; gap: 8px; }
+.station-bar .select-wrap { flex: 1 1 240px; }
+.station-bar .input { flex: 2 1 280px; min-width: 0; }
+.station-adding { display: flex; align-items: center; justify-content: space-between; gap: 12px; }

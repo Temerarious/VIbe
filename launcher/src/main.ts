@@ -101,6 +101,7 @@ import './vibe.css'
 import './tools.css'
 import { Storage } from './storage'
 import { Tools, avatar, type ToolsView } from './tools'
+import { Station } from './station'
 import { startBackground } from './background'
 import { FIRST_LIVE_SCENE } from './scenes'
 import { isSideways, PANEL_LOOKS, readLayout, TAB_STYLES, tabSides, writeLayout, type Layout } from './layout'
@@ -866,7 +867,7 @@ function getTopbarSubtitle(): string {
     case 'Mods':
       return t('Changes apply the next time you play.')
     case 'Tools':
-      return t('Profiles, Save Garage and save imports.')
+      return t('Profiles, saves, music and your own games.')
     case 'Runtimes': {
       const { verified, recommended } = selectedRuntimes()
       return runtimesChecked
@@ -3208,8 +3209,9 @@ function renderPane(): void {
       break
   }
 
-  // Save Garage's page follows its frame in the Tools tab, or hides.
+  // The pages of Save Garage and VIbe Music follow their frame in the Tools tab, or hide.
   tools?.queueSync()
+  station?.drawPictures()
   updateChrome()
 }
 
@@ -3965,6 +3967,7 @@ function renderSaves(): string {
  * ============================================================================ */
 
 let tools: Tools
+let station: Station
 let storage: Storage
 
 function storageHost() {
@@ -3992,11 +3995,26 @@ function toolsHost() {
     },
     notice: (text: unknown, error = false) => setNotice(text, error),
     zoom: () => appliedZoom || 1,
-    showing: () => tab === 'Tools' && tools.view === 'saveGarage',
+    showing: () => tab === 'Tools',
     busy: () => isBusyProcess(),
+    install: installOwn,
+    installing: () => !!storeBusy,
     flush: () => flushPendingWrites(),
     formatBytes,
     app: () => app,
+  }
+}
+
+/** Installs or updates a mod of VIbe's own, whose list may be older than the mod. */
+async function installOwn(id: string): Promise<void> {
+  await refreshStore(true)
+  await storeChange('store_install', id)
+}
+
+function stationHost() {
+  return {
+    ...toolsHost(),
+    render: () => { if (tab === 'Tools' && tools.view === 'station') renderPane() },
   }
 }
 
@@ -4013,6 +4031,7 @@ function openTools(view: ToolsView): void {
     renderPane()
     void tools.open(view)
   }
+  if (view === 'station') void station.refresh()
   if (view === 'saves') {
     storage.forget()
     void refreshSaveSources()
@@ -4042,6 +4061,8 @@ function renderTools(): string {
   let body: string
   if (tools.view === 'profiles') body = tools.renderProfiles()
   else if (tools.view === 'saveGarage') body = tools.renderSaveGarage()
+  else if (tools.view === 'music') body = tools.renderMusic()
+  else if (tools.view === 'station') body = station.render()
   else body = `<div class="runtimes-stack">${storage.renderSaves()}${renderSaves() || `<div class="empty-state">${tx('Choose the save data folder in Settings > Game & Paths first.')}</div>`}</div>`
   return `<div class="tabs-row">${tools.renderTabs()}</div>` + body
 }
@@ -4113,6 +4134,7 @@ function selectTab(next: Tab, focus = false): void {
     if (tab === 'Tools') {
       void tools.open()
       storage.forget()
+      if (tools.view === 'station') void station.refresh()
       if (tools.view === 'saves') void refreshSaveSources()
     }
     if (tab === 'Mods') {
@@ -4370,6 +4392,34 @@ async function runAction(name: string, triggerBtn?: HTMLButtonElement): Promise<
       break
     case 'profile-delete':
       if (triggerBtn?.dataset.profile) await tools.deleteProfile(triggerBtn.dataset.profile)
+      break
+    case 'music-install':
+      await tools.installMusic()
+      break
+    case 'music-start':
+      await tools.openMusic()
+      break
+    case 'music-window':
+      await tools.popOutMusic()
+      break
+    case 'station-install':
+      await installOwn('vibestation')
+      await station.refresh()
+      break
+    case 'station-add':
+      await station.addFiles()
+      break
+    case 'station-link':
+      await station.addLink()
+      break
+    case 'station-cancel':
+      await station.cancel()
+      break
+    case 'station-folder':
+      await station.openFolder()
+      break
+    case 'station-edit':
+      if (triggerBtn?.dataset.game) await station.edit(triggerBtn.dataset.game)
       break
     case 'sg-install':
       await tools.installSaveGarage()
@@ -4835,6 +4885,8 @@ function wireEvents(): void {
       setAutoScroll(target.checked)
     } else if (target.dataset.launcherLanguage) {
       void changeLanguage(target.value).catch(error => setNotice(error, true))
+    } else if (target.id === 'station-system') {
+      station.choose(target.value)
     } else if (target.dataset.railProfile) {
       if (target.value) void tools.selectProfile(target.value)
     } else if (target.dataset.path) {
@@ -4894,6 +4946,11 @@ function wireEvents(): void {
   })
 
   app.addEventListener('input', event => {
+    const typed = event.target as HTMLInputElement
+    if (typed.id === 'station-link') {
+      station.link = typed.value
+      return
+    }
     if (updateInstalling) return
     const target = event.target as HTMLInputElement
 
@@ -5347,6 +5404,7 @@ async function main(): Promise<void> {
   config = boot.config
   config.profile ??= { id: '', name: '' }
   tools = new Tools(toolsHost())
+  station = new Station(stationHost())
   storage = new Storage(storageHost())
   await setLanguage(config.language, boot.systemLanguage).catch(() => setLanguage('en', null))
   mountShell()

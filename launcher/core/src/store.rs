@@ -1336,6 +1336,11 @@ impl Roots {
     }
 }
 
+/// The folder VISE loads plugins from.
+pub fn plugins_dir(config: &Config) -> Result<PathBuf> {
+    Ok(Roots::new(config)?.plugins)
+}
+
 fn lower(s: &str) -> String {
     s.to_ascii_lowercase()
 }
@@ -2536,6 +2541,17 @@ mod tests {
         assert_eq!(tab[0].summary, "Does x");
         assert!(!tab[1].summary.is_empty());
         assert_eq!(catalog.find("x").unwrap().category, DEFAULT_CATEGORY);
+    }
+
+    #[test]
+    fn vibe_music_goes_into_the_plugins_folder() {
+        let rule = own_entries(&rules().unwrap(), &[Project { repo: "Temerarious/VIbe-Music".into(), summary: String::new() }]).remove(0);
+        assert!(!rule.manual && rule.id == crate::music::ID && rule.needs == ["vise"]);
+        let list = ["plugins/vibe-music.asi", "plugins/vibe-music/vibe-music.exe", "plugins/vibe-music/README.md", "plugins/vibe-music/LICENSES.txt"];
+        assert_eq!(
+            layout(&rule, &paths(&list)).unwrap().into_iter().map(|(_, root, rel)| format!("{root:?}/{}", rel.join("/"))).collect::<Vec<_>>(),
+            ["Plugins/vibe-music.asi", "Plugins/vibe-music/vibe-music.exe", "Plugins/vibe-music/README.md", "Plugins/vibe-music/LICENSES.txt"]
+        );
     }
 
     #[test]

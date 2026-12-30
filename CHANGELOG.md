@@ -1,5 +1,10 @@
 # Changelog
 
+## VIbe 3.0.2
+
+- Tools has a page for **VIbe Music**: your own podcasts and radio stations. It can be installed there or from the store's VIbe tab.
+- Tools has a page for **VIbeStation**: add your own games from this PC or by a link, and give each a name, a description and a picture for the television. It needs VIbeStation 0.2.0.
+
 ## VIbe 3.0.1
 
 - The store can install VIbe-Roster. It asks for VIbe Together first and never touches VIbe Together's files.

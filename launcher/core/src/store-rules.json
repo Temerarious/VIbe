@@ -2976,6 +2976,25 @@
     }
    ]
   },
+  "vibe-music": {
+   "summary": "Your own podcasts and radio stations in the title, from your audio files and links. Set it up in Tools > VIbe Music.",
+   "needs": [
+    "vise"
+   ],
+   "assets": [
+    "VIbe-Music-*.zip"
+   ],
+   "place": [
+    {
+     "from": "plugins/vibe-music.asi",
+     "to": "plugins"
+    },
+    {
+     "from": "plugins/vibe-music/**",
+     "to": "plugins/vibe-music"
+    }
+   ]
+  },
   "undocumented-podcast": {
    "summary": "Adds a creator's podcast series, with their permission, to the podcasts you can play on demand.",
    "needs": [
