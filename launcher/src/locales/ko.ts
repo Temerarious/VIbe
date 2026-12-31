@@ -481,7 +481,7 @@ export default {
   "Fits the game and menus to a wide screen.": "게임 화면과 메뉴를 와이드 화면에 맞춥니다.",
   "Fix in Game & Paths": "게임 및 경로에서 수정",
   "Fix needed": "수정 필요",
-  "Fixes stuck weather locks, seasonal schedule progression, and day-0 forecast wraparound (ported from sov87/VIbe-weather-fix). Off by default.": "날씨 고정 버그, 계절 스케줄 진행 및 0일차 예보 오류를 수정합니다 (sov87/VIbe-weather-fix 포팅). 기본값 꺼짐.",
+  "Fixes stuck weather locks, seasonal schedule progression, and day-0 forecast wraparound (ported from sov87/larp-weather-fix). Off by default.": "날씨 고정 버그, 계절 스케줄 진행 및 0일차 예보 오류를 수정합니다 (sov87/larp-weather-fix 포팅). 기본값 꺼짐.",
   "Focus / Special Ability": "집중 / 특수 능력",
   "Folder": "폴더",
   "Folder containing the title's .exe": ".exe가 있는 폴더",

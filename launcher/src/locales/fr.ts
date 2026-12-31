@@ -519,7 +519,7 @@ export default {
   "Fits the game and menus to a wide screen.": "Adapte le jeu et les menus aux écrans larges.",
   "Fix in Game & Paths": "Corriger dans « Jeu et dossiers »",
   "Fix needed": "Correction nécessaire",
-  "Fixes stuck weather locks, seasonal schedule progression, and day-0 forecast wraparound (ported from sov87/VIbe-weather-fix). Off by default.": "Corrige les verrous météo bloqués, la progression du calendrier saisonnier et le bouclage des prévisions du jour 0 (porté depuis sov87/VIbe-weather-fix). Désactivé par défaut.",
+  "Fixes stuck weather locks, seasonal schedule progression, and day-0 forecast wraparound (ported from sov87/larp-weather-fix). Off by default.": "Corrige les verrous météo bloqués, la progression du calendrier saisonnier et le bouclage des prévisions du jour 0 (porté depuis sov87/larp-weather-fix). Désactivé par défaut.",
   "Focus / Special Ability": "Concentration / Capacité spéciale",
   "Folder": "Dossier",
   "Folder containing the title's .exe": "Dossier contenant .exe",

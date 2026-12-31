@@ -141,7 +141,7 @@ pub(crate) fn own_choice() -> bool {
         2 => true,
         _ => {
             static ENV: OnceLock<bool> = OnceLock::new();
-            *ENV.get_or_init(|| env_flag("VIbe_RR").or_else(|| env_flag("VTLE_RR")).unwrap_or(false))
+            *ENV.get_or_init(|| env_flag("VIbe_RR").unwrap_or(false))
         }
     }
 }
@@ -380,7 +380,6 @@ fn map() -> Option<Result<&'static Map, &'static str>> {
     static MAP: OnceLock<Option<Result<Map, String>>> = OnceLock::new();
     MAP.get_or_init(|| {
         let raw = std::env::var("VIbe_RR_GBUFFER")
-            .or_else(|_| std::env::var("VTLE_RR_GBUFFER"))
             .ok();
         let spec = raw.as_deref().unwrap_or(BUILT_IN).trim();
         if spec.eq_ignore_ascii_case("none") {
@@ -502,32 +501,32 @@ pub(crate) fn note_hit_distance(resource: usize, frame: u64) {
     }
 }
 
-/// Whether `VIbe_RR_<name>` (or `VTLE_RR_<name>`) turns a part of the
+/// Whether `VIbe_RR_<name>` turns a part of the
 /// guides off: read once, as the environment is the launch's.
-fn turned_off(cell: &OnceLock<bool>, VIbe: &str, fallback: Option<&str>) -> bool {
-    *cell.get_or_init(|| env_flag(VIbe).or_else(|| fallback.and_then(env_flag)) == Some(false))
+fn turned_off(cell: &OnceLock<bool>, VIbe: &str) -> bool {
+    *cell.get_or_init(|| env_flag(VIbe) == Some(false))
 }
 
 fn camera_off() -> bool {
     static OFF: OnceLock<bool> = OnceLock::new();
-    turned_off(&OFF, "VIbe_RR_CAMERA", None)
+    turned_off(&OFF, "VIbe_RR_CAMERA")
 }
 
 fn translation_off() -> bool {
     static OFF: OnceLock<bool> = OnceLock::new();
-    turned_off(&OFF, "VIbe_RR_TRANSLATION", None)
+    turned_off(&OFF, "VIbe_RR_TRANSLATION")
 }
 
 /// Whether the guides are to have the title's water ([`water`]). Raw reflections put in their own, with the
 /// distance of the water's reflections, from the same programs.
 pub(crate) fn wants_water() -> bool {
     static OFF: OnceLock<bool> = OnceLock::new();
-    ready() && !crate::rrraw::state::boot_surfaces() && !turned_off(&OFF, "VIbe_RR_WATER", None) && crate::queues::told_by_list()
+    ready() && !crate::rrraw::state::boot_surfaces() && !turned_off(&OFF, "VIbe_RR_WATER") && crate::queues::told_by_list()
 }
 
 fn hit_off() -> bool {
     static OFF: OnceLock<bool> = OnceLock::new();
-    turned_off(&OFF, "VIbe_RR_HIT", Some("VTLE_RR_HIT"))
+    turned_off(&OFF, "VIbe_RR_HIT")
 }
 
 pub(crate) fn title_mode() -> bool {

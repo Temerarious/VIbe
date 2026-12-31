@@ -39,6 +39,7 @@ mod stacks;
 mod threads;
 mod thunks;
 mod tls;
+pub use tls::taken_for_own_program;
 #[cfg(feature = "diagnostics")]
 mod tls_watch;
 mod windows;

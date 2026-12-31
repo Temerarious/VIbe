@@ -10,6 +10,20 @@ libavcodec/wmaprodata.h. They are used here under the GPL-3.0-or-later (LICENSE)
 Source: https://ffmpeg.org
 
 ====================================================================================================
+Changes to the native engine from other ports   (GPL-3.0-or-later)
+====================================================================================================
+
+These files were adapted from the projects named, all under the GPL-3.0-or-later (LICENSE):
+- Tequila (recompdev and its contributors), through which all of the following came here, and which has of its own:
+  crates/VIbe-core/src/log_behind.rs, crates/VIbe-pc/src/engine/program_tests.rs, render/rays/prebuild.rs.
+- LarpSandwich Native by MochaMishu: render/residency.rs, render/governor.rs, engine/at_speed.rs (after VK v0.9.2),
+  engine/hand_over.rs, and the reuse of ray tracing sizes in render/rays/prebuild.rs.
+- larp-more-better (LMB): crates/VIbe-core/src/large_pages.rs (v0.6.3), engine/audio_cmd_ring.rs and saved_patch.rs (v0.9.0).
+- VODKA v0.7.7: the rules of the cache of unpacked streams in system/warm.rs.
+- Suspect Native 3.1.1 (DKSus17/Suspect): engine/title_code.rs, event_pool.rs, vehicle_lod_distances.rs, interior_bounds.rs
+  and addon_records.rs, which name PengVIn and the others each fix comes from.
+
+====================================================================================================
 anyhow 1.0.104   (MIT OR Apache-2.0)
 ====================================================================================================
 
@@ -2058,7 +2072,7 @@ DEALINGS IN THE SOFTWARE.
 
 
 ====================================================================================================
-fast-bcpack 0.2.0   (MIT OR Apache-2.0)
+fast-bcpack 0.2.1   (MIT OR Apache-2.0)
 ====================================================================================================
 
 --- LICENSE-APACHE

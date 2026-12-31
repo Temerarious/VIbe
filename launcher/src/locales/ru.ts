@@ -497,7 +497,7 @@ export default {
   "Fits the game and menus to a wide screen.": "Адаптирует игру и меню к широкому экрану.",
   "Fix in Game & Paths": "Открыть раздел «Игра и пути»",
   "Fix needed": "Требуется исправление",
-  "Fixes stuck weather locks, seasonal schedule progression, and day-0 forecast wraparound (ported from sov87/VIbe-weather-fix). Off by default.": "Исправляет зависание погоды, смену сезонов и переход прогноза через начало цикла. Перенесено из sov87/VIbe-weather-fix. По умолчанию выключено.",
+  "Fixes stuck weather locks, seasonal schedule progression, and day-0 forecast wraparound (ported from sov87/larp-weather-fix). Off by default.": "Исправляет зависание погоды, смену сезонов и переход прогноза через начало цикла. Перенесено из sov87/larp-weather-fix. По умолчанию выключено.",
   "Focus / Special Ability": "Концентрация / особая способность",
   "Folder": "Папка",
   "Folder containing the title's .exe": "Папка с .exe",

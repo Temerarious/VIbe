@@ -4843,8 +4843,8 @@ void BlockMetadata_TLSF::GetAllocationInfo(AllocHandle allocHandle, VIRTUAL_ALLO
     outInfo.pPrivateData = block->PrivateData();
 }
 
-// larp: the worst case of `CreateAllocationRequest` below searches only the lists that can hold
-// the allocation (`larp_d3d12ma_create`, LARP_TEXHEAP_FAST_SEARCH); false: every list, as released.
+// VIbe: the worst case of `CreateAllocationRequest` below searches only the lists that can hold
+// the allocation (`VIbe_d3d12ma_create`, VIbe_TEXHEAP_FAST_SEARCH); false: every list, as released.
 std::atomic<bool> g_VIbeTlsfNarrowSearch{true};
 
 bool BlockMetadata_TLSF::CreateAllocationRequest(
@@ -4994,7 +4994,7 @@ bool BlockMetadata_TLSF::CreateAllocationRequest(
     }
 
     // Worst case, full search has to be done
-    // larp: a list below allocSize's holds only blocks smaller than allocSize (a block's list grows
+    // VIbe: a list below allocSize's holds only blocks smaller than allocSize (a block's list grows
     // with its size), and when FindFreeBlock finds no block from sizeForNextList's list on, those
     // lists are all empty: neither can hold the allocation, so only the lists between are searched,
     // with the same result. In a pool of many heaps with fragmented free space every heap that could

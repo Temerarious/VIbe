@@ -7,12 +7,18 @@ use std::sync::atomic::AtomicUsize;
 
 use VIbe_game::hooks::{Function, Hooks};
 
+mod addon_records;
+mod at_speed;
+mod audio_cmd_ring;
 mod batches;
 pub mod budget;
 pub mod crowds;
 pub mod effects;
+mod event_pool;
 pub mod first_person;
+mod hand_over;
 mod instance_list;
+mod interior_bounds;
 mod beside;
 pub(crate) mod camera;
 pub(crate) mod halves;
@@ -20,20 +26,30 @@ pub(crate) mod jobs;
 mod latency;
 mod loading_frame;
 pub(crate) mod order;
+#[cfg(test)]
+pub(crate) mod program_tests;
 pub mod rain;
 mod rain_range;
 mod ranges;
 pub(crate) mod reflections;
+mod saved_patch;
 mod small;
 pub mod sun_shadow;
 mod tables;
 mod textures;
 pub mod threads;
+mod title_code;
 pub(crate) mod upscaler;
+mod vehicle_lod_distances;
 pub mod view_angle;
 mod weather;
 
 pub use small::leave_out_levels;
+
+/// Whether an optional change is wanted: yes, unless its switch says no.
+fn enabled(name: &str) -> bool {
+    std::env::var_os(name).is_none() || VIbe_core::switch::on(name)
+}
 
 /// Where the engine has its functions and data.
 pub fn places() -> Result<&'static Hooks, String> {
@@ -92,6 +108,7 @@ pub unsafe fn install(base: usize) -> Result<(), String> {
     let hooks = places()?;
     // SAFETY: by contract.
     unsafe {
+        audio_cmd_ring::start(crate::title::BUILD, base)?;
         ranges::install(base, hooks)?;
         tables::install(base, hooks)?;
         textures::install(base)?;
@@ -101,12 +118,15 @@ pub unsafe fn install(base: usize) -> Result<(), String> {
         jobs::install(base)?;
         loading_frame::install(base, hooks)?;
         batches::install(base)?;
+        // (It compares the loop whose wait the next one may change.)
+        hand_over::install(base);
         order::install(base, hooks)?;
         halves::install(base)?;
         effects::install(base)?;
         sun_shadow::install(base)?;
         first_person::install(base, hooks)?;
         view_angle::install(base)?;
+        at_speed::install(base);
         crowds::install(base, hooks)?;
         rain_range::install(base, hooks)?;
         latency::install(base, hooks)?;
@@ -118,6 +138,11 @@ pub unsafe fn install(base: usize) -> Result<(), String> {
         }
     }
     instance_list::install(crate::title::BUILD, base);
+    // (Guards against ends of the game: each compares its places first, and is left out where one of them differs.)
+    event_pool::install(base);
+    vehicle_lod_distances::install(base);
+    interior_bounds::install(base);
+    addon_records::install(base);
     // (These two only if they are asked for: `VIbe_WEATHER_FIX=1`, `VIbe_RAIN_FIX=1` or the setting.)
     weather::install(base);
     rain::install(base, weather::installed());

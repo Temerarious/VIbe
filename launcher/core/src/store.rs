@@ -65,6 +65,8 @@ pub(crate) const MANIFEST: &str = "vibe-mod-store.json";
 const STAGING: &str = ".vibe-store-tmp";
 /// Whose projects are VIbe's own.
 const OWNER: &str = "Temerarious";
+/// The names this program itself has there. They are not mods.
+const THIS: [&str; 2] = ["VIbe", "GraVIty"];
 const OWN_SCHEMA: &str = "vibe.own-projects.v1";
 /// The category of VIbe's own projects. No other mod can be in it.
 const OWN: &str = "vibe";
@@ -324,7 +326,7 @@ fn read_projects(value: &serde_json::Value) -> Result<Vec<Project>> {
         .filter_map(|r| {
             let repo = r["full_name"].as_str().filter(|repo| valid_repo(repo))?;
             let (owner, name) = repo.split_once('/')?;
-            (owner.eq_ignore_ascii_case(OWNER) && !name.eq_ignore_ascii_case("VIbe") && !name.starts_with('.'))
+            (owner.eq_ignore_ascii_case(OWNER) && !THIS.iter().any(|own| name.eq_ignore_ascii_case(own)) && !name.starts_with('.'))
                 .then(|| Project { repo: repo.to_owned(), summary: line(&r["description"], 300) })
         })
         .collect();
@@ -2533,6 +2535,7 @@ mod tests {
     fn vibes_own_projects_have_a_tab_of_their_own() {
         let page = serde_json::json!([
             { "full_name": "Temerarious/VIbe", "description": "The layer" },
+            { "full_name": "Temerarious/GraVIty", "description": "The layer" },
             { "full_name": "Temerarious/Vibestation", "description": null },
             { "full_name": "Temerarious/New-Thing", "description": " Does\n x " },
             { "full_name": "Temerarious/A-Fork", "fork": true },

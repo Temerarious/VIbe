@@ -2,6 +2,7 @@
 //! by `build.rs`, behind a small safe type: one decompressor per thread.
 
 use std::ffi::c_void;
+use std::mem::MaybeUninit;
 
 unsafe extern "C" {
     fn libdeflate_alloc_decompressor() -> *mut c_void;
@@ -35,8 +36,16 @@ impl Decompressor {
     /// Decompresses the zlib stream at the start of `input` into `out`: the bytes written (the stream may be
     /// shorter than `out`; bytes after the stream in `input` are left alone). Its Adler-32 is checked.
     pub fn zlib(&mut self, input: &[u8], out: &mut [u8]) -> Result<usize, Error> {
+        // SAFETY: the same bytes; what is written into them is initialized, and nothing else is.
+        let out = unsafe { std::slice::from_raw_parts_mut(out.as_mut_ptr().cast::<MaybeUninit<u8>>(), out.len()) };
+        self.zlib_uninit(input, out)
+    }
+
+    /// Like [`Self::zlib`], but accepts uninitialized storage. Only an `Ok(n)` guarantees that the first `n` bytes are initialized and verified. A
+    /// failed decode may have partially written the output.
+    pub fn zlib_uninit(&mut self, input: &[u8], out: &mut [MaybeUninit<u8>]) -> Result<usize, Error> {
         let (mut used, mut written) = (0usize, 0usize);
-        // SAFETY: a live decompressor; the input and output hold what is passed.
+        // SAFETY: a live decompressor; the input and output hold what is passed. libdeflate reads nothing of the output's contents.
         let r = unsafe {
             libdeflate_zlib_decompress_ex(
                 self.0,

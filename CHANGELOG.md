@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- Native looks at what Windows has moved out of the graphics card's memory, for all programs together, and gives back what is only kept for later before memory runs out (`VIbe_MEMORY_GOVERNOR=0` leaves it as it was).
+- Native keeps streams it unpacked a short time ago, as far as the PC's memory allows (`VIbe_INFLATE_CACHE_MB`).
+- Native: textures get finer more evenly at driving speed, and keep what they have when memory is short (`VIbe_TEXTURES_AT_SPEED=off`).
+- Native: finished graphics lists go to the card earlier when the next one is not ready (`VIbe_PC_HAND_OVER=0`), and sizes the driver has told for ray tracing are not asked for again.
+- Native: eight places for audio commands instead of two (`VIbe_AUDIO_RING_8=0`), and four more guards against ends of the game (`VIbe_PC_GAME_GUARDS=0`).
+- Native: the log is written by a thread of its own, and the program's own memory comes in large pages where the account may have them (`VIbe_LARGE_PAGES`).
+- Releases are built for processors with AVX2, which the titles need anyway.
+- Switches of earlier programs under other names are not read any more; each has its `VIbe_` name.
+
 ## VIbe 3.0.4
 
 - Tools has a new **OceanBridge** tab between **Mod Settings** and **VIbe Music**. When OceanBridge is not installed, it offers a one-click install from the store; when installed, it shows OceanBridge's main settings and customization options (`ocean_bridge.ini` and optional `ls_map.ini`), build status, and a button to open its standalone builder.

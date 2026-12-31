@@ -476,7 +476,7 @@ export default {
   "Fits the game and menus to a wide screen.": "让游戏画面和菜单适配宽屏。",
   "Fix in Game & Paths": "前往游戏与路径设置",
   "Fix needed": "需要修复",
-  "Fixes stuck weather locks, seasonal schedule progression, and day-0 forecast wraparound (ported from sov87/VIbe-weather-fix). Off by default.": "修复天气锁死、季节推进停滞及第 0 天预报回绕问题（移植自 sov87/VIbe-weather-fix）。默认关闭。",
+  "Fixes stuck weather locks, seasonal schedule progression, and day-0 forecast wraparound (ported from sov87/larp-weather-fix). Off by default.": "修复天气锁死、季节推进停滞及第 0 天预报回绕问题（移植自 sov87/larp-weather-fix）。默认关闭。",
   "Focus / Special Ability": "专注 / 特殊能力",
   "Folder": "文件夹",
   "Folder containing the title's .exe": "包含 .exe 的文件夹",

@@ -18,8 +18,12 @@ use crate::{engine, mods, panels, pc_config, render, scale, scene, session, sett
 
 /// Everything of ours is in place when this comes back: with where the thread goes on, at the engine's own entry point. If the game cannot start, the
 /// process ends here and says why.
-pub fn begin() -> usize {
+/// `large`: the bytes in large pages that our allocator has.
+pub fn begin(large: Option<usize>) -> usize {
     VIbe_core::logging::init();
+    if let Some(bytes) = large {
+        tracing::info!("our own allocator has {} MiB in large pages ({})", bytes >> 20, VIbe_core::large_pages::ENV);
+    }
     tracing::info!("the game's PC version, build {}", option_env!("VIbe_BUILD_ID").unwrap_or("dev"));
     let why = match std::panic::catch_unwind(set_up) {
         Ok(Ok(Some(entry))) => return entry,
@@ -198,6 +202,7 @@ fn set_up() -> Result<Option<usize>, String> {
     // (Only with `VIbe_PC_CENSUS`.)
     system::census::install(&programs)?;
     tracing::info!("everything is in place; the game begins");
+    VIbe_core::logging::write_behind();
     // SAFETY: all that the program and its libraries ask for is filled in.
     unsafe { image.enter(libraries, || {}) }.map(Some).map_err(said)
 }

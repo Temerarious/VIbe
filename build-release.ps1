@@ -8,7 +8,8 @@ $rustup = if ($env:RUSTUP_HOME) { $env:RUSTUP_HOME } else { Join-Path $env:USERP
 # (The last one that fits counts.)
 $flags = @("--remap-path-prefix=$env:USERPROFILE=/home", "--remap-path-prefix=$rustup=/rustup", "--remap-path-prefix=$cargo=/cargo",
     "--remap-path-prefix=$Target=/target", "--remap-path-prefix=$PSScriptRoot=/src", '-Clink-arg=/PDBALTPATH:%_PDB%')
-$env:CARGO_ENCODED_RUSTFLAGS = $flags -join [char]0x1f
+# (The titles themselves need a processor with AVX2. The launcher does not, so that it can say so.)
+$env:CARGO_ENCODED_RUSTFLAGS = ($flags + '-Ctarget-cpu=x86-64-v3') -join [char]0x1f
 $env:CARGO_TARGET_DIR = $Target
 # What C and C++ sources say of their own places.
 $env:CL = "/d1trimfile:$cargo\ /d1trimfile:$PSScriptRoot\"
@@ -31,6 +32,7 @@ try {
     node node_modules/vite/bin/vite.js build
     if ($LASTEXITCODE) { exit $LASTEXITCODE }
     $env:CARGO_TARGET_DIR = Join-Path $Target 'launcher'
+    $env:CARGO_ENCODED_RUSTFLAGS = $flags -join [char]0x1f
     $env:VIbe_BUILD_ID = "$version-" + (Get-Date).ToUniversalTime().ToString('yyyyMMddHHmmss')
     Push-Location src-tauri
     try { cargo build --release --locked --offline -j6; $code = $LASTEXITCODE } finally { Pop-Location }

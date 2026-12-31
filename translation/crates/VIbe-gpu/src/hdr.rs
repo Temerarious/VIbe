@@ -34,9 +34,6 @@ pub fn hdr_enabled() -> bool {
         if let Ok(v) = std::env::var("VIbe_HDR") {
             return asked_on(&v);
         }
-        if let Ok(v) = std::env::var("VTLE_HDR") {
-            return asked_on(&v);
-        }
         HDR_ASKED.load(Ordering::Acquire) == 2
     })
 }
@@ -62,32 +59,27 @@ pub fn status() -> String {
 }
 
 /// SDR UI paper white brightness in nits on an HDR10 output, 80..=500:
-/// `VIbe_HDR_PAPER_WHITE`, else the `hdr_paper_white` setting, else
-/// `VTLE_HDR_PAPER_WHITE` or `DARNER_HDR_PAPER_WHITE`, else 150. Read at every use, so a change from
+/// `VIbe_HDR_PAPER_WHITE`, else the `hdr_paper_white` setting, else 150. Read at every use, so a change from
 /// the F10 menu shows from the next frame.
 pub fn paper_white() -> f32 {
-    let (vibe, fallback) = paper_white_env();
+    let vibe = paper_white_env();
     let asked = match PAPER_WHITE_ASKED.load(Ordering::Relaxed) {
         0 => None,
         bits => Some(f32::from_bits(bits)),
     };
-    vibe.or(asked).or(fallback).unwrap_or(150.0)
+    vibe.or(asked).unwrap_or(150.0)
 }
 
-fn paper_white_env() -> (Option<f32>, Option<f32>) {
-    static ENV: OnceLock<(Option<f32>, Option<f32>)> = OnceLock::new();
-    *ENV.get_or_init(|| {
-        let var = |name| std::env::var(name).ok().as_deref().and_then(parse_paper_white);
-        // VIbe 1.2.0 read VTLE_HDR_PAPER_WHITE where upstream reads DARNER_HDR_PAPER_WHITE.
-        (var("VIbe_HDR_PAPER_WHITE"), var("VTLE_HDR_PAPER_WHITE").or_else(|| var("DARNER_HDR_PAPER_WHITE")))
-    })
+fn paper_white_env() -> Option<f32> {
+    static ENV: OnceLock<Option<f32>> = OnceLock::new();
+    *ENV.get_or_init(|| std::env::var("VIbe_HDR_PAPER_WHITE").ok().as_deref().and_then(parse_paper_white))
 }
 
 /// Preserve the model's pre-slider exposure for the whole run. A live HUD
 /// adjustment must not change the neural renderer's input or its history.
 pub(crate) fn scene_paper_white() -> f32 {
-    let (vibe, fallback) = paper_white_env();
-    vibe.or(fallback).unwrap_or(150.0)
+    let vibe = paper_white_env();
+    vibe.unwrap_or(150.0)
 }
 
 /// The paper white asked for by `settings.ini` or the F10 menu, as `f32`
@@ -207,7 +199,6 @@ pub fn display_info() -> Option<[f32; 3]> {
             return None;
         }
         let override_max = std::env::var("VIbe_HDR_MAX_NITS")
-            .or_else(|_| std::env::var("VTLE_HDR_MAX_NITS"))
             .ok()
             .and_then(|v| v.trim().parse::<f32>().ok())
             .map(|n| n.clamp(200.0, 10_000.0));
@@ -331,7 +322,7 @@ mod tests {
         for text in ["", "bright", "NaN", "inf"] {
             assert_eq!(parse_paper_white(text), None, "{text:?}");
         }
-        if std::env::var_os("VIbe_HDR_PAPER_WHITE").is_some() || std::env::var_os("DARNER_HDR_PAPER_WHITE").is_some() {
+        if std::env::var_os("VIbe_HDR_PAPER_WHITE").is_some() {
             return;
         }
         for (asked, nits) in [(Some(203.0), 203.0), (Some(1e9), 500.0), (Some(f32::NAN), 150.0), (None, 150.0)] {

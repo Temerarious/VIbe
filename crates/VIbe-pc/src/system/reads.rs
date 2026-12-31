@@ -14,6 +14,7 @@ use windows_sys::Win32::System::Threading::{INFINITE, WaitOnAddress, WakeByAddre
 
 use super::files::File;
 use super::store::{Key, Store};
+use super::warm::{self, Warm};
 use crate::render::{Landing, landed, landing};
 
 /// What was done to a file's bytes, and has to be undone.
@@ -194,6 +195,7 @@ struct Reads {
     places: Mutex<Places>,
     numbers: AtomicU64,
     store: Option<Store>,
+    warm: Warm,
     tables: Option<Tables>,
     counts: Counts,
 }
@@ -238,12 +240,22 @@ impl<T: Into<String>> From<T> for Wrong {
     }
 }
 
-/// The first so many bytes of a buffer, which grows for them.
-fn part(buffer: &mut Vec<u8>, bytes: usize) -> &mut [u8] {
+/// Whether an optional change is wanted: yes, unless its switch says no.
+pub(super) fn enabled(name: &str) -> bool {
+    std::env::var_os(name).is_none() || VIbe_core::switch::on(name)
+}
+
+/// The first so many bytes of a buffer, which grows for them. If the PC has no memory for that, `free` lets some go first.
+fn part(buffer: &mut Vec<u8>, bytes: usize, free: impl FnOnce()) -> Option<&mut [u8]> {
     if buffer.len() < bytes {
+        let more = bytes - buffer.len();
+        if buffer.try_reserve(more).is_err() {
+            free();
+            buffer.try_reserve(more).ok()?;
+        }
         buffer.resize(bytes, 0);
     }
-    &mut buffer[..bytes]
+    Some(&mut buffer[..bytes])
 }
 
 impl Reads {
@@ -255,6 +267,7 @@ impl Reads {
             places: Mutex::default(),
             numbers: AtomicU64::new(1),
             store,
+            warm: Warm::asked(),
             tables,
             counts: Counts::default(),
         }
@@ -346,6 +359,18 @@ impl Reads {
         false
     }
 
+    /// How a stream's bytes are kept for a while ([`warm`]), if they are.
+    fn streamed(&self, read: &Read) -> Option<warm::Key> {
+        if read.packing != Packing::Stream || read.stored == 0 || !self.warm.takes(read.bytes as usize) {
+            return None;
+        }
+        Some(match read.from {
+            Source::File(file, at) => warm::Key::File(Key::new(file, at, read.stored, read.bytes, 0)),
+            // SAFETY: the engine's memory, which has as many bytes until the read has landed.
+            Source::Memory(at) => warm::Key::of_memory(unsafe { std::slice::from_raw_parts(at as *const u8, read.stored as usize) }, read.bytes),
+        })
+    }
+
     /// Fills `out` from its beginning on, and says how far.
     fn unpacked(&self, read: &Read, out: &mut [u8], room: &mut Room) -> Result<usize, Wrong> {
         let stored = read.stored as usize;
@@ -353,6 +378,12 @@ impl Reads {
             let out = out.get_mut(..stored).ok_or("it is longer than its place")?;
             self.have(read, out)?;
             return Ok(stored);
+        }
+        // (What is kept is as it was packed: what [`super::exit_game`] changes is changed each time.)
+        let stream = self.streamed(read);
+        if let Some(n) = stream.as_ref().and_then(|key| self.warm.get(key, out)) {
+            super::exit_game::unpacked(&mut out[..n]);
+            return Ok(n);
         }
         let Room { packed, other, unpacker } = room;
         let key = match (read.packing, read.from, &self.store) {
@@ -373,7 +404,8 @@ impl Reads {
             // SAFETY: the engine's memory, which has as many bytes until the read has landed.
             Source::Memory(at) => unsafe { std::slice::from_raw_parts(at as *const u8, stored) },
             Source::File(..) => {
-                let packed = part(packed, stored);
+                let free = || self.warm.let_go();
+                let packed = part(packed, stored, free).ok_or_else(|| Wrong::Gone("the PC has no memory left for it".into()))?;
                 self.have(read, packed)?;
                 &*packed
             }
@@ -388,8 +420,23 @@ impl Reads {
                 if unpacker.is_none() {
                     *unpacker = VIbe_deflate::Decompressor::new();
                 }
-                let n = unpacker.as_mut().ok_or("no memory to unpack it")?.zlib(packed, out).map_err(|e| format!("a packed stream: {e:?}"));
-                n.inspect(|&n| super::exit_game::unpacked(&mut out[..n]))
+                let unpacker = unpacker.as_mut().ok_or("no memory to unpack it")?;
+                // (What is kept is unpacked beside its place: the card's memory is slow to read.)
+                let mut kept = stream.and_then(|key| Some((key, self.warm.room(&key, out.len())?)));
+                let unpacked = match &mut kept {
+                    Some((_, there)) if self.warm.uninit => unpacker.zlib_uninit(packed, &mut there.spare_capacity_mut()[..out.len()]),
+                    Some((_, there)) => unpacker.zlib(packed, there),
+                    None => unpacker.zlib(packed, out),
+                };
+                let n = unpacked.map_err(|e| format!("a packed stream: {e:?}"))?;
+                if let Some((key, mut there)) = kept {
+                    // SAFETY: so many bytes have been written to it, as the stream's unpacker says.
+                    unsafe { there.set_len(n) };
+                    out[..n].copy_from_slice(&there);
+                    self.warm.put(key, there);
+                }
+                super::exit_game::unpacked(&mut out[..n]);
+                Ok(n)
             }
         }?;
         self.counts.unpacking.fetch_add(began.elapsed().as_micros() as u64, Relaxed);
@@ -468,11 +515,12 @@ pub(super) fn line() -> String {
     let (counts, mb) = (&reads.counts, |bytes: u64| bytes as f64 / (1 << 20) as f64);
     let waiting: usize = lock(&reads.lanes).waiting.iter().map(VecDeque::len).sum();
     format!(
-        "files: {} reads, {:.1} MiB to {:.1} MiB, {} textures as they were kept; {} ms reading, {} ms unpacking, {} ms the longest wait, {waiting} waiting, {} tried again, {} failed; {}",
+        "files: {} reads, {:.1} MiB to {:.1} MiB, {} textures as they were kept; {}; {} ms reading, {} ms unpacking, {} ms the longest wait, {waiting} waiting, {} tried again, {} failed; {}",
         take(&counts.reads),
         mb(take(&counts.stored)),
         mb(take(&counts.bytes)),
         take(&counts.kept),
+        reads.warm.line(),
         take(&counts.reading) / 1000,
         take(&counts.unpacking) / 1000,
         take(&counts.waited) / 1000,

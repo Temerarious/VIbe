@@ -2127,8 +2127,8 @@ mod tests {
     fn body_digest_golden_per_format() {
         let mut original = shader();
         let word = body_digest(&original);
-        // VIbe salts the digest with "VIbe translation body"; with upstream's
-        // "vodka translation body" the same body gives 1_422_054_117_863_366_099.
+        // VIbe salts the digest with "VIbe translation body"; with another
+        // text the same body gives another number.
         assert_eq!((FORMAT, word), (5, 10_301_651_505_278_835_911));
         let encoded = encode(&Fixture::key(), &original);
         assert_eq!(word, digest_body_bytes(&encoded[..encoded.len() - 32]));

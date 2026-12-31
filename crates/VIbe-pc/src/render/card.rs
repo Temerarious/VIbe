@@ -13,7 +13,7 @@ use windows::Win32::Graphics::Direct3D12::*;
 use windows::Win32::Graphics::Dxgi::*;
 use windows::core::{Interface, PCSTR};
 
-use super::{crash, driver_profile, nvapi, sampler_places};
+use super::{crash, governor, driver_profile, nvapi, sampler_places};
 use crate::d3d::err;
 
 /// What this renderer cannot do without, as far as a device says it can.
@@ -108,7 +108,9 @@ static IS_SHORT: AtomicBool = AtomicBool::new(false);
 
 /// A frame ended: whether the card's memory is short is looked at anew.
 pub(super) fn look() {
-    IS_SHORT.store(memory_used().is_some_and(|[used, room]| used + SHORT > room), Relaxed);
+    let memory = memory_used();
+    IS_SHORT.store(memory.is_some_and(|[used, room]| used + SHORT > room), Relaxed);
+    governor::frame(Instant::now(), memory);
 }
 
 /// Whether the card's memory is short: what is only kept for the next one who might want it goes back at once then.
@@ -122,7 +124,7 @@ const KEPT: Duration = Duration::from_secs(5);
 /// Whether memory nothing has been in since then goes back to the card. (By the clock and not by frames alone: those are longest when there is not
 /// enough memory.)
 pub(super) fn is_done_with(since: Instant) -> bool {
-    short() || since.elapsed() >= KEPT
+    short() || governor::urgent() || since.elapsed() >= KEPT
 }
 
 /// Who makes memory of the card that the processor writes in place.
@@ -173,7 +175,8 @@ pub(super) fn memory() -> Option<[u64; 3]> {
 
 /// The same in a few words, for the log.
 pub(super) fn memory_line([used, room, beside]: [u64; 3]) -> String {
-    format!("{} of {} MiB on the card, {} beside it", used >> 20, room >> 20, beside >> 20)
+    let watched = governor::line().map_or_else(String::new, |line| format!("; {line}"));
+    format!("{} of {} MiB on the card, {} beside it{watched}", used >> 20, room >> 20, beside >> 20)
 }
 
 /// What this process has of one kind of memory, and what Windows gives it.

@@ -4,7 +4,7 @@
 //! Why: the title's render workers spend most of their time inside our
 //! translation of its list calls. An xperf at a heavy spot (12/07,
 //! VIbe-r4-720p): six recording threads about 55% busy each, 72% of their
-//! time inside larp and the driver below it, 28% in the title's own code;
+//! time inside VIbe and the driver below it, 28% in the title's own code;
 //! the title's submitting thread hands them a phase of work and waits for
 //! all of them (66% of its time), so the frame is that loop, while the rest
 //! of a 36-thread processor sits idle. On the console such a call writes a
@@ -18,7 +18,7 @@
 //! (`crate::queue` takes the lists of ours in their place).
 //!
 //! The design is ReVictory's thin lists (`victory_gpu::list::thin`), made
-//! for larp's lists without its line of submissions: the title's submitting
+//! for VIbe's lists without its line of submissions: the title's submitting
 //! thread waits at its submission, and translates the list itself if no
 //! thread of ours has begun it.
 //!

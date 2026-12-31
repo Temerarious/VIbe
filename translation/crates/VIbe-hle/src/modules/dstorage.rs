@@ -864,7 +864,6 @@ fn scheduler() -> Option<&'static Scheduler> {
         let parallelism = std::thread::available_parallelism().map_or(4, |n| n.get());
         let ecores = crate::modules::placement::background_ecores_count();
         let explicit = std::env::var("VIbe_DSTORAGE_WORKERS")
-            .or_else(|_| std::env::var("VTLE_DSTORAGE_WORKERS"))
             .ok()
             .and_then(|n| n.trim().parse::<usize>().ok());
         let (workers, burst) = worker_pool(ram_gib, parallelism, ecores, explicit, policy.topology_v2);

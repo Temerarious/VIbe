@@ -46,7 +46,7 @@ VIbe-ultrawide = { path = "crates/VIbe-ultrawide" }
 VIbe-deflate = { path = "crates/VIbe-deflate" }
 VIbe-overlay = { path = "crates/VIbe-overlay" }
 # BCPack, AVX2 with scalar fallback (MIT OR Apache-2.0). Verify cache parity before updating.
-fast-bcpack = "=0.2.0"
+fast-bcpack = "=0.2.1"
 VIbe-opus = { path = "crates/VIbe-opus" }
 
 # External crates

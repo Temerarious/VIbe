@@ -34,9 +34,6 @@ pub fn hdr_enabled() -> bool {
         if let Ok(v) = std::env::var("VIbe_HDR") {
             return asked_on(&v);
         }
-        if let Ok(v) = std::env::var("DARNER_HDR") {
-            return asked_on(&v);
-        }
         HDR_ASKED.load(Ordering::Acquire) == 2
     })
 }
@@ -66,7 +63,6 @@ pub fn paper_white() -> f32 {
     static NITS: OnceLock<f32> = OnceLock::new();
     *NITS.get_or_init(|| {
         std::env::var("VIbe_HDR_PAPER_WHITE")
-            .or_else(|_| std::env::var("DARNER_HDR_PAPER_WHITE"))
             .ok()
             .and_then(|s| s.trim().parse::<f32>().ok())
             .filter(|v| v.is_finite())
@@ -172,7 +168,6 @@ pub fn display_info() -> Option<[f32; 3]> {
             return None;
         }
         let override_max = std::env::var("VIbe_HDR_MAX_NITS")
-            .or_else(|_| std::env::var("DARNER_HDR_MAX_NITS"))
             .ok()
             .and_then(|v| v.trim().parse::<f32>().ok())
             .map(|n| n.clamp(200.0, 10_000.0));

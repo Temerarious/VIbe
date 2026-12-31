@@ -54,6 +54,7 @@ mod field;
 mod finished;
 mod fixes;
 mod given_back;
+mod governor;
 pub(crate) mod files;
 mod files_card;
 mod files_tiles;
@@ -92,6 +93,7 @@ pub(crate) mod programs;
 pub(crate) mod rays;
 pub(crate) mod read_back;
 pub(crate) mod recorder;
+mod residency;
 mod rectangles;
 pub(crate) mod records;
 pub(crate) mod resources;
@@ -207,6 +209,11 @@ pub(crate) fn memory_goes(address: usize, bytes: usize) {
 }
 
 /// For a game that stands still: how far the card's queues are, and what they wait for.
+/// Whether the card's memory is short, or soon will be.
+pub(crate) fn memory_is_tight() -> bool {
+    card::short() || governor::tight()
+}
+
 pub(crate) fn standing() -> Option<String> {
     hooks::standing()
 }

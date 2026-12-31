@@ -170,3 +170,26 @@ fn many_threads_ask_at_once() {
         }
     });
 }
+
+/// A stream is unpacked once and copied after that; one that is damaged is never kept.
+#[test]
+fn a_stream_is_kept_once_it_is_whole() {
+    let mut reads = Reads::new(None);
+    let says = bytes(8192, 15);
+    let packed = stream(&says);
+    for uninit in [false, true] {
+        reads.warm = Warm::new(1 << 20);
+        reads.warm.uninit = uninit;
+        let mut room = Room::default();
+        let mut out = vec![0xAA; 9000];
+        let read = read_from(Source::Memory(packed.as_ptr() as usize), packed.len(), Packing::Stream, &mut out);
+        let bad = Read { stored: read.stored - 1, ..read };
+        assert!(reads.unpacked(&bad, &mut out, &mut room).is_err());
+        assert!(!reads.warm.has(&reads.streamed(&bad).unwrap()));
+        for _ in 0..2 {
+            out.fill(0xAA);
+            assert!(reads.unpacked(&read, &mut out, &mut room).is_ok_and(|n| n == 8192));
+            assert!(out[..8192] == says && reads.warm.has(&reads.streamed(&read).unwrap()));
+        }
+    }
+}

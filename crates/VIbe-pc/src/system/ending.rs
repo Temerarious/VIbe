@@ -57,6 +57,7 @@ fn crashed(at: usize) {
         VIbe_loader::dump_stacks();
     }
     within(Duration::from_secs(4), last_things);
+    VIbe_core::logging::written();
 }
 
 /// Has a thread of its own do it, and waits so long for that at the most: whoever crashed may hold what it needs. Whether it was done.
@@ -152,6 +153,7 @@ fn last_things() {
 
 /// The process ends at once. (In good order the drivers in it would clean up first: that takes seconds, is of no use to anybody, and may fail.)
 pub(crate) fn gone(code: u32) -> ! {
+    VIbe_core::logging::written();
     // SAFETY: this process; nothing runs on after it.
     unsafe { TerminateProcess(GetCurrentProcess(), code) };
     unreachable!("the process has ended")

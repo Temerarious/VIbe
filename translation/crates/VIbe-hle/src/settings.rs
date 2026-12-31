@@ -2507,7 +2507,7 @@ mod tests {
         let def = SETTINGS.iter().find(|d| d.target == Target::HdrPaperWhite).unwrap();
         assert!(file::default_text().contains("hdr_paper_white = default\n"));
         assert_eq!(parse(def, "190"), None);
-        if std::env::var_os("VIbe_HDR_PAPER_WHITE").is_some() || std::env::var_os("DARNER_HDR_PAPER_WHITE").is_some() {
+        if std::env::var_os("VIbe_HDR_PAPER_WHITE").is_some() {
             return;
         }
         for (text, nits) in [("203", 203.0), ("80", 80.0), ("default", 150.0)] {

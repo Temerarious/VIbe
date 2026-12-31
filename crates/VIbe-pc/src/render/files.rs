@@ -1235,7 +1235,8 @@ impl Files {
         let kept = books.store.kept_bytes;
         let most = budget.map_or(UNTOLD, |(budget, used)| {
             let others = used.saturating_sub(spare + kept);
-            budget.saturating_sub(RESERVE).saturating_sub(others)
+            // (And what other programs have on the card, and what Windows has put away already: [`super::governor`].)
+            budget.saturating_sub(RESERVE).min(super::governor::target()).saturating_sub(others)
         });
         // (Whatever Windows says: somebody has just got none.)
         let most = if self.card.is_full() { 0 } else { most };

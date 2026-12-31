@@ -20,6 +20,7 @@ path = "src/main.rs"
 
 [dependencies]
 blake3.workspace = true
+VIbe-core.workspace = true
 VIbe-pc.workspace = true
 mimalloc.workspace = true
 

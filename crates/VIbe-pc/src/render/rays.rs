@@ -11,6 +11,8 @@
 //! * A structure that comes finished in one of the game's files is the console's own. The geometry it was made of comes with it, and it is
 //!   built from that.
 //! * A program that hit something reads the triangle's corners out of the console's structure. They are kept in a pool beside ours.
+mod prebuild;
+
 use std::collections::{HashMap, VecDeque};
 use std::hash::Hasher;
 use std::ops::Not;
@@ -343,6 +345,8 @@ pub(crate) struct Rays {
     taken: Mutex<HashMap<u64, Taken>>,
     /// The stretch the engine deals out by itself.
     dealt: Mutex<Vec<(u64, u64)>>,
+    /// Sizes the driver has told before.
+    prebuild: prebuild::Shared,
     pub(super) signature: ID3D12RootSignature,
     programs: [ID3D12PipelineState; 4],
     /// A structure with no instances, for programs whose own is not there.
@@ -498,6 +502,7 @@ impl Rays {
             placed: Mutex::default(),
             taken: Mutex::default(),
             dealt: Mutex::default(),
+            prebuild: prebuild::Shared::new(!std::env::var("VIbe_PC_RT_SIZES").is_ok_and(|v| v.trim() == "0")),
             signature,
             programs,
             frame: AtomicU64::new(0),
@@ -561,6 +566,11 @@ impl Rays {
     /// How big a structure gets.
     pub(super) fn sizes(&self, of: &Inputs, geometries: &[Geometry]) -> [u64; 3] {
         self.counts.asked.fetch_add(1, Relaxed);
+        self.prebuild.get(of, geometries, || self.ask_sizes(of, geometries))
+    }
+
+    /// The same from the driver.
+    fn ask_sizes(&self, of: &Inputs, geometries: &[Geometry]) -> [u64; 3] {
         // (The builder looks whether an address is there, not where it is.)
         let there = |address: u64| if address != 0 { ALIGN } else { 0 };
         let all: Vec<_> = geometries.iter().map(|g| g.for_card([there(g.transform()), if g.counts().0 != 0 { ALIGN } else { 0 }, ALIGN])).collect();
