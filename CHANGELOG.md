@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## VIbe 3.0.5
 
 - Native looks at what Windows has moved out of the graphics card's memory, for all programs together, and gives back what is only kept for later before memory runs out (`VIbe_MEMORY_GOVERNOR=0` leaves it as it was).
 - Native keeps streams it unpacked a short time ago, as far as the PC's memory allows (`VIbe_INFLATE_CACHE_MB`).

@@ -1,4 +1,4 @@
-# VIbe 3.0.4
+# VIbe 3.0.5
 
 An independent compatibility layer for Windows and Direct3D 12, with its launcher. It now runs a title in either of two ways.
 
@@ -11,6 +11,17 @@ An independent compatibility layer for Windows and Direct3D 12, with its launche
 - `SHA256SUMS.txt` has the checksums of both.
 
 The files are not signed, so Windows may show a warning. Every file is built on GitHub from the source of this tag.
+
+## What is new in 3.0.5
+
+This version is about steadiness with the Native method. On the PC it was measured on, the frame rate is the same as in 3.0.4.
+
+- **Graphics memory:** VIbe watches what all programs use together, and gives back what is only kept for later before the card's memory runs out.
+- **Loading:** files unpacked a short time ago are kept for a while, as far as your PC's memory allows, and textures get finer more evenly at driving speed.
+- **Sound:** eight places for audio commands instead of two, so the game waits less for them.
+- **Guards:** four more against known ends of the game.
+- **Processor:** the programs are built for processors with AVX2, which the titles need anyway.
+- Each of the first four can be turned off, see `CHANGELOG.md`. Switches under the names of earlier programs are not read any more; use their `VIbe_` names.
 
 ## What is new in 3.0.4
 
