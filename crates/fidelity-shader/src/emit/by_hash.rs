@@ -122,6 +122,24 @@ const GI_ULTRA_PROBES: &[Code] = include!("by_hash/gi_ultra_probes.rs");
 /// `emit/probe_words.rs`, which changes the programs that read them by the shape of their code.
 const PROBE_WORD_WRITERS: &[Code] = include!("by_hash/probe_words.rs");
 
+// Native 2.0's rules for the number of a pixel's ray (VIbe-shader's `by_hash.rs` says what is wrong with it and what they do). Whoever writes a
+// ray's words and whoever reads them must agree, and with Ray Reconstruction this translator makes some of both.
+macro_rules! ray_index {
+    ($len:literal, $fnv:literal, $at:literal, $d:literal = $s:literal, $then:literal, $out:literal) => {
+        [
+            Code { len: $len, fnv: $fnv, from: $at, to: $at + 8, words: &[0x7E00_0F00 | $d << 17 | $s, S_NOP], every_host: true }, // v_cvt_u32_f32 vD, vS
+            Code { len: $len, fnv: $fnv, from: $then, to: $then + 4, words: &[0x1600_0083 | $out << 17 | $d << 9], every_host: true }, // v_mul_u32_u24 vOUT, 3, vD
+        ]
+    };
+}
+const RAY_INDEX: &[[Code; 2]] = include!("../../../VIbe-shader/src/emit/by_hash/ray_index.rs");
+
+/// Whether the programs are Native 2.0's.
+fn second() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var("VIbe_NATIVE_2").ok().as_deref() == Some("1"))
+}
+
 /// Match the original length and bytes once. Cache lookup and translation use
 /// the same ordered rules, including every word appended to either GI program.
 fn code_rules(code: &[u8]) -> impl Iterator<Item = &'static Code> + use<> {
@@ -132,6 +150,7 @@ fn code_rules_keyed(len: usize, fnv: u64) -> impl Iterator<Item = &'static Code>
     CODE.iter()
         .chain(GI_ULTRA_PROBES)
         .chain(PROBE_WORD_WRITERS)
+        .chain(RAY_INDEX.as_flattened().iter().filter(|_| second()))
         .filter(|r| r.every_host || super::host_uses_wave32())
         .filter(move |r| r.len == len && r.fnv == fnv)
 }

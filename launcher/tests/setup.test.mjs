@@ -16,7 +16,7 @@ const { esc } = await import('../src/ui.ts')
 
 // The first run and the page of what is made on this PC, with a stub backend.
 const src = ts.createSourceFile('main.ts', readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8'), ts.ScriptTarget.Latest)
-const names = ['refreshProgram', 'setUp', 'removeProgram', 'canSetUp', 'needsSetup', 'renderFirstRunSetup', 'renderProgram', 'renderCopyNotice', 'isBusyProcess', 'renderMethodRow', 'switchMethod']
+const names = ['refreshProgram', 'setUp', 'removeProgram', 'canSetUp', 'needsSetup', 'renderFirstRunSetup', 'renderProgram', 'renderCopyNotice', 'isBusyProcess', 'renderMethodRow', 'switchMethod', 'launchOwner']
 const handlers = src.statements.filter(node => ts.isFunctionDeclaration(node) && names.includes(node.name?.text))
 assert.equal(handlers.length, names.length)
 const script = new Script(ts.transpileModule(handlers.map(node => node.getText(src)).join('\n'), {
@@ -126,6 +126,26 @@ test('the rendering method comes first, and each keeps its own settings', async 
   await s.switchMethod('vibe-2.0')
   assert.equal(s.config.launch.translationBase, 'translation', 'nor when it could not be saved')
   assert.deepEqual([...s.notices], ['Error: no room'])
+})
+
+test('Native 2.0 keeps launch options of its own', async () => {
+  const s = fixture()
+  s.METHODS.push({ value: 'native-2.0', label: 'Native 2.0' })
+  s.config.launch.skipIntro = true
+  await s.switchMethod('native-2.0')
+  assert.equal(s.config.launch.skipIntro, true, 'it begins with those of Native')
+  s.config.launch.skipIntro = false
+  await s.switchMethod('vibe-2.0')
+  assert.equal(s.config.launch.skipIntro, true)
+  assert.equal(s.config.launch.translationBase, 'vibe-2.0')
+  await s.switchMethod('native-2.0')
+  assert.equal(s.config.launch.skipIntro, false)
+  assert.equal(s.config.launch.translationBase, 'native-2.0')
+  // Native and Translation share theirs, as before.
+  await s.switchMethod('vibe-2.0')
+  s.config.launch.skipIntro = 'shared'
+  await s.switchMethod('translation')
+  assert.equal(s.config.launch.skipIntro, 'shared')
 })
 
 test('what must not be shared is said during setup and after it', () => {

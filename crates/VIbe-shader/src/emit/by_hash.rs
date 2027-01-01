@@ -186,6 +186,124 @@ fn water_tap_rules(
         .filter(move |r| r.len == len && r.fnv == fnv && enabled())
 }
 
+// Native 2.0 (`VIbe_NATIVE_2=1`): the temporal resolves of the water's reflections (441c0b3940ddfa2d) and of the
+// glass's (1069ceb574bc92ca), where reflections are traced for every pixel. (What is wrong there is told by
+// the notes that come with CNF; the rules are our own.)
+//
+// Each texel gathered takes the ray of its 2 x 2 block where the block's word names it, by bits 24 and 25, as
+// the pixel that was traced: `x == ((x + sign) & -2 | bit 24)`, and y the same with bit 25. That holds for one pixel
+// of four. Traced at the picture's size every pixel has a word and a ray of its own, but three of four still
+// took a ray of some texel near them, or lived on the frames before: old light in glass as the view turns.
+//
+// `s59` is the picture's width over the reflections', rounded up: 2 on the console, 1 there. Its negative, which the
+// code makes for a division (`s1`), is kept in `s98`, which neither program names, and is the mask in place of -2;
+// what it leaves out comes from the word (`v_bfi_b32`). By -2 each instruction computes what the title's does; by
+// -1 the comparison is of a number with itself, and only a word that says "no ray" sends a texel elsewhere.
+const OWN_RAYS: &[Code] = &[
+    own_rays(WATER_LIGHT, 0x190, &[0x81E2_3B80]), // s_sub_i32 s98, 0, s59 (s1)
+    own_rays(WATER_LIGHT, 0x1ac, &[0x9301_0062]), // s_mul_i32 s1, s98, s0 (s1, s1, s0)
+    own_rays(WATER_LIGHT, 0x2a0, &[0x3626_2662]), // v_and_b32 v19, s98, v19 (-2)
+    own_rays(WATER_LIGHT, 0x2c0, &OWN_RAY),
+    own_rays(GLASS_LIGHT, 0x198, &[0x81E2_3B80]),
+    own_rays(GLASS_LIGHT, 0x1b4, &[0x9301_0062]),
+    own_rays(GLASS_LIGHT, 0x2a8, &[0x3626_2662]),
+    own_rays(GLASS_LIGHT, 0x2c8, &OWN_RAY),
+];
+const WATER_LIGHT: (usize, u64) = (4800, 0x804f_9c3b_337e_69ad);
+const GLASS_LIGHT: (usize, u64) = (6016, 0x5457_de77_af45_e6a7);
+const OWN_RAY: [u32; 4] = [
+    0xD54A_0013, // v_bfi_b32 v19, s98, v19, v21 (v_and_or_b32 v19, v21, 1, v19)
+    0x0456_2662,
+    0xD54A_0014, // v_bfi_b32 v20, s98, v20, v22 (v_and_or_b32 v20, v20, -2, v22)
+    0x045A_2862,
+];
+const fn own_rays((len, fnv): (usize, u64), from: usize, words: &'static [u32]) -> Code {
+    Code { len, fnv, from, to: from + 4 * words.len(), words, every_host: true }
+}
+
+// Native 2.0 as well: where the rays of reflections lie. Every pixel has three words for its ray in a list, and as many
+// for what it hit. Whoever writes or reads them computes the first by floats, `(x + y * width) * 3`, and makes
+// a whole number of that at the end. A float is exact up to 2^24 only: with a ray for every pixel of 3840 x 2160, rows
+// from 1457 on have their words at a neighbour's, and the reflections there flicker. (Told by CNF's notes, too.)
+//
+// `x + y * width` itself stays below 2^24 at that size. So it is what becomes a whole number, in place of the product
+// by 3.0, whose second word is free then; and the product is made of whole numbers where the conversion was. Below
+// 2^24 both give the same. `x` and `y` are converted from whole numbers in each of these, `width` is a picture's, and
+// nothing reads the product between the two places.
+macro_rules! ray_index {
+    ($len:literal, $fnv:literal, $at:literal, $d:literal = $s:literal, $then:literal, $out:literal) => {
+        [
+            Code { len: $len, fnv: $fnv, from: $at, to: $at + 8, words: &[0x7E00_0F00 | $d << 17 | $s, S_NOP], every_host: true }, // v_cvt_u32_f32 vD, vS
+            Code { len: $len, fnv: $fnv, from: $then, to: $then + 4, words: &[0x1600_0083 | $out << 17 | $d << 9], every_host: true }, // v_mul_u32_u24 vOUT, 3, vD
+        ]
+    };
+}
+const RAY_INDEX: &[[Code; 2]] = include!("by_hash/ray_index.rs");
+
+// Native 2.0 as well: how far off is what a flat mirror shows (c47edcfd483669bc), which says how it moves. For each pixel the
+// program reads its ray from two pictures, always at half its place. With a ray for every pixel those pictures are as
+// large as the screen, and half the place is another ray's. So the first picture is asked for its width: over three
+// quarters of the screen's (one part of that is s42), the place is the pixel's own. (Told by CNF's notes, too.)
+const MIRROR: (usize, u64) = (2880, 0x65a7_1986_ddc7_9221);
+const MIRRORS: &[Code] = &[
+    Code {
+        len: MIRROR.0,
+        fnv: MIRROR.1,
+        from: 0x760,
+        to: 0x768,
+        every_host: true,
+        // (What is left out added the sign of a place that has none.)
+        words: &[0xBF82_00F7], // 760 s_branch to 0xb40 (behind the end)
+    },
+    Code { len: MIRROR.0, fnv: MIRROR.1, from: 0x778, to: 0x780, every_host: true, words: &[S_NOP, S_NOP] },
+    Code {
+        len: MIRROR.0,
+        fnv: MIRROR.1,
+        from: 2880,
+        to: 2936,
+        every_host: true,
+        words: &[
+            0xBF8C_C07F, // b40 s_waitcnt lgkmcnt(0)
+            0x7E10_0280, // b44 v_mov_b32 v8, 0
+            0xF038_0108, 0x0000_0808, // b48 image_get_resinfo v8, v8, s[0:7] dmask:0x1 dim:2D unorm
+            0xBF8C_3F70, // b50 s_waitcnt vmcnt(0)
+            0x7E10_0D08, // b54 v_cvt_f32_u32 v8, v8
+            0x1010_102A, // b58 v_mul_f32 v8, s42, v8
+            0x7C08_10FF, 0x3F40_0000, // b5c v_cmp_gt_f32 vcc, 0.75, v8
+            0xD501_0008, 0x01A9_0280, // b64 v_cndmask_b32 v8, 0, 1, vcc
+            0x2C22_2D08, // b6c v_lshrrev_b32 v17, v8, v22
+            0x2C24_0108, // b70 v_lshrrev_b32 v18, v8, v0
+            0xBF82_FEFC, // b74 s_branch to 0x768
+        ],
+    },
+];
+
+// Native 2.0 as well: how the ray-traced shadows of lamps are made smooth (b1eb5db361c10621 and c07823591d4c66c0). Where no
+// frame before counts, as on someone who moves, a pixel takes what lies around it: nine values, of which the sum was
+// stored in place of the mean. Over one it runs into the bits beside it, which shows as contours and blocks. (Told by
+// CNF's notes, too.) The last sum goes behind the end and becomes the mean there.
+const LAMP_MEANS: &[[Code; 2]] = &[lamp_mean(0xb4e6_f7a4_f66f_a67a, 0x2418, &[0xBF82_0049], &LAMP_MEAN_AT_2418), lamp_mean(0xc068_29c0_7137_5be2, 0x23e0, &[0xBF82_0057], &LAMP_MEAN_AT_23E0)];
+const LAMP_MEAN: [u32; 2] = [
+    0x100A_0AFF, // 2544 v_mul_f32 v5, 1/9, v5
+    0x3DE3_8E39,
+];
+// 2540 the title's last sum, and 254c s_branch to what followed it.
+const LAMP_MEAN_AT_2418: [u32; 4] = [own(0x2418), LAMP_MEAN[0], LAMP_MEAN[1], 0xBF82_FFB3];
+const LAMP_MEAN_AT_23E0: [u32; 4] = [own(0x23e0), LAMP_MEAN[0], LAMP_MEAN[1], 0xBF82_FFA5];
+const fn lamp_mean(fnv: u64, at: usize, away: &'static [u32], mean: &'static [u32]) -> [Code; 2] {
+    [Code { len: 9536, fnv, from: at, to: at + 4, words: away, every_host: true }, Code { len: 9536, fnv, from: 9536, to: 9552, words: mean, every_host: true }]
+}
+
+/// Whether the programs are Native 2.0's.
+fn second() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var("VIbe_NATIVE_2").ok().as_deref() == Some("1"))
+}
+
+fn second_rules(len: usize, fnv: u64, on: impl Fn() -> bool) -> impl Iterator<Item = &'static Code> {
+    OWN_RAYS.iter().chain(RAY_INDEX.as_flattened()).chain(MIRRORS).chain(LAMP_MEANS.as_flattened()).filter(move |r| r.len == len && r.fnv == fnv && on())
+}
+
 const S_NOP: u32 = 0xBF80_0000;
 
 /// The rules for a program's GFX10 code as stored, on this host, in the table's
@@ -197,6 +315,7 @@ pub(super) fn code_rules(code: &[u8]) -> impl Iterator<Item = &'static Code> {
 fn code_rules_for(len: usize, fnv: u64) -> impl Iterator<Item = &'static Code> {
     code_rules_with(len, fnv, sun_tile_pack)
         .chain(water_tap_rules(len, fnv, water_taps_enabled))
+        .chain(second_rules(len, fnv, second))
 }
 
 fn code_rules_with(
@@ -215,14 +334,19 @@ fn code_rules_with(
 }
 
 /// Apply the active rules to the program's GFX10 code as stored.
-pub(crate) fn replace_code(code: &mut [u8]) {
+pub(crate) fn replace_code(code: &mut Vec<u8>) {
     let rules: Vec<&Code> = code_rules(code).collect();
     apply_code_rules(code, rules);
 }
 
-fn apply_code_rules(code: &mut [u8], rules: impl IntoIterator<Item = &'static Code>) {
+fn apply_code_rules(code: &mut Vec<u8>, rules: impl IntoIterator<Item = &'static Code>) {
     let title = code.to_vec();
     for rule in rules {
+        // (A rule may put more behind the end, for a branch to go to.)
+        if rule.from == rule.len {
+            debug_assert_eq!(code.len(), rule.len);
+            code.resize(rule.to, 0);
+        }
         let words = spelled(rule.words, rule.from, &title).into_iter().chain(std::iter::repeat(S_NOP));
         for (at, word) in (rule.from..rule.to).step_by(4).zip(words) {
             code[at..at + 4].copy_from_slice(&word.to_le_bytes());

@@ -33,6 +33,11 @@ pub fn set(angle: Option<f32>) {
     ASKED.store(angle.unwrap_or(0.0).to_bits(), Ordering::Release);
 }
 
+/// Whether the view is through the character's eyes at an angle that the player gave.
+pub(super) fn given() -> bool {
+    ASKED.load(Ordering::Acquire) != 0 && super::first_person::on()
+}
+
 fn trace_lens() -> bool {
     static TRACE: OnceLock<bool> = OnceLock::new();
     *TRACE.get_or_init(|| std::env::var("VIbe_TRACE_FOV").as_deref() == Ok("1"))

@@ -3,7 +3,9 @@ import { readFileSync } from 'node:fs'
 import test from 'node:test'
 
 const controls = await import('../src/controls.ts')
-const list = JSON.parse(readFileSync(new URL('../core/src/bases/vibe-2.0-settings.json', import.meta.url), 'utf8'))
+const read = name => JSON.parse(readFileSync(new URL('../core/src/bases/' + name + '-settings.json', import.meta.url), 'utf8'))
+// Native 2.0 has all of Native's settings, and more.
+const [native, list] = [read('vibe-2.0'), read('native-2.0')]
 const settings = new Map(list.map(def => [def.key, { ...def, choices: def.choices.map(([text]) => text) }]))
 const values = key => controls.buttonsFor(settings.get(key))?.map(option => option.value)
 
@@ -35,6 +37,12 @@ test('every control on a page is one VIbe has', () => {
     for (const key of Object.keys(controls[texts])) assert.ok(settings.has(key), texts + ' ' + key)
   }
   assert.deepEqual(controls.launchFields.find(field => field.key === 'dsInput').choices.map(([value]) => value), ['auto', 'native'])
+})
+
+test('Native 2.0 adds to the settings of Native and changes none', () => {
+  const added = new Set(['field_of_view', 'distance_blur', 'bloom', 'colour_grading', 'texture_sharpness', 'volumetrics_raymarch_quality', 'mirage', 'menu_120_fps', 'bounced_light_detail'])
+  assert.deepEqual(list.filter(def => !added.has(def.key)), native)
+  assert.equal(list.length, native.length + added.size)
 })
 
 test('launch options are those the backend keeps', () => {

@@ -692,7 +692,7 @@ fn check_memory(facts: &Facts, cache_dir: &Path) -> Check {
 
 /// The program made on this PC (it need not be there yet).
 fn program(config: &Config) -> PathBuf {
-    bases::app_dir(config).map(|app| bases::program_dir(&app).join(local_base::PROGRAM)).unwrap_or_default()
+    bases::app_dir(config).map(|app| bases::run_dir(&app).join(local_base::PROGRAM)).unwrap_or_default()
 }
 
 /// Every check, for the launcher's config and the settings it read.

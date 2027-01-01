@@ -1304,21 +1304,36 @@ function renderMissingRuntimes(): string {
 const METHODS: SegmentedOption[] = [
   { value: 'translation', label: 'Translation' },
   { value: 'vibe-2.0', label: 'Native' },
+  { value: 'native-2.0', label: 'Native 2.0' },
 ]
 let switching = false
+
+/** Whose launch options a method uses: Native 2.0 has its own, the others share theirs. */
+function launchOwner(method: string): string {
+  return method === 'native-2.0' ? method : 'vibe-2.0'
+}
 
 /** Goes over to the other way to draw the game. Each has its own programs, shaders, settings and saves. */
 async function switchMethod(id: string): Promise<void> {
   const before = config.launch.translationBase
   if (id === before || isBusyProcess()) return
+  const [launchBefore, keptBefore] = [config.launch, config.methodLaunch]
   switching = true
   try {
     // What was just changed is still the old one's.
     await flushSettingWrites()
+    const [from, to] = [launchOwner(before), launchOwner(id)]
+    if (from !== to) {
+      config.methodLaunch = { ...config.methodLaunch, [from]: { ...config.launch } }
+      config.launch = { ...(config.methodLaunch[to] ?? config.launch) }
+      delete config.methodLaunch[to]
+    }
     config.launch.translationBase = id
     try {
       await saveConfig(`${t('Rendering method')}: ${t(METHODS.find(method => method.value === id)?.label ?? id)}`)
     } catch (error) {
+      config.launch = launchBefore
+      config.methodLaunch = keptBefore
       config.launch.translationBase = before
       throw error
     }
@@ -1350,6 +1365,8 @@ function renderMethodRow(): string {
           <span class="quick-label">${tx('Rendering method')}</span>
           <small class="quick-hint">${esc(t(method === 'translation'
             ? 'Translates the game while it runs. Its shaders are built from your copy.'
+            : method === 'native-2.0'
+            ? 'For testing: Native with new fixes. It has its own shaders, settings, launch options and saves.'
             : 'Builds PC shaders from your copy first, then runs them directly.'))}</small>
         </div>
         <div class="quick-pair">${renderSegmentedHtml('option', 'translationBase', method, METHODS, isBusyProcess())}</div>

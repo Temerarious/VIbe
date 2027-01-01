@@ -18,7 +18,7 @@ use std::time::Duration;
 
 use VIbe_core::patience::Patience;
 use VIbe_game::hooks::SettingsManager;
-use VIbe_game::settings::{AUTO_RATE, BLOCK_SIZE, Kind, SETTINGS, ScreenEffect, Setting, TITLE_SIZES, Target, When, auto_frame_rate, size, size_of, title_lists};
+use VIbe_game::settings::{AUTO_RATE, BLOCK_SIZE, Kind, Look, ScreenEffect, Setting, TITLE_SIZES, Target, When, all, auto_frame_rate, size, size_of, title_lists};
 
 use crate::engine::{self, upscaler::Who};
 use crate::render::output::{self, Output};
@@ -128,6 +128,10 @@ fn meant(of: &Setting, text: &str) -> Option<f64> {
             "borderless" | "borderless-fullscreen" | "borderless_fullscreen" | "fullscreen" | "exclusive" | "1" => Some(1.0),
             _ => None,
         },
+        // (Any amount, not only those of the menu.)
+        Target::Look(Look::FieldOfView) => part(text, 0.8, 1.5),
+        Target::Look(Look::DistanceBlur | Look::Bloom) => part(text, 0.0, 2.0),
+        Target::Look(Look::TextureBias) => text.parse().ok().filter(|n| (-1.0..=0.5).contains(n)),
         // (Any size, not only those of the menu.)
         Target::WindowBuffers if word.contains('x') => {
             let (width, height) = word.split_once('x')?;
@@ -156,7 +160,7 @@ fn environment(of: &Setting) -> Option<f64> {
 /// The options as `file` has them. Of a key that stands there twice the last value counts that is one.
 fn options(path: &Path, file: &file::File) -> Vec<Opt> {
     let screen = |def: &Setting| if def.at_launch() { meant(def, "auto") } else { None };
-    let mut opts: Vec<_> = SETTINGS.iter().map(|def| Opt { def, pick: None, env: environment(def), own: None, screen: screen(def), begun: None }).collect();
+    let mut opts: Vec<_> = all().map(|def| Opt { def, pick: None, env: environment(def), own: None, screen: screen(def), begun: None }).collect();
     for line in file.strays() {
         tracing::warn!("settings: {} line {line}: no `key = value`", path.display());
     }
@@ -305,6 +309,7 @@ fn tell(o: &Opt) {
         Target::CrowdDensity => engine::crowds::set_people(value.map(|v| v as f32)),
         Target::TrafficDensity => engine::crowds::set_cars(value.map(|v| v as f32)),
         Target::ScreenEffect(effect) => engine::effects::keep(effect, value.map_or(effect.by_default(), |v| v != 0.0)),
+        Target::Look(what) => engine::second::set(what, value),
         Target::FrameGeneration => generator::frames(value),
         Target::FrameGenerator => generator::from(value),
         Target::Reflex => streamline::hold_back(value),
@@ -489,7 +494,7 @@ pub(crate) fn try_out(key: &str, value: &str) -> Result<(), String> {
 
 /// The choice of an option that the file would name so (none: its default).
 pub(crate) fn named(key: &str, value: &str) -> Result<Option<usize>, String> {
-    let pick = SETTINGS.iter().find(|def| def.key == key).and_then(|def| choice(def, value));
+    let pick = all().find(|def| def.key == key).and_then(|def| choice(def, value));
     pick.ok_or_else(|| format!("no setting is {key} = {value}"))
 }
 
@@ -523,7 +528,7 @@ pub(crate) fn choose_together(changes: &[(&'static str, Option<usize>)]) -> Vec<
 /// An upscaler is chosen only if there is one, and Ray Reconstruction too. (They are looked for now, before anybody waits for the settings: that takes a
 /// moment.)
 fn can_be_had(key: &str, pick: Option<usize>) -> Result<(), String> {
-    let Some(def) = SETTINGS.iter().find(|def| def.key == key) else { return Ok(()) };
+    let Some(def) = all().find(|def| def.key == key) else { return Ok(()) };
     // (Nothing is chosen, and the card's usual one may never have been asked for.)
     if pick.is_none() && def.target == Target::Upscaler && upscaler_by_itself() == Who::Fsr {
         return crate::upscaler::prepare(Who::Fsr);
@@ -677,6 +682,42 @@ fn at_distance(key: &str, own: f64, scale: f64) -> Option<f64> {
     })
 }
 
+/// Rays to the lamps go through what `rt_dynamic_shadows` fills. Without that one the engine leaves lamps with no shadow at all but that of hair;
+/// so they keep their ordinary ones. Whether it had to be done.
+///
+/// # Safety
+/// As for [`Block::get`].
+unsafe fn lamps_without_shadows(block: Block) -> bool {
+    const LAMPS: usize = 0x58C;
+    const MOVING: usize = 0x591;
+    // SAFETY: by contract; the two fields are in the table (`rt_local_shadows`, `rt_dynamic_shadows`).
+    unsafe {
+        let so = block.get(LAMPS, Kind::I32) != 0.0 && block.get(MOVING, Kind::Bool) == 0.0;
+        if so {
+            block.put(LAMPS, Kind::I32, 0.0);
+        }
+        so
+    }
+}
+
+/// The finest level of fog marches through the air at half the size of the picture that is drawn, not three eighths: a switch of the engine's that
+/// no level sets. Whether it was off.
+///
+/// # Safety
+/// As for [`Block::get`].
+unsafe fn finest_fog(block: Block) -> bool {
+    const LEVEL: usize = 0x5E4;
+    const WHOLE: usize = 0x5E8;
+    // SAFETY: by contract; the two fields are in the table.
+    unsafe {
+        let so = block.get(LEVEL, Kind::I32) >= 3.0 && block.get(WHOLE, Kind::Bool) == 0.0;
+        if so {
+            block.put(WHOLE, Kind::Bool, 1.0);
+        }
+        so
+    }
+}
+
 /// The engine is about to make these settings current: the player's go in. What there is to say, the first time.
 ///
 /// # Safety
@@ -699,6 +740,12 @@ unsafe fn applying(s: &mut State, block: Block) -> Option<String> {
                 block.takes(o.def.target, v);
                 ours.push(format!("{} = {} (it had {})", o.def.key, o.text(v), o.text(was)));
             }
+        }
+        if VIbe_game::settings::second() && lamps_without_shadows(block) {
+            ours.push("rt_local_shadows is off, as its rays need rt_dynamic_shadows".to_owned());
+        }
+        if VIbe_game::settings::second() && finest_fog(block) {
+            ours.push("the finest fog has half the size of the picture".to_owned());
         }
         // The size of the picture is settled once: the engine makes its pictures once.
         if let Some(o) = s.opts.iter().find(|o| o.def.at_launch()) {
@@ -865,7 +912,7 @@ pub unsafe fn install(base: usize) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
-    use VIbe_game::settings::BLOCK_SIZE;
+    use VIbe_game::settings::{BLOCK_SIZE, SETTINGS};
 
     use super::*;
     use std::os::windows::fs::OpenOptionsExt as _;
@@ -1086,6 +1133,42 @@ mod tests {
     }
 
     #[test]
+    fn rays_to_the_lamps_need_those_of_what_moves() {
+        let mut block = vec![0u8; BLOCK_SIZE];
+        let b = Block(block.as_mut_ptr());
+        let at = |key: &str| match setting(key).target {
+            Target::Field { at, kind } => (at, kind),
+            _ => panic!("{key} is no field"),
+        };
+        let (lamps, moving) = (at("rt_local_shadows"), at("rt_dynamic_shadows"));
+        for (had, other, left) in [(2.0, 1.0, 2.0), (2.0, 0.0, 0.0), (0.0, 0.0, 0.0), (0.0, 1.0, 0.0)] {
+            // SAFETY: a block of this test's.
+            unsafe {
+                b.put(lamps.0, lamps.1, had);
+                b.put(moving.0, moving.1, other);
+                assert_eq!(lamps_without_shadows(b), had != left);
+                assert_eq!((b.get(lamps.0, lamps.1), b.get(moving.0, moving.1)), (left, other));
+            }
+        }
+    }
+
+    #[test]
+    fn only_the_finest_fog_is_larger() {
+        let mut block = vec![0u8; BLOCK_SIZE];
+        let b = Block(block.as_mut_ptr());
+        // SAFETY: a block of this test's.
+        unsafe {
+            for (level, large) in [(0.0, 0.0), (2.0, 0.0), (3.0, 1.0)] {
+                b.put(0x5E4, Kind::I32, level);
+                b.put(0x5E8, Kind::Bool, 0.0);
+                assert_eq!(finest_fog(b), large != 0.0);
+                assert!(!finest_fog(b));
+                assert_eq!((b.get(0x5E4, Kind::I32), b.get(0x5E8, Kind::Bool)), (level, large));
+            }
+        }
+    }
+
+    #[test]
     fn the_engines_settings_get_the_players_and_keep_the_rest() {
         let mut block = vec![0u8; BLOCK_SIZE];
         let b = Block(block.as_mut_ptr());
@@ -1243,8 +1326,8 @@ mod tests {
         }
         let maybe = |s: Option<&str>| s.map_or("null".into(), text);
         let there = |d: &&Setting| !d.ini_only() && (matches!(d.target, Target::Reflex | Target::FrameGeneration | Target::FrameGenerator) || !idle(d));
-        let lines: Vec<String> = SETTINGS
-            .iter()
+        // (Native 2.0's is written the same way, with `VIbe_NATIVE_2=1`.)
+        let lines: Vec<String> = all()
             .filter(there)
             .map(|d| {
                 let choices: Vec<_> = d.choices.iter().map(|c| format!("[{}, {}]", text(c.text), c.value)).collect();

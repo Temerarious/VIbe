@@ -46,8 +46,10 @@ pub(super) const TABS: [Tab; 5] = [
                 title: "Detail",
                 keys: &[
                     ("texture_detail", "Texture quality"),
+                    ("texture_sharpness", "Texture sharpness"),
                     ("sun_shadow_sharpness", "Sun shadow sharpness"),
                     ("full_reflections", "Full-detail reflections"),
+                    ("bounced_light_detail", "Bounced light detail"),
                     ("draw_scale", "Draw distance"),
                     ("crowd_density", "Pedestrian density"),
                     ("traffic_density", "Traffic density"),
@@ -62,6 +64,11 @@ pub(super) const TABS: [Tab; 5] = [
                     ("aim_vignette", "Aim and speed vignette"),
                     ("dark_edges", "Dark screen edges"),
                     ("heat_haze", "Heat haze"),
+                    // (Only Native 2.0 has these.)
+                    ("distance_blur", "Distance blur"),
+                    ("bloom", "Bloom"),
+                    ("colour_grading", "Colour grading"),
+                    ("mirage", "Mirages"),
                 ],
             },
         ],
@@ -76,6 +83,7 @@ pub(super) const TABS: [Tab; 5] = [
                     ("resolution", "Resolution"),
                     ("output_size", "Output size"),
                     ("frame_rate", "Frame rate limit"),
+                    ("menu_120_fps", "Menus at 120 FPS"),
                     ("live_vsync", "V-Sync"),
                 ],
             },
@@ -89,6 +97,7 @@ pub(super) const TABS: [Tab; 5] = [
             Group {
                 title: "Camera",
                 keys: &[
+                    ("field_of_view", "Field of view"),
                     ("first_person", "First-person view"),
                     ("first_person_fov", "First-person field of view"),
                 ],
@@ -252,6 +261,8 @@ pub(super) const TABS: [Tab; 5] = [
                     ("volumetrics_quality", "Fog and light shafts"),
                     ("lighting_quality", "Lighting"),
                     ("volumetrics_lighting_quality", "Fog lighting"),
+                    // (Only Native 2.0 has it.)
+                    ("volumetrics_raymarch_quality", "Fog detail"),
                     ("volumetrics_raymarch_resolution_unclamped", "Uncapped fog resolution"),
                     ("alpha_transmission", "Light through thin surfaces"),
                     ("subsurface_scatter_quality", "Light under the skin"),
@@ -430,7 +441,7 @@ pub(super) fn capital(word: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use VIbe_game::settings::SETTINGS;
+    use VIbe_game::settings::{SECOND, SETTINGS};
     use VIbe_input::mnk;
 
     #[test]
@@ -442,12 +453,12 @@ mod tests {
                 assert!(seen.insert(key), "{key} stands there twice");
                 assert!(name.is_empty() || names.insert(name), "{name} is on {} twice", tab.name);
                 assert!(name.chars().count() <= 34, "{name}");
-                let option = SETTINGS.iter().any(|s| s.key == key);
+                let option = SETTINGS.iter().chain(SECOND).any(|s| s.key == key);
                 assert_eq!(option, page != 2 && page != KEYS, "{key}");
                 assert!(option || super::super::controls::has(key) || mnk::CONTROLS.iter().any(|c| c.key == key) || key == "ResetDefaults", "{key}");
             }
         }
-        for key in mnk::CONTROLS.iter().map(|c| c.key).chain(SETTINGS.iter().filter(|s| !s.ini_only()).map(|s| s.key)) {
+        for key in mnk::CONTROLS.iter().map(|c| c.key).chain(SETTINGS.iter().chain(SECOND).filter(|s| !s.ini_only()).map(|s| s.key)) {
             let elsewhere = ["neural_rendering", "neural_rendering_scale"].contains(&key);
             assert!(seen.contains(key) != elsewhere, "{key}");
         }
@@ -457,7 +468,7 @@ mod tests {
 
     #[test]
     fn every_choice_is_reached_and_more_is_to_the_right() {
-        for of in SETTINGS {
+        for of in SETTINGS.iter().chain(SECOND) {
             let mut order = order(of);
             order.sort_unstable();
             assert_eq!(order, (0..of.choices.len()).collect::<Vec<_>>(), "{}", of.key);

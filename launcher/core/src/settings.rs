@@ -30,9 +30,11 @@ pub struct Def {
 /// `the_launchers_list_has_what_does_something`: only options that work there.
 pub fn of() -> &'static [Def] {
     static NATIVE: OnceLock<Vec<Def>> = OnceLock::new();
+    static NATIVE_2: OnceLock<Vec<Def>> = OnceLock::new();
     static TRANSLATION: OnceLock<Vec<Def>> = OnceLock::new();
     let (all, text) = match crate::bases::method() {
         crate::bases::Method::Native => (&NATIVE, include_str!("bases/vibe-2.0-settings.json")),
+        crate::bases::Method::Native2 => (&NATIVE_2, include_str!("bases/native-2.0-settings.json")),
         crate::bases::Method::Translation => (&TRANSLATION, include_str!("bases/translation-settings.json")),
     };
     all.get_or_init(|| serde_json::from_str(text).expect("the list of the title's settings"))
@@ -162,6 +164,13 @@ fn read(data_dir: &Path) -> Result<String> {
     let path = path(data_dir);
     if path.exists() {
         return read_optional(&path);
+    }
+    // Native 2.0 begins with what the player has for Native.
+    if crate::bases::method() == crate::bases::Method::Native2 {
+        let native = data_dir.join("bases").join(crate::bases::BASE_ID).join(crate::title::id()).join("settings.ini");
+        if native.exists() {
+            return rewrite("", &parse(&read_optional(&native)?));
+        }
     }
     let earlier = read_optional(&data_dir.join(crate::title::id()).join("settings.ini"))?;
     rewrite("", &parse(&earlier))

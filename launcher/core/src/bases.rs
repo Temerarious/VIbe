@@ -17,6 +17,8 @@ use crate::{config::Config, local_base};
 
 pub const BASE_ID: &str = "vibe-2.0";
 pub const TRANSLATION_ID: &str = "translation";
+/// Native with the fixes that are on trial. It runs Native's program, with a pack of its own.
+pub const NATIVE_2_ID: &str = "native-2.0";
 
 /// How the title is drawn.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -24,6 +26,10 @@ pub enum Method {
     /// All its shaders are made into the PC's own beforehand, and a PC program
     /// draws with them (VIbe 2.0).
     Native,
+    /// The same with the fixes on trial (`VIbe_NATIVE_2=1`): a pack, a cache, saves,
+    /// settings and launch options of its own. The program, and with it the mods
+    /// and the controls, are Native's (`run_dir`).
+    Native2,
     /// Its graphics commands are translated while it runs, and its shaders as
     /// they come (VIbe 1.0's way). None of them comes with VIbe.
     Translation,
@@ -32,12 +38,17 @@ pub enum Method {
 impl Method {
     /// As `launch.translationBase` names it. Anything else is Native.
     pub fn named(id: &str) -> Self {
-        if id == TRANSLATION_ID { Self::Translation } else { Self::Native }
+        match id {
+            TRANSLATION_ID => Self::Translation,
+            NATIVE_2_ID => Self::Native2,
+            _ => Self::Native,
+        }
     }
 
     pub const fn id(self) -> &'static str {
         match self {
             Self::Native => BASE_ID,
+            Self::Native2 => NATIVE_2_ID,
             Self::Translation => TRANSLATION_ID,
         }
     }
@@ -45,26 +56,27 @@ impl Method {
 
 // (Each test has a choice of its own: they run side by side.)
 #[cfg(not(test))]
-static CHOSEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static CHOSEN: std::sync::Mutex<Method> = std::sync::Mutex::new(Method::Native);
 #[cfg(test)]
-thread_local!(static CHOSEN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) });
+thread_local!(static CHOSEN: std::cell::Cell<Method> = const { std::cell::Cell::new(Method::Native) });
 
 /// The method in use: the one of the config that was last read, saved or
 /// started. All folders and settings here are that one's.
 pub fn method() -> Method {
     #[cfg(not(test))]
-    let translation = CHOSEN.load(std::sync::atomic::Ordering::Relaxed);
+    return *CHOSEN.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     #[cfg(test)]
-    let translation = CHOSEN.get();
-    if translation { Method::Translation } else { Method::Native }
+    return CHOSEN.get();
 }
 
 pub fn choose(config: &Config) {
-    let translation = Method::named(&config.launch.translation_base) == Method::Translation;
+    let method = Method::named(&config.launch.translation_base);
     #[cfg(not(test))]
-    CHOSEN.store(translation, std::sync::atomic::Ordering::Relaxed);
+    {
+        *CHOSEN.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = method;
+    }
     #[cfg(test)]
-    CHOSEN.set(translation);
+    CHOSEN.set(method);
 }
 /// VIbe 1.0, as configs of earlier launchers call it.
 pub const EARLIER_ID: &str = "vibe";
@@ -93,6 +105,12 @@ pub fn settings() -> BaseSettings {
 /// Its folder in the app folder.
 pub fn program_dir(app: &Path) -> PathBuf {
     app.join("bases").join(method().id())
+}
+
+/// The folder of the program that runs the title: mods, their loaders and `bindings.ini` lie there too. Native 2.0 has
+/// Native's, so what is installed for one is there for both.
+pub fn run_dir(app: &Path) -> PathBuf {
+    if method() == Method::Native2 { app.join("bases").join(BASE_ID) } else { program_dir(app) }
 }
 
 /// Its folder in the cache folder.
@@ -169,6 +187,13 @@ mod tests {
         let translation = all();
         assert!(native.0 != translation.0 && native.1 != translation.1 && native.2 != translation.2 && native.3 != translation.3);
         assert!(translation.0.ends_with(TRANSLATION_ID));
+        config.launch.translation_base = NATIVE_2_ID.into();
+        choose(&config);
+        let second = all();
+        for other in [&native, &translation] {
+            assert!(second.0 != other.0 && second.1 != other.1 && second.2 != other.2);
+        }
+        assert!(second.0.ends_with(NATIVE_2_ID) && second.3 > native.3, "it has all of Native's options and more");
         config.launch.translation_base = "no such method".into();
         choose(&config);
         assert_eq!(all(), native);

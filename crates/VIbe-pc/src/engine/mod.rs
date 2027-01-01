@@ -34,6 +34,8 @@ mod rain_range;
 mod ranges;
 pub(crate) mod reflections;
 mod saved_patch;
+pub(crate) mod levels;
+pub mod second;
 mod small;
 pub mod sun_shadow;
 mod tables;
@@ -127,6 +129,10 @@ pub unsafe fn install(base: usize) -> Result<(), String> {
         sun_shadow::install(base)?;
         first_person::install(base, hooks)?;
         view_angle::install(base)?;
+        if VIbe_game::settings::second() {
+            second::install(base)?;
+            levels::install(base)?;
+        }
         at_speed::install(base);
         crowds::install(base, hooks)?;
         rain_range::install(base, hooks)?;

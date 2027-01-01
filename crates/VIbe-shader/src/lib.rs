@@ -177,6 +177,8 @@ pub const SWITCHES: &[&str] = &[
     "VIbe_MESH_EXACT",
     "VIbe_MESH_LS32",
     "VIbe_MESH_THREAD_BOUNDS",
+    // Native 2.0's rules (`emit/by_hash.rs`).
+    "VIbe_NATIVE_2",
     "VIbe_NEXTGEN_CODEGEN",
     "VIbe_NO_LIVE_QUADS",
     "VIbe_PACKED_SHIFTS",

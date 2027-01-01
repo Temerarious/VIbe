@@ -167,7 +167,7 @@ function requiredMessages() {
       if (key !== 'gameLanguage' || value === 'auto') required.add(label)
     }
   }
-  const settings = JSON.parse(read('../core/src/bases/vibe-2.0-settings.json'))
+  const settings = JSON.parse(read('../core/src/bases/native-2.0-settings.json'))
   for (const file of ['main', 'controls', 'ui', 'palette', 'backend-text', 'mods', 'shaderStats', 'storage', 'tools', 'station', 'mod-settings', 'oceanbridge']) {
     const root = ts.createSourceFile(file + '.ts', read('../src/' + file + '.ts'), ts.ScriptTarget.Latest, true)
     if (file === 'main') for (const label of titleChoiceLabels(root, settings)) required.add(label)

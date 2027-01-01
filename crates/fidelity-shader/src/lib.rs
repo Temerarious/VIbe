@@ -174,6 +174,8 @@ pub const SWITCHES: &[&str] = &[
     "VIbe_GRAPHICS_WORDS",
     "VIbe_LOOP_REPORT",
     "VIbe_MESH_EDGE_FLAGS",
+    // Native 2.0's rules (`emit/by_hash.rs`).
+    "VIbe_NATIVE_2",
     "VIbe_QUAD_BRANCHES",
     "VIbe_SHADER_LOOP_LIMIT",
     "VIbe_SHADER_OPT",

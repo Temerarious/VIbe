@@ -242,6 +242,10 @@ pub struct Config {
     /// (`from_earlier`). Nothing here reads them.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub base_launch: BTreeMap<String, Value>,
+    /// The launch options of the methods that are not in use, where they have their own: Native 2.0's by its id, and
+    /// those Native and Translation share by Native's. The page exchanges them when the method is changed.
+    #[serde(rename = "methodLaunch", skip_serializing_if = "BTreeMap::is_empty")]
+    pub method_launch: BTreeMap<String, LaunchOptions>,
 }
 
 impl Default for Config {
@@ -253,6 +257,7 @@ impl Default for Config {
             language: default_language(),
             profile: ActiveProfile::default(),
             base_launch: Default::default(),
+            method_launch: Default::default(),
         }
     }
 }
@@ -442,7 +447,7 @@ fn from_earlier(saved: &mut Value) -> bool {
     let Some(launch) = all.get("launch").filter(|launch| launch.is_object()).cloned() else { return false };
     let base = launch["translationBase"].as_str().map(str::trim).filter(|base| !base.is_empty());
     let base = base.unwrap_or(crate::bases::EARLIER_ID).to_owned();
-    if base == id || base == crate::bases::TRANSLATION_ID {
+    if [id, crate::bases::TRANSLATION_ID, crate::bases::NATIVE_2_ID].contains(&base.as_str()) {
         return false;
     }
     let kept = all.entry("base_launch").or_insert_with(|| Value::Object(Default::default()));

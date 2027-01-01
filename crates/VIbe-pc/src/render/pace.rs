@@ -105,7 +105,11 @@ impl Pace {
             let mut c = self.clock();
             let now = Instant::now();
             // (The player may have changed it.)
-            let every = length(c.asked, (self.cap)());
+            let every = match length(c.asked, (self.cap)()) {
+                // (Native 2.0: a menu over a game that stands still.)
+                every if crate::engine::levels::in_menu() => every.min(Duration::from_secs(1) / crate::engine::levels::MENU_RATE),
+                every => every,
+            };
             if every != c.every {
                 c.set(every, now);
             }

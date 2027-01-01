@@ -342,11 +342,22 @@ fn translation_work(job: &Job) -> Result<()> {
     if files.is_empty() { Err("There is no such program in this copy.".to_owned()) } else { Ok(()) }
 }
 
-/// Itself again for `what`, with the renderer's settings and none that happen to be set here.
+/// Makes the programs with Native 2.0's rules. The launcher sets it, so it goes on to where they are made.
+const SECOND: &str = "VIbe_NATIVE_2";
+
+/// Itself again for `what`, with the renderer's settings and none that happen to be set here but [`SECOND`].
 fn again(what: &str, job: &Job) -> Result<Command> {
+    again_as(what, job, std::env::var_os(SECOND).is_some_and(|value| value == "1"))
+}
+
+fn again_as(what: &str, job: &Job, second: bool) -> Result<Command> {
     let mut command = Command::new(std::env::current_exe().map_err(|e| e.to_string())?);
     for (name, _) in std::env::vars_os().filter(|(name, _)| name.to_string_lossy().starts_with("VIbe_")) {
         command.env_remove(name);
+    }
+    // (The Translation method has none of these rules.)
+    if second && what == "work" {
+        command.env(SECOND, "1");
     }
     command.envs(SETTINGS).arg(what).arg(&job.game).arg(&job.pack).arg("--threads").arg(job.threads.to_string());
     if let Some(cache) = &job.cache {
@@ -491,4 +502,20 @@ fn work(job: &Job) -> Result<()> {
     }
     println!();
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn native_2_is_told_to_those_who_make_its_programs() {
+        let job = Job::of(&["game".to_owned(), "render.pack".to_owned()]).unwrap();
+        let told = |what: &str, second: bool| {
+            let command = again_as(what, &job, second).unwrap();
+            command.get_envs().any(|(name, value)| name == SECOND && value.is_some_and(|value| value == "1"))
+        };
+        assert!(told("work", true));
+        assert!(!told("work", false) && !told("translation-work", true));
+    }
 }

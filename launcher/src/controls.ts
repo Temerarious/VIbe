@@ -368,6 +368,11 @@ export const graphicsTabFields: string[] = [
   'gamma',
   'first_person',
   'first_person_fov',
+  // (Native 2.0's. A page leaves out what the method in use does not have.)
+  'field_of_view',
+  'texture_sharpness',
+  'bounced_light_detail',
+  'menu_120_fps',
   'perfOverlay',
   'panel_scale',
   'panel_side',
@@ -384,6 +389,11 @@ export const postfxFields: string[] = [
   'aim_vignette',
   'dark_edges',
   'heat_haze',
+  // Native 2.0's.
+  'distance_blur',
+  'bloom',
+  'colour_grading',
+  'mirage',
 ]
 
 /** World detail & population: lower to cut CPU load in the city (applied live). */
@@ -445,6 +455,14 @@ export const friendlyDescriptions: Record<string, string> = {
   taa: 'Smooths jagged edges over several frames.',
   motion_blur_limit: 'Limits how far moving objects blur.',
   motion_blur_scale: 'Adjusts the strength of motion blur.',
+  field_of_view: 'Widens or narrows the view. Cutscenes stay as they are.',
+  texture_sharpness: 'Lower values look sharper but can shimmer. The game uses -1.',
+  distance_blur: 'How strongly haze blurs distant places.',
+  bloom: 'How strongly bright places glow.',
+  colour_grading: 'Tints the picture by time of day, weather and place.',
+  mirage: 'Distant hot roads mirror like water.',
+  bounced_light_detail: 'Higher levels calm flicker in indirect light and cost more.',
+  menu_120_fps: 'The pause menu and map run at up to 120 FPS.',
 }
 
 export interface SegmentedOption {

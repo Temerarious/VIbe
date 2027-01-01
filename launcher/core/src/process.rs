@@ -155,13 +155,14 @@ fn prepare_command(config: &Config, root: &Path) -> Result<Command> {
         local_base::ready(&dir, &paths.game_dir),
         "VIbe is not set up yet. Click Set up. It takes about ten minutes, once."
     );
-    let exe = dir.join(local_base::PROGRAM);
+    let run = bases::run_dir(root);
+    let exe = run.join(local_base::PROGRAM);
     if let Some(reason) = crate::cpu::incompatibility(&exe) {
         anyhow::bail!(reason);
     }
     let mut child = command(&exe);
     child
-        .current_dir(&dir)
+        .current_dir(&run)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
@@ -710,6 +711,7 @@ impl Runner {
             config.launch.dlss_preset = DEFAULT.into();
         }
         let dir = bases::program_dir(&root);
+        let exe = bases::run_dir(&root).join(local_base::PROGRAM);
         let (mut copied, mut truekeys) = (0, false);
         let work = if kind == Kind::Shaders {
             Work::Setup(local_base::setup(&config, &root, &dir, &bases::cache_dir(&config.paths.cache_dir))?, dir.clone())
@@ -753,7 +755,7 @@ impl Runner {
             output.note(format!(
                 "{} • {}",
                 kind.label(),
-                dir.join(local_base::PROGRAM).display()
+                exe.display()
             ));
             if copied > 0 {
                 output.note(format!("Copied {copied} of your earlier saves. The originals stay as they are."));

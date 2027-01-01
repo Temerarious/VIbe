@@ -72,6 +72,8 @@ pub enum Target {
     /// One of the title's screen effects ([`ScreenEffect`]): 0 left out, 1 kept (the
     /// title's own look).
     ScreenEffect(ScreenEffect),
+    /// What only Native 2.0 changes ([`SECOND`]).
+    Look(Look),
     /// A size, two u32 fields of the title's settings block: the width at
     /// `width_at`, the height at `height_at`. Its choices' values are
     /// [`size`]'s.
@@ -123,6 +125,9 @@ impl Target {
             Target::FirstPersonFov => Some("game"),
             // (The blur of what is out of focus flickers with programs made from source: `ScreenEffect::by_default`.)
             Target::ScreenEffect(effect) => Some(if effect.by_default() { "on" } else { "off" }),
+            Target::Look(Look::ColourGrading | Look::Mirage | Look::FastMenus) => Some("on"),
+            Target::Look(Look::TextureBias | Look::BouncedLight) => Some("game"),
+            Target::Look(_) => Some("100%"),
             Target::DisplayMode => Some("borderless"),
             Target::WindowBuffers => Some("picture"),
             Target::VSync | Target::Hdr => Some("off"),
@@ -153,6 +158,7 @@ impl Target {
             | Target::FirstPerson
             | Target::FirstPersonFov
             | Target::ScreenEffect(_)
+            | Target::Look(_)
             | Target::DisplayMode
             | Target::WindowBuffers
             | Target::VSync
@@ -163,6 +169,27 @@ impl Target {
             | Target::PanelSide => false,
         }
     }
+}
+
+/// What only Native 2.0 changes of how the picture looks ([`Target::Look`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Look {
+    /// How much of the world the gameplay cameras show, times the title's.
+    FieldOfView,
+    /// The blur of what is far away, times the title's: the air spreads the light.
+    DistanceBlur,
+    /// The glow of bright places, times the title's.
+    Bloom,
+    /// The colours that the time of day, the weather and the place give the picture: 0 none, 1 the title's.
+    ColourGrading,
+    /// What goes on top of a surface's mip level, in levels, besides what an upscaler needs.
+    TextureBias,
+    /// Hot ground that mirrors like water: 0 none, 1 the title's.
+    Mirage,
+    /// Menus over a game that stands still at 120 frames a second: 0 at the game's rate.
+    FastMenus,
+    /// How many pixels lie between the places where bounced light is gathered.
+    BouncedLight,
 }
 
 /// One of the title's screen effects the layer can leave out ([`Target::ScreenEffect`]).
@@ -439,6 +466,88 @@ const fn untested(
 ) -> Setting {
     Setting { key, page: Page::Untested, label, about, target: field(at, kind), choices, when, env: None }
 }
+
+/// Whether this is Native 2.0, which is Native with what is tried out: `VIbe_NATIVE_2=1`, as the launcher says it. The same for as long as
+/// the program runs.
+pub fn second() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| VIbe_core::switch::on("VIbe_NATIVE_2"))
+}
+
+/// The options there are: [`SETTINGS`], and in Native 2.0 its own ([`SECOND`]) after them. Native's file and menu know nothing of those.
+pub fn all() -> impl Iterator<Item = &'static Setting> + Clone {
+    SETTINGS.iter().chain(if second() { SECOND } else { &[] })
+}
+
+const TIMES: &[Choice] = &[c("0%", 0.0), c("25%", 0.25), c("50%", 0.5), c("75%", 0.75), c("100%", 1.0), c("125%", 1.25), c("150%", 1.5), c("200%", 2.0)];
+
+const fn look(key: &'static str, label: &'static str, about: &'static str, what: Look, choices: &'static [Choice], env: &'static str) -> Setting {
+    Setting { key, page: Page::Picture, label, about, target: Target::Look(what), choices, when: When::Now, env: Some(env) }
+}
+
+/// What Native 2.0 has besides.
+pub const SECOND: &[Setting] = &[
+    look(
+        "field_of_view",
+        "Field of view",
+        "How much the game's own cameras show, compared with the original. Aiming and scopes widen with it. Cutscenes keep their view.",
+        Look::FieldOfView,
+        &[
+            c("80%", 0.8),
+            c("90%", 0.9),
+            c("100%", 1.0),
+            c("105%", 1.05),
+            c("110%", 1.1),
+            c("115%", 1.15),
+            c("120%", 1.2),
+            c("125%", 1.25),
+            c("130%", 1.3),
+            c("140%", 1.4),
+            c("150%", 1.5),
+        ],
+        "VIbe_FIELD_OF_VIEW",
+    ),
+    look(
+        "distance_blur",
+        "Distance blur",
+        "How strongly haze blurs what is far away. 0%: not at all. Fog keeps its colour and thickness.",
+        Look::DistanceBlur,
+        TIMES,
+        "VIbe_DISTANCE_BLUR",
+    ),
+    look("bloom", "Bloom", "How strongly bright places glow. 0%: not at all.", Look::Bloom, TIMES, "VIbe_BLOOM"),
+    look(
+        "colour_grading",
+        "Colour grading",
+        "Off: the time of day, the weather and the place do not tint the picture.",
+        Look::ColourGrading,
+        SWITCH,
+        "VIbe_COLOUR_GRADING",
+    ),
+    Setting {
+        key: "texture_sharpness",
+        page: Page::Picture,
+        label: "Texture sharpness",
+        about: "0: as sharp as the picture can show without shimmer. Below 0: sharper, and fine patterns may shimmer. Above 0: softer. The game's own is -1.",
+        target: Target::Look(Look::TextureBias),
+        choices: &[c("-1", -1.0), c("-0.75", -0.75), c("-0.5", -0.5), c("-0.25", -0.25), c("0", 0.0), c("0.25", 0.25), c("0.5", 0.5)],
+        when: When::Start("the title asks for it when it makes its upscaler"),
+        env: Some("VIbe_TEXTURE_SHARPNESS"),
+    },
+    untested("volumetrics_raymarch_quality", "Fog detail", "How finely fog and light shafts are worked out. Ultra has shorter steps and a larger picture of them than high.", 0x5e4, Kind::I32, QUALITY, When::Reset),
+    look("mirage", "Mirages", "Off: hot roads far away do not mirror like water. Puddles stay.", Look::Mirage, SWITCH, "VIbe_MIRAGE"),
+    look("menu_120_fps", "Menus at 120 FPS", "The pause menu and the map run at up to 120 frames a second, whatever the frame rate limit is.", Look::FastMenus, SWITCH, "VIbe_MENU_120_FPS"),
+    Setting {
+        key: "bounced_light_detail",
+        page: Page::Picture,
+        label: "Bounced light detail",
+        about: "How finely bounced light is gathered. High and ultra calm flicker on small shapes far away and cost more. Pictures too large for a level get the next one that fits.",
+        target: Target::Look(Look::BouncedLight),
+        choices: &[c("medium", 32.0), c("high", 16.0), c("ultra", 8.0)],
+        when: When::Reset,
+        env: Some("VIbe_BOUNCED_LIGHT_DETAIL"),
+    },
+];
 
 /// Every option: those of the file and the menu in their order there, and
 /// the one given at the launch alone. Left out of the

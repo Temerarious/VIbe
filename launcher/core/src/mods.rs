@@ -153,7 +153,7 @@ pub(crate) fn check_dir(dir: &Path) -> Result<bool> {
 
 /// The folder VIbe's programs are in: mods and loaders go there.
 pub(crate) fn runner(config: &Config) -> Result<PathBuf> {
-    let dir = crate::bases::program_dir(&crate::bases::app_dir(config)?);
+    let dir = crate::bases::run_dir(&crate::bases::app_dir(config)?);
     ensure!(
         check_dir(&dir)? && crate::local_base::available(&dir),
         "VIbe's own programs are missing. Run the VIbe setup again."
@@ -208,7 +208,7 @@ pub fn validate_extra_dir(config: &Config, path: &Path) -> Result<PathBuf> {
     let app = Some(paths.app_dir.as_path()).filter(|p| p.is_absolute());
     // The folder of 2.0's mods, or the one of an earlier VIbe 1.0.
     let is_default = app.is_some_and(|app| {
-        [crate::bases::program_dir(app).join("mods"), app.join("mods")].iter().any(|default| {
+        [crate::bases::run_dir(app).join("mods"), app.join("mods")].iter().any(|default| {
             check_dir(default).is_ok_and(|exists| exists)
                 && default.canonicalize().is_ok_and(|p| p == resolved)
         })

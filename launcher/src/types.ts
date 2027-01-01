@@ -78,6 +78,8 @@ export interface Config {
   language: Language
   /** The profile the game starts as (Tools > Profiles); its data folder is paths.dataDir. */
   profile: { id: string; name: string }
+  /** Launch options of the methods not in use that have their own (`config.rs`). */
+  methodLaunch?: Record<string, LaunchOptions>
 }
 
 export interface Definition {

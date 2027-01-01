@@ -45,6 +45,11 @@ const CORE: &str = "D3D12/D3D12Core.dll";
 /// Says what the rest was made with and from. Written last.
 const MADE: &str = "made.json";
 
+/// Tells the programs that they are Native 2.0's: the fixes on trial are in.
+const SECOND: &str = "VIbe_NATIVE_2";
+/// Where the program finds its pack, if not beside itself.
+const OWN_PACK: &str = "VIbe_PC_RENDER_PACK";
+
 /// One thing setup does.
 pub struct Step {
     pub message: &'static str,
@@ -54,21 +59,29 @@ pub struct Step {
 /// The own programs of the method in use.
 pub fn programs() -> &'static [&'static str] {
     match bases::method() {
-        Method::Native => &PROGRAMS,
+        Method::Native | Method::Native2 => &PROGRAMS,
         Method::Translation => &TRANSLATION_PROGRAMS,
     }
 }
 
+/// The folder of the programs of the method in use, whose folder is `dir`. Native 2.0 runs Native's (`bases::run_dir`);
+/// only the pack is its own.
+fn home(dir: &Path) -> PathBuf {
+    if bases::method() == Method::Native2 { dir.with_file_name(bases::BASE_ID) } else { dir.to_owned() }
+}
+
 /// Whether the base's own programs are there.
 pub fn available(dir: &Path) -> bool {
-    programs().iter().all(|name| dir.join(name).is_file())
+    let home = home(dir);
+    programs().iter().all(|name| home.join(name).is_file())
 }
 
 /// The programs and the title as they are now: another build of either has to
 /// be set up again.
 fn sources(dir: &Path, game_dir: &Path) -> Option<String> {
     let title = config::title_exe(game_dir)?;
-    let files = programs().iter().map(|name| dir.join(name)).chain([title]).collect::<Vec<_>>();
+    let home = home(dir);
+    let files = programs().iter().map(|name| home.join(name)).chain([title]).collect::<Vec<_>>();
     let mut all = Vec::new();
     for file in &files {
         let meta = fs::metadata(file).ok()?;
@@ -79,17 +92,19 @@ fn sources(dir: &Path, game_dir: &Path) -> Option<String> {
 }
 
 /// The files that are there once all is made.
-fn made() -> [&'static str; 3] {
-    match bases::method() {
-        Method::Native => [PROGRAM, PACK, CORE],
-        Method::Translation => [PROGRAM, "shader-replace/made.txt", CORE],
-    }
+fn made(dir: &Path) -> [PathBuf; 3] {
+    let home = home(dir);
+    let shaders = match bases::method() {
+        Method::Native | Method::Native2 => PACK,
+        Method::Translation => "shader-replace/made.txt",
+    };
+    [home.join(PROGRAM), dir.join(shaders), home.join(CORE)]
 }
 
 /// Whether everything is made, and from what is there now.
 pub fn ready(dir: &Path, game_dir: &Path) -> bool {
     available(dir)
-        && made().iter().all(|name| dir.join(name).is_file())
+        && made(dir).iter().all(|file| file.is_file())
         && sources(dir, game_dir).is_some_and(|now| fs::read_to_string(dir.join(MADE)).is_ok_and(|then| then == now))
 }
 
@@ -98,7 +113,7 @@ pub fn ready(dir: &Path, game_dir: &Path) -> bool {
 pub fn setup(config: &Config, root: &Path, dir: &Path, cache: &Path) -> Result<Vec<Step>> {
     // (A launcher up to 2.0.1 that updates itself does not know the Translation method's files and leaves them out.)
     ensure!(
-        available(dir) || bases::method() == Method::Native,
+        available(dir) || bases::method() != Method::Translation,
         "The files of the Translation method are missing. Run VIbe-Setup.exe of this version once: your settings and saves stay."
     );
     ensure!(available(dir), "VIbe's own programs are missing. Run the VIbe setup again.");
@@ -111,7 +126,9 @@ pub fn setup(config: &Config, root: &Path, dir: &Path, cache: &Path) -> Result<V
         shared.iter().any(|package| package.id == "agility" && package.verified()),
         "VIbe needs the Direct3D 12 Agility SDK. Install it in Download manager -> Runtimes first."
     );
-    copy_folder_files(&root.join("D3D12"), &dir.join("D3D12"))?;
+    let home = home(dir);
+    copy_folder_files(&root.join("D3D12"), &home.join("D3D12"))?;
+    fs::create_dir_all(dir).with_context(|| format!("Creating {}", dir.display()))?;
     fs::create_dir_all(cache).context("Creating the shader cache directory")?;
     let _ = fs::remove_file(dir.join(MADE));
 
@@ -127,10 +144,14 @@ pub fn setup(config: &Config, root: &Path, dir: &Path, cache: &Path) -> Result<V
             Step { message: "Translating the other shaders from your copy of the game", command: others },
         ]);
     }
-    let mut program = tool(dir, MAKER);
-    program.arg("pc-program").arg(title).arg(dir.join(PROGRAM)).arg("VIbe-2.0");
-    let mut pack = tool(dir, PACKER);
+    let mut program = tool(&home, MAKER);
+    program.arg("pc-program").arg(title).arg(home.join(PROGRAM)).arg("VIbe-2.0");
+    let mut pack = tool(&home, PACKER);
     pack.arg("make").arg(game).arg(dir.join(PACK)).arg("--cache").arg(cache);
+    // (The program is the same one with the fixes and without: they are made while it starts.)
+    if bases::method() == Method::Native2 {
+        pack.env(SECOND, "1");
+    }
     Ok(vec![
         Step { message: "Making the program from your copy of the game", command: program },
         Step { message: "Making the shaders from your copy of the game", command: pack },
@@ -193,6 +214,10 @@ pub struct Runtimes {
 /// What VIbe 2.0 is told besides the settings: the console and the runtimes.
 pub fn play_env(config: &Config, saved: &settings::Values, runtimes: &Runtimes) -> Vec<(&'static str, OsString)> {
     let mut all: Vec<(&'static str, OsString)> = Vec::new();
+    if bases::method() == Method::Native2 {
+        all.push((SECOND, "1".into()));
+        all.push((OWN_PACK, bases::program_dir(&config.paths.app_dir).join(PACK).into()));
+    }
     if config.launch.console == "series-s" {
         all.push(("VIbe_CONSOLE", "series-s".into()));
         // That console's own size; without one it would take the screen's.
@@ -275,8 +300,9 @@ pub fn first_saves(profile: &Path) -> Result<usize> {
     let of = |id: &str| profile.join("bases").join(id).join(title_id());
     // The other method's are the newer ones for who comes from it.
     let places = match bases::method() {
-        Method::Native => [earlier, of(bases::TRANSLATION_ID)],
-        Method::Translation => [of(bases::BASE_ID), earlier],
+        Method::Native => vec![earlier, of(bases::TRANSLATION_ID)],
+        Method::Native2 => vec![of(bases::BASE_ID), of(bases::TRANSLATION_ID), earlier],
+        Method::Translation => vec![of(bases::BASE_ID), earlier],
     };
     let slots = |from: &PathBuf| story_slots(&from.join("saves")).0;
     let Some(from) = places.into_iter().find(|from| slots(from) > 0) else { return Ok(0) };
@@ -380,14 +406,46 @@ pub(crate) mod tests {
         assert!(!available(&dir));
         fs::create_dir_all(dir.join(SHADERS)).unwrap();
         fs::create_dir_all(dir.join("D3D12")).unwrap();
-        for name in TRANSLATION_PROGRAMS.iter().chain(&made()) {
-            fs::write(dir.join(name), name).unwrap();
+        for file in TRANSLATION_PROGRAMS.map(|name| dir.join(name)).iter().chain(&made(&dir)) {
+            fs::write(file, b"made").unwrap();
         }
         assert!(available(&dir) && !ready(&dir, &game));
         finish(&config, &dir).unwrap();
         assert!(ready(&dir, &game));
         unmake(&dir).unwrap();
         assert!(available(&dir) && !dir.join(PROGRAM).exists() && !dir.join(SHADERS).exists() && !ready(&dir, &game));
+    }
+
+    #[test]
+    fn native_2_runs_natives_program_with_a_pack_of_its_own() {
+        let temp = tempfile::tempdir().unwrap();
+        let (mut config, root, native) = installed(temp.path(), true);
+        let game = config.paths.game_dir.clone();
+        let before = fs::read(native.join(PACK)).unwrap();
+        config.launch.translation_base = bases::NATIVE_2_ID.into();
+        bases::choose(&config);
+        let dir = program_dir(&root);
+        assert!(dir != native && available(&dir) && !ready(&dir, &game));
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join(PACK), b"its own").unwrap();
+        finish(&config, &dir).unwrap();
+        assert!(ready(&dir, &game));
+        // Mods and controls are where the program is.
+        assert_eq!(bases::run_dir(&root), native);
+        let runtimes = Runtimes { dlss: PathBuf::new(), streamline: None, fsr: None, xess: None };
+        let told = || play_env(&config, &settings::Values::default(), &runtimes).iter().any(|(name, _)| *name == SECOND);
+        assert!(told());
+        let all = play_env(&config, &settings::Values::default(), &runtimes);
+        assert!(all.iter().any(|(name, value)| *name == OWN_PACK && Path::new(value) == dir.join(PACK)));
+        // An update of Native's programs is one of these too.
+        fs::write(native.join(LIBRARY), b"a newer build of it").unwrap();
+        assert!(!ready(&dir, &game));
+        unmake(&dir).unwrap();
+        assert!(!dir.join(PACK).exists() && available(&dir));
+        assert_eq!(fs::read(native.join(PACK)).unwrap(), before, "Native's stay");
+        assert!(native.join(PROGRAM).is_file() && native.join(CORE).is_file());
+        bases::choose(&Config::default());
+        assert!(!told());
     }
 
     #[test]
