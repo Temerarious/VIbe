@@ -24,6 +24,7 @@ These files were adapted from the projects named, all under the GPL-3.0-or-later
   and addon_records.rs, which name PengVIn and the others each fix comes from.
 - Vodka Continued: the choice of DLSS's model by the mode in upscaler/dlss.rs (skuzadev, Ibn_razzi), and workers that
   sleep at once on small processors in engine/jobs.rs and system/threads.rs (akswfwq, after an idea of lixonik's).
+- Darner (TrustNo1): engine/job_room.rs.
 
 ====================================================================================================
 anyhow 1.0.104   (MIT OR Apache-2.0)

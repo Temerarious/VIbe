@@ -547,6 +547,9 @@ pub(crate) fn line() -> Option<String> {
 extern "system" fn made(job: usize, record: usize, number: u32, index: u32, count: u32) {
     // SAFETY: the function this stands in for, with its arguments.
     unsafe { std::mem::transmute::<usize, extern "system" fn(usize, usize, u32, u32, u32)>(MADE.load(Acquire))(job, record, number, index, count) };
+    if index == 0 {
+        super::job_room::look();
+    }
     if let Some(s) = STATE.get() {
         // SAFETY: the engine's record; it puts the job into the ring after this.
         let (needs, half) = unsafe { (s.beside.is_some_and(|b| b.on() && b.needs(record)), halves::which(record)) };

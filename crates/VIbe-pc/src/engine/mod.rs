@@ -22,6 +22,7 @@ mod interior_bounds;
 mod beside;
 pub(crate) mod camera;
 pub(crate) mod halves;
+pub(crate) mod job_room;
 pub(crate) mod jobs;
 mod latency;
 mod loading_frame;
@@ -140,6 +141,7 @@ pub unsafe fn install(base: usize) -> Result<(), String> {
     instance_list::install(crate::title::BUILD, base);
     // (Guards against ends of the game: each compares its places first, and is left out where one of them differs.)
     event_pool::install(base);
+    job_room::install(base);
     vehicle_lod_distances::install(base);
     interior_bounds::install(base);
     addon_records::install(base);

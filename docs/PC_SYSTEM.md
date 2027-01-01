@@ -127,6 +127,7 @@ before anything is changed; where it is not so, the menu stays as it was and the
 | `threads` | eight recording threads instead of five |
 | `jobs` | workers look a moment longer for the next job before they sleep (below) |
 | `batches` | room for four times as many batches of jobs at once: when there is none left the engine stops itself, and on a busy PC batches last longer. `VIbe_JOBPOOL_SCALE=<0 to 64>` says how many times (0 or 1: as the engine has it) |
+| `job_room` | four times the places for jobs that are written down, and for those somebody waits for: when much was loaded at once all 448 were taken, by workers that waited for a place themselves, and the engine stopped itself. The log says how many are in use. `VIbe_PC_JOB_ROOM=0` leaves them as the engine has them |
 | `order` | the longest recording job goes first (below) |
 | `halves` | two threads record the lighting (below) |
 | `beside` | dispatches run beside the drawing, though there are eight recording threads (below) |

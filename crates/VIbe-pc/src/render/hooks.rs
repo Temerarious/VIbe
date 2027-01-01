@@ -1006,7 +1006,7 @@ impl State {
             tracing::info!("PC renderer: {}", self.turns.line());
             tracing::info!("PC renderer: {}", cuts::line(PASSED.iter().map(|p| p.name)));
         }
-        for line in [crate::system::line(), crate::system::others(), crate::engine::order::line(), crate::upscaler::line(), super::framegen::line(), super::reflex::line()].into_iter().flatten().chain(crate::engine::jobs::lines()) {
+        for line in [crate::system::line(), crate::system::others(), crate::engine::order::line(), crate::engine::job_room::line(), crate::upscaler::line(), super::framegen::line(), super::reflex::line()].into_iter().flatten().chain(crate::engine::jobs::lines()) {
             tracing::info!("{line}");
         }
         if let Some(line) = clock::report() {
