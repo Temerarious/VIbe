@@ -24,6 +24,7 @@ These files were adapted from the projects named, all under the GPL-3.0-or-later
   and addon_records.rs, which name PengVIn and the others each fix comes from.
 - Vodka Continued: the choice of DLSS's model by the mode in upscaler/dlss.rs (skuzadev, Ibn_razzi), and workers that
   sleep at once on small processors in engine/jobs.rs and system/threads.rs (akswfwq, after an idea of lixonik's).
+  Of the same: where the lighting's job is cut in two in engine/halves.rs, and its tests in halves_tests.rs (Sinkleberg).
 - Darner (TrustNo1, Avngr001): engine/job_room.rs, render/handed.rs, and the one buffer ray tracing structures are built in
   (render/rays.rs, structures.rs). Of the same: the light probes' loops in crates/VIbe-shader/src/emit/by_hash/code.rs and
   tests/light_probes.rs (Avngr001).

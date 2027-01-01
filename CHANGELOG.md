@@ -7,6 +7,7 @@
 - Native: four times the places for the game's jobs, which ran out when much was loaded at once and ended the game (`VIbe_PC_JOB_ROOM=0`).
 - Native: everything that is built for ray tracing on the graphics queue shares one work buffer, which takes less of the graphics card's memory.
 - Native: the program that places the light probes is far smaller, which AMD's cards need (3 ms a frame were measured on an RX 6600 by the project it comes from). For this the graphics programs are made once more after the update.
+- Native: the lighting recorded by two threads is cut at an earlier place, which mends its dark shadows. Still off, as it was no faster where it was measured (`VIbe_PC_JOB_HALVES=1`, or `turns` to compare).
 
 ## VIbe 3.0.5
 

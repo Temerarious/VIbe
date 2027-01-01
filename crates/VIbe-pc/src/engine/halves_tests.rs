@@ -1,6 +1,6 @@
 //! A program of ours with the job's calls where the engine has them, whose steps only say that they were there.
 use std::cell::RefCell;
-use std::sync::{Mutex, OnceLock, PoisonError, mpsc};
+use std::sync::{Mutex, OnceLock, PoisonError};
 
 use windows::Win32::System::Memory::{MEM_COMMIT, MEM_RESERVE, PAGE_EXECUTE_READWRITE, VirtualAlloc};
 
@@ -20,6 +20,17 @@ struct Record {
 /// A step the job does in any case, in front of the cut and behind it.
 const SAYS: usize = 0x36_9A50;
 const SAID: [usize; 2] = [0x15B_4B21, 0x15B_64FA];
+/// A conditional flag write, a shared update, the next bind of table 4 and the steps around the former handoff.
+const FLAG: (usize, usize) = (0x15B_4E8A, 0xFE_46E0);
+const TABLE: (usize, usize) = (0x15B_5787, 0x52D_22E0);
+const UPDATE: (usize, usize) = (0x15B_5532, 0x25E_83D0);
+const LIGHTS: (usize, usize) = (0x15B_57E3, 0x16C_8250);
+const HISTORY: (usize, usize) = (0x15B_57F2, 0x35D_89F0);
+const LATER: (usize, usize) = (0x15B_62DC, 0x357_1AA0);
+const ASKS: (usize, usize) = (0x15B_64FF, 0x142_80C0);
+const TAIL: [(usize, usize); 7] = [FLAG, UPDATE, TABLE, LIGHTS, HISTORY, LATER, ASKS];
+/// The first call in the common epilogue.
+const RESTORE: usize = 0x202_D380;
 /// The job's code.
 const CODE: usize = 0x15B_4AB0;
 
@@ -27,8 +38,6 @@ thread_local! {
     static LOG: RefCell<Vec<usize>> = const { RefCell::new(Vec::new()) };
     static QUEUE: RefCell<Vec<Record>> = const { RefCell::new(Vec::new()) };
 }
-/// Whether the first half has counted, for the test in which the second waits for it.
-static HAS: AtomicU32 = AtomicU32::new(0);
 
 extern "system" fn log(step: usize) {
     LOG.with_borrow_mut(|l| l.push(step));
@@ -44,19 +53,6 @@ extern "system" fn given_numbers(a: f64, b: f64, c: f64, d: f64) {
     log(STEPS[3].1);
 }
 
-extern "system" fn counts() {
-    if HAS.load(Acquire) == 1 {
-        std::thread::sleep(Duration::from_millis(30));
-        HAS.store(2, Release);
-    }
-    log(STEPS[COUNTED - 1].1);
-}
-
-extern "system" fn asked() {
-    assert_ne!(HAS.load(Acquire), 1, "the second half came to what it asks before the first had counted");
-    log(ASKS.1);
-}
-
 extern "system" fn queue(phase: usize, kind: u32, job: usize, number: u32, viewless: u8) {
     assert_eq!((kind, viewless), (1, 0));
     QUEUE.with_borrow_mut(|q| q.push(Record { view: 0, job, phase, number, kind }));
@@ -67,7 +63,7 @@ fn program() -> usize {
     static AT: OnceLock<usize> = OnceLock::new();
     *AT.get_or_init(|| {
         // SAFETY: room of our own; every piece of it is there before something is written into it.
-        let base = unsafe { VirtualAlloc(None, 0x500_0000, MEM_RESERVE, PAGE_EXECUTE_READWRITE) } as usize;
+        let base = unsafe { VirtualAlloc(None, 0x530_0000, MEM_RESERVE, PAGE_EXECUTE_READWRITE) } as usize;
         assert_ne!(base, 0);
         let write = |rva: usize, bytes: &[u8]| unsafe {
             assert!(!VirtualAlloc(Some((base + rva) as *const _), bytes.len(), MEM_COMMIT, PAGE_EXECUTE_READWRITE).is_null());
@@ -80,22 +76,27 @@ fn program() -> usize {
             write(rva, &[&[0xB9][..], &(rva as u32).to_le_bytes()].concat());
             leads(rva + 5, log as *const () as usize);
         };
-        for step in STEPS {
+        for step in STEPS.into_iter().chain(TAIL) {
             says(step.1);
         }
         says(SAYS);
+        says(RESTORE);
         leads(STEPS[2].1, given as *const () as usize);
         leads(STEPS[3].1, given_numbers as *const () as usize);
-        leads(STEPS[COUNTED - 1].1, counts as *const () as usize);
-        leads(ASKS.1, asked as *const () as usize);
         leads(QUEUES.1, queue as *const () as usize);
-        // The job: nothing but its calls, with the stack as the engine's has it.
+        // Our job saves its phase above the shadow space. Phase zero skips the two conditional updates.
         let away = |from: usize, to: usize| (to as i32 - (from as i32 + 5)).to_le_bytes();
         write(JOB, &[&[0xE9][..], &away(JOB, CODE)].concat());
         write(CODE, &vec![0x90; ENDS - CODE]);
         write(CODE, &[0x48, 0x81, 0xEC, 0xA8, 0, 0, 0]);
-        write(ENDS, &[0x48, 0x81, 0xC4, 0xA8, 0, 0, 0, 0xC3]);
-        for (from, to) in STEPS.into_iter().chain(SAID.map(|at| (at, SAYS))).chain([ASKS]) {
+        write(CODE + 7, &[0x89, 0x4C, 0x24, 0x38]); // mov [rsp + 56], ecx
+        for at in [FLAG.0, UPDATE.0] {
+            // cmp dword ptr [rsp + 56], 0; je past the call
+            write(at - 7, &[0x83, 0x7C, 0x24, 0x38, 0, 0x74, 5]);
+        }
+        write(ENDS, &call((ENDS, RESTORE)));
+        write(ENDS + 5, &[0x48, 0x81, 0xC4, 0xA8, 0, 0, 0, 0xC3]);
+        for (from, to) in STEPS.into_iter().chain(SAID.map(|at| (at, SAYS))).chain(TAIL) {
             write(from, &call((from, to)));
         }
         // mov rcx, 11; mov rdx, 12; mov r8, 13; mov r9, 14
@@ -131,7 +132,9 @@ fn record(r: &Record) -> Vec<usize> {
         std::mem::transmute::<usize, extern "system" fn(usize, u32)>(r.job)(r.phase, r.number);
     }
     ends();
-    LOG.take()
+    let mut log = LOG.take();
+    assert_eq!(log.pop(), Some(RESTORE));
+    log
 }
 
 /// One at a time: whether the job is queued in halves holds for all.
@@ -142,7 +145,7 @@ fn alone() -> std::sync::MutexGuard<'static, ()> {
 
 /// All of the steps, in the job's order.
 fn all() -> Vec<usize> {
-    let mut all: Vec<_> = STEPS.into_iter().chain(SAID.map(|at| (at, SAYS))).chain([ASKS]).collect();
+    let mut all: Vec<_> = STEPS.into_iter().chain(SAID.map(|at| (at, SAYS))).chain(TAIL).collect();
     all.sort_unstable();
     all.into_iter().map(|(_, step)| step).collect()
 }
@@ -150,10 +153,10 @@ fn all() -> Vec<usize> {
 #[test]
 fn the_calls_are_in_the_job_and_in_order() {
     assert!(STEPS.is_sorted_by_key(|s| s.0) && STEPS[0].0 > CODE);
-    assert!(STEPS[CUT].0 < ASKS.0 && ASKS.0 < ENDS);
-    assert_eq!(STEPS[COUNTED - 1], (0x15B_57F2, 0x35D_89F0));
+    assert_eq!(STEPS[CUT], (0x15B_4DC1, 0x4FC_6C00));
+    assert!(STEPS[CUT].0 < FLAG.0 && TAIL.is_sorted_by_key(|s| s.0) && ASKS.0 < ENDS);
     // As the disassembler has two of them.
-    assert_eq!((call(ASKS), call(QUEUES)), ([0xE8, 0xBC, 0x1B, 0xE7, 0xFF], [0xE8, 0xA3, 0x22, 0xFE, 0x02]));
+    assert_eq!((call(STEPS[CUT]), call(QUEUES)), ([0xE8, 0x3A, 0x1E, 0xA1, 0x03], [0xE8, 0xA3, 0x22, 0xFE, 0x02]));
 }
 
 #[test]
@@ -183,39 +186,69 @@ fn two_halves_do_what_the_whole_does() {
 }
 
 #[test]
-fn the_second_half_waits_until_the_first_has_counted() {
+fn changing_turns_does_not_relabel_queued_jobs() {
     let _alone = alone();
-    let jobs = frame(3, true);
-    HAS.store(1, Release);
-    WAITED[0].store(0, Relaxed);
-    let (goes, told) = mpsc::channel();
-    let (first, second) = std::thread::scope(|s| {
-        let second = s.spawn(|| {
-            goes.send(()).unwrap();
-            record(&jobs[1])
-        });
-        told.recv().unwrap();
-        std::thread::sleep(Duration::from_millis(10));
-        (record(&jobs[0]), second.join().unwrap())
-    });
-    assert_eq!(HAS.swap(0, AcqRel), 2);
-    assert_eq!((first.len(), second.len()), (CUT + 1, 4));
-    assert_eq!(WAITED[0].load(Relaxed), 1);
-    assert!(line().unwrap().contains("the second waited 1 times"), "and the log says so");
-    // The other way round nothing waits.
-    let jobs = frame(3, true);
-    record(&jobs[0]);
-    record(&jobs[1]);
-    assert_eq!(line().unwrap(), "the lighting in halves");
-    choose(false);
+    let jobs = frame(7, true);
+    assert_eq!(line(), Some("the lighting in halves"));
+    TURNS.store(true, Relaxed);
+    stretch_ends();
     assert_eq!(line(), None);
+    let second = record(&jobs[1]);
+    let first = record(&jobs[0]);
+    assert_eq!([&first[..], &second[1..]].concat(), all());
+    stretch_ends();
+    TURNS.store(false, Relaxed);
+    assert_eq!(line(), Some("the lighting in halves"));
+    choose(false);
 }
 
-/// In halves the shadows are too dark: nobody has that who did not ask for it.
 #[test]
 fn the_lighting_stays_whole_unless_asked() {
-    for whole in [None, Some(""), Some("0"), Some(" 0 "), Some("yes")] {
+    for whole in [None, Some(""), Some("  "), Some("0"), Some(" 0 "), Some("yes"), Some("Turns")] {
         assert_eq!(Asked::of(whole), Asked::Whole, "{whole:?}");
     }
-    assert_eq!([Some("1"), Some("turns")].map(Asked::of), [Asked::Halves, Asked::Turns]);
+    assert_eq!([Some("1"), Some(" 1 "), Some("turns"), Some(" turns ")].map(Asked::of), [Asked::Halves, Asked::Halves, Asked::Turns, Asked::Turns]);
+}
+
+#[test]
+fn the_buffer_is_updated_once_and_the_light_bindings_stay_with_their_reader() {
+    let _alone = alone();
+    let jobs = frame(3, true);
+    let (first, second) = std::thread::scope(|scope| {
+        let other = scope.spawn(|| record(&jobs[1]));
+        (record(&jobs[0]), other.join().unwrap())
+    });
+    let tail = TAIL.map(|call| call.1);
+    let relevant = |log: &[usize]| log.iter().copied().filter(|step| tail.contains(step)).collect::<Vec<_>>();
+    assert_eq!(first.iter().chain(&second).filter(|&&step| step == UPDATE.1).count(), 1);
+    assert!(relevant(&first).is_empty());
+    assert_eq!(relevant(&second), tail);
+}
+
+#[test]
+fn skipping_optional_updates_still_binds_the_table_and_runs_both_epilogues() {
+    let _alone = alone();
+    let whole = record(&frame(0, false)[0]);
+    let jobs = frame(0, true);
+    let first = record(&jobs[0]);
+    let second = record(&jobs[1]);
+    assert!(!whole.contains(&FLAG.1) && !whole.contains(&UPDATE.1));
+    assert!(!first.contains(&STEPS[CUT].1));
+    assert_eq!(second[..3], [SAYS, STEPS[CUT].1, TABLE.1]);
+    assert_eq!([&first[..], &second[1..]].concat(), whole);
+}
+
+#[test]
+fn only_our_lighting_records_are_split() {
+    let _alone = alone();
+    let mut job = frame(4, false)[0];
+    for number in [0, 1, 4, u32::MAX] {
+        job.number = number;
+        assert_eq!(record(&job), all());
+    }
+    job.job = program() + CODE;
+    for number in [FIRST, SECOND] {
+        job.number = number;
+        assert_eq!(record(&job), all());
+    }
 }

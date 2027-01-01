@@ -24,8 +24,8 @@
 //! Whoever records a long job goes before the engine's other threads as long as it does ([`raise`]): the engine's workers stand above its recording
 //! threads, and pushed the lighting's off its processor twelve times a frame.
 //!
-//! The lighting comes in two halves ([`super::halves`]), of which the second waits for the first at one place: no thread takes it as long as the first
-//! one is in the ring. It counts as a kind of its own ([`SECOND`]).
+//! The lighting comes in two halves ([`super::halves`]). No thread takes the second as long as the first is in the ring.
+//! It counts as a kind of its own ([`SECOND`]).
 //!
 //! `VIbe_PC_JOB_ORDER=0` leaves the engine's order. What was measured is in the log either way.
 use std::cell::Cell;

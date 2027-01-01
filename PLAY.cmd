@@ -161,6 +161,8 @@ set "VIbe_DSTORAGE_CACHE_GB=15"
 rem (Only from CARD-TIMES.cmd: the card's own time for each program, in every third stretch of 300 frames.)
 if defined CARD_TIMES set "VIbe_PC_RENDER_TIMES=%CARD_TIMES%"
 if defined CARD_TIMES set "VIbe_PC_RENDER_TIMES_NAMED=60"
+rem (To try the lighting recorded by two threads: LIGHTING=1, or turns for both ways by turns of ten seconds. docs/PC_SYSTEM.md has more.)
+if defined LIGHTING set "VIbe_PC_JOB_HALVES=%LIGHTING%"
 rem With NVIDIA's files there DLSS is on. F10 has the rest: the resolution, DLSS on or off and its mode, frame generation, Reflex, the frame rate and more.
 if exist "%BIN%\dlss\nvngx_dlss.dll" set "VIbe_PC_DLSS=1"
 if exist "%BIN%\streamline\sl.interposer.dll" set "VIbe_PC_STREAMLINE=1"

@@ -182,23 +182,26 @@ frame's, which one was the last, and the longest ones.
 With the longest job first it is the lighting's job alone that says when a frame is recorded: in a drive through the busy scene it was the last one done in 97 of
 100 frames, 10.7 of 11.0 ms, and the next longest takes 6.3. So two threads record it (`engine/halves.rs`).
 
-The engine queues the job once; in place of that call ours queues it twice, and each record says which half it is. Both threads go through the engine's own
-function. The first leaves it about half way, at the cut. The second goes all the way, but leaves out the 82 steps in front of the cut that give the card
-work: they are in the first one's list. What the function says in front of the cut on top of them (states of textures, targets, what the shared tables
-show) both do, for it counts for the list it is said in. The card runs the lists in the frame's order, whoever recorded them, so what one step has it write
-the next still has it read.
+With the split enabled the engine queues two jobs, one right behind the other. Both threads go through the engine's own function and set up their own contexts.
+The first records the ten steps in front of the cut, which is at the start of pass 0x45 (+0x15B4DC1), and leaves there. The second skips those ten and records the
+rest. The card runs their lists in the jobs' order, whoever recorded them. Leaving at the cut is safe: what the function's end needs from its stack is there since its first lines.
 
-In the processor's memory a step in front of the cut counts lights that one behind it asks for, and three numbers go from behind the cut to the next frame's
-front. The second half waits at the step that asks until the first is past the one that counts, and all of them are right. It gets there some
-milliseconds later, so that is rare; the log says how often it waited, and how long.
+Until 3.0.5 the cut was at +0x15B62DC, behind 82 steps, and the second half waited for the number of lights. That wait put the processor's reads in order, but what the
+first half had bound stayed on the first thread's context. Three things were torn apart or done twice, and are on one thread now, in the engine's order:
 
-The two are kinds of their own for the order above ("lighting" and "lighting, second half"), and no thread takes the second as long as the first is in the
-ring.
+* the flag at +0x9DD8F64, which the call at +0x15B4E8A may change and the making of table 4 at +0x15B5787 may read;
+* the update at +0x15B5532, which counts a shared number on (+0x766B550) and writes it into a buffer: both threads could come there;
+* the count of the lights and what is bound with it (+0x15B57E3), which the dispatches behind +0x15B64FF need. The wait is gone with it.
 
-**The job is whole unless asked for** (24 Dec): in halves the shadows are far too dark, and why is not known (27 to 30 of 100 pixels of a view of the busy scene at noon
-under a tenth of white, 9 to 11 with the job whole). `VIbe_PC_JOB_HALVES=1` has it in halves, `turns` whole and in halves by turns of ten seconds (the switch is there to
-find the fault, until 31 January 2027). After a start with one of the two, a scene's `halves on|off` does the same in a world
-that stands still, where the pictures of both can be compared.
+The two are kinds of their own for the order above ("lighting" and "lighting, second half"), and no thread takes the second as long as the first is in the ring.
+
+**The job is whole unless asked for.** With the old cut 27 to 30 of 100 pixels of a view of the busy scene at noon were under a tenth of white, and 9 to 11 with the job
+whole. With this one the pictures are the same (31 Dec, one place under a bridge, the world stilled, at noon, in the evening and at night): 13.18 to 13.21 of 100 pixels at
+noon either way, and a picture in halves is no further from a whole one than two whole ones are from each other. It is no faster, though: in three stretches of each (RTX 3060,
+16 processors, 25 frames a second, the card being the limit) a frame took 39.8 ms whole and 40.4 in halves, and was recorded after 22.3 and 26.6 ms. Most of the work is
+behind the cut, and the second half began only some 11 ms after the frame's first job. `VIbe_PC_JOB_HALVES=1` has the job in halves, `turns` whole and in halves by turns of ten seconds. After a start with one of the two, a scene's
+`halves on|off` does the same in a world that stands still, where the pictures of both can be compared. The switch is there until 31 January 2027.
+The launcher and `PLAY.cmd` take away all `VIbe_` variables they did not set themselves. To try this, `set LIGHTING=turns` (or `1`) and start `PLAY.cmd`.
 
 ### Dispatches beside the drawing
 
