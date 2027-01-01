@@ -8,6 +8,9 @@
 //! So a worker looks on for a moment ([`Look`]) before it sleeps. It counts as awake meanwhile, so nobody wakes another one for what it will find.
 //! What follows is the engine's own again: it says that it sleeps, looks once more, and sleeps.
 //!
+//! With few processors ([`FEW`]) it does not: all of them are busy, and one that looks on keeps a thread with work from running. (That, and how the
+//! processors are counted, is adapted from Vodka Continued by akswfwq, 5fb7346d, after an idea of lixonik's; GPL-3.0-or-later.)
+//!
 //! `VIbe_PC_JOB_LOOK=<microseconds>[x<workers>]` says for how long, and how many of them at the same time; `0` leaves it as the engine has it. Several
 //! of these with commas between them take turns of [`TURN`] each, so that one run tells them apart. The log says what each of them did.
 use std::arch::x86_64::{_mm_pause, _rdtsc};
@@ -94,6 +97,13 @@ struct Look {
 
 const USUAL: Look = Look { micros: 30, at_once: ALL };
 const ALL: u32 = 64;
+/// With so many processors or fewer nobody looks on.
+const FEW: usize = 8;
+
+/// What holds if the variable does not say.
+fn usual(processors: usize) -> Look {
+    if processors <= FEW { Look { micros: 0, ..USUAL } } else { USUAL }
+}
 
 /// So many of them can take turns, and each has so long.
 const MOST: usize = 4;
@@ -400,13 +410,14 @@ unsafe extern "system" fn wake(event: usize) -> i32 {
 /// See [`super::install`].
 pub(super) unsafe fn install(base: usize) -> Result<(), String> {
     let asked = std::env::var("VIbe_PC_JOB_LOOK").ok();
+    let processors = crate::system::threads::processors();
     let looks = asked.as_deref().and_then(looks).unwrap_or_else(|| {
         if let Some(asked) = &asked {
             tracing::warn!("the engine: VIbe_PC_JOB_LOOK={asked} says nothing: microseconds[xworkers], up to {MOST} of them");
         }
-        vec![USUAL]
+        vec![usual(processors)]
     });
-    tracing::info!("the engine: its workers look on before they sleep: {looks:?}");
+    tracing::info!("the engine: its workers look on before they sleep: {looks:?} ({processors} processors)");
     let _ = STATE.set(State::new(base, looks));
     for (call, ours, engines) in [(&ASKS, next as *const () as usize, &TAKE), (&SLEEPS, sleep as *const () as usize, &SLEEP), (&WAKES, wake as *const () as usize, &WAKE)] {
         engines.store(base + call.to, Release);
@@ -475,6 +486,16 @@ mod tests {
         let counted = [const { std::cell::Cell::new(0) }; 3];
         let job = unsafe { look_on(state, look, pool, take, |what, n| counted[what as usize].set(counted[what as usize].get() + n)) };
         (job, counted.map(|n| n.get()))
+    }
+
+    #[test]
+    fn nobody_looks_on_with_few_processors() {
+        for processors in [1, 4, 6, FEW] {
+            assert_eq!(usual(processors), Look { micros: 0, at_once: ALL }, "{processors}");
+        }
+        for processors in [FEW + 1, 12, 16, 32] {
+            assert_eq!(usual(processors), USUAL, "{processors}");
+        }
     }
 
     #[test]

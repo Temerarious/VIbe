@@ -3,6 +3,7 @@
 ## VIbe 3.1.0
 
 - Native: DLSS takes NVIDIA's model K from Balanced up, and M for Performance and Ultra Performance. K is lighter on the card, and a little softer. A model chosen in the launcher still counts for every mode, and with the INT8 package it stays M (`VIbe_DLSS_PRESET=M` has it as before).
+- Native: with 8 processor threads or fewer the game's workers sleep at once when there is nothing to do, and leave the processor to those with work (`VIbe_PC_JOB_LOOK=30` has it as before).
 
 ## VIbe 3.0.5
 

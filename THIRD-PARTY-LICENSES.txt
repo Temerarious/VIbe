@@ -22,7 +22,8 @@ These files were adapted from the projects named, all under the GPL-3.0-or-later
 - VODKA v0.7.7: the rules of the cache of unpacked streams in system/warm.rs.
 - Suspect Native 3.1.1 (DKSus17/Suspect): engine/title_code.rs, event_pool.rs, vehicle_lod_distances.rs, interior_bounds.rs
   and addon_records.rs, which name PengVIn and the others each fix comes from.
-- Vodka Continued: the choice of DLSS's model by the mode in upscaler/dlss.rs (skuzadev, Ibn_razzi).
+- Vodka Continued: the choice of DLSS's model by the mode in upscaler/dlss.rs (skuzadev, Ibn_razzi), and workers that
+  sleep at once on small processors in engine/jobs.rs and system/threads.rs (akswfwq, after an idea of lixonik's).
 
 ====================================================================================================
 anyhow 1.0.104   (MIT OR Apache-2.0)

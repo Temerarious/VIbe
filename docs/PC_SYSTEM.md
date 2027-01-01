@@ -148,6 +148,9 @@ The engine cuts the work of a frame into some 5,000 jobs of about 20 microsecond
 once, and whoever has a new one wakes it. On a PC both together cost as much as such a job, and half of that is paid by the thread that has the job, often
 the one the frame waits for. So a worker looks on for 30 microseconds before it sleeps, and counts as awake meanwhile, so that nobody wakes another one for
 what it will find. In a drive through the busy scene 1,069 jobs a frame were found so, and the times asleep went from about 1,350 to 283.
+With 8 processors or fewer (counted are those the process may use) they sleep at once, as the engine has it: all of them are busy there, and a worker that
+looks on keeps a thread with work from running. (Vodka Continued measured 44.7 instead of 42.8 frames a second so, with 8 threads of a Ryzen 5 7500F. Here it
+is not measured.)
 `VIbe_PC_JOB_LOOK=<microseconds>[x<workers>]` says how long and how many at once, `0` leaves it as the engine has it; several with commas between them take
 turns of ten seconds, and the log tells them apart.
 

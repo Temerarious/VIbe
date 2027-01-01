@@ -101,6 +101,18 @@ unsafe extern "system" fn create(
     }
 }
 
+/// How many processors this process may run on. (`available_parallelism` does not see that somebody left it only some of them.)
+pub(crate) fn processors() -> usize {
+    let (mut process, mut system) = (0usize, 0usize);
+    // SAFETY: plain queries of our own process. (One mask cannot say it for several groups.)
+    let known = unsafe { GetActiveProcessorGroupCount() == 1 && GetProcessAffinityMask(GetCurrentProcess(), &mut process, &mut system) != 0 };
+    allowed(known.then_some(process), std::thread::available_parallelism().map_or(1, |n| n.get()))
+}
+
+fn allowed(mask: Option<usize>, all: usize) -> usize {
+    mask.filter(|&mask| mask != 0).map_or(all, |mask| mask.count_ones() as usize)
+}
+
 /// How high a thread may stand where there are few processors: the engine's many threads far above the rest would leave the driver's none.
 fn at_most(wish: i32, processors: usize) -> i32 {
     const FEW: usize = 12;
@@ -132,6 +144,15 @@ extern "system" fn place(thread: HANDLE, _wish: *const GROUP_AFFINITY, before: *
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn processors_are_those_the_process_may_use() {
+        assert_eq!(allowed(Some(0xff), 12), 8);
+        assert_eq!(allowed(Some(0b1010_1010), 16), 4);
+        assert_eq!(allowed(None, 96), 96, "several groups");
+        assert_eq!(allowed(Some(0), 6), 6);
+        assert!(processors() >= 1);
+    }
 
     fn control() -> u32 {
         let mut control = 0u32;

@@ -23,7 +23,7 @@ mod store;
 mod streamed;
 mod streams;
 mod tasks;
-mod threads;
+pub(crate) mod threads;
 mod title;
 mod user;
 mod warm;
