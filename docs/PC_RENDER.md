@@ -516,6 +516,10 @@ functions of both kinds of contexts), `shaders/rays.hlsl`.
 * **The engine's arena.** Structures that change each frame lie in one stretch the engine deals out itself; it gets a stretch of the same buffer.
 * **Structures of the game's files** are in the console's format. What we build comes from the geometry the file's record names, at the time the
   engine asks for the copy.
+* **What builds work in** (unpacked triangles, the builder's notes) is one buffer of 64 MiB for all recorders of the graphics queue: their lists run one
+  after the other, and each batch of builds waits for all before it. (Until 3.0.5 each recorder that had built kept one of its own, of 32 MiB or more.) A
+  recorder for a compute queue has its own. If a build needs more, a larger one takes its place, and the old one stays until every list that was given it was
+  sent or thrown away (`handed.rs`). The log's line on structures says how many there are, and how large.
 * **Packed geometry.** Triangles packed by the console's tool and positions of 8 bytes are unpacked on the card before the build
   (`triangles`, `corners` of `rays.hlsl`).
 * **Corners.** One program (reflections) also looks up where the corners of the triangle lie that a ray hit. Each structure of triangles has them

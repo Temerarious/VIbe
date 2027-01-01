@@ -61,12 +61,14 @@ impl Lists for AtOnce {
     }
     fn send(&self, open: Open, token: usize) {
         let allocator = self.open.lock().unwrap().remove(&open.number);
+        super::super::handed::over(open.name);
         listing::ran(open.name, 0);
         self.gpu.execute(&open.list);
         drop(allocator);
         self.ran.lock().unwrap().tokens.push(token);
     }
     fn waste(&self, open: Open) {
+        super::super::handed::lost(open.name);
         self.open.lock().unwrap().remove(&open.number);
         self.ran.lock().unwrap().wasted += 1;
     }

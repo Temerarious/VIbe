@@ -26,6 +26,7 @@ use windows::core::{Interface, w};
 
 use super::fast::Sum;
 use super::field::{ALIGN, Field};
+use super::handed::{self, Handed};
 use super::mapper::Mapper;
 use super::views::Mapped;
 use crate::d3d::err;
@@ -305,6 +306,18 @@ const CODE: [&[u8]; 4] = [
     include_bytes!("../../shaders/rays_instances.dxil"),
 ];
 
+/// Room for builds to work in, at first. A build that needs more gets it.
+const BENCH: u64 = 64 << 20;
+
+/// A buffer builds work in, of at least [`BENCH`] bytes. (One for the whole graphics queue: adapted from Darner by Avngr001, 4cc5eefa and ec2e9cd3,
+/// GPL-3.0-or-later.)
+#[derive(Clone)]
+pub(super) struct Bench {
+    pub(super) buffer: ID3D12Resource,
+    pub(super) va: u64,
+    pub(super) bytes: u64,
+}
+
 /// Since the start.
 #[derive(Default)]
 pub(crate) struct Counts {
@@ -318,6 +331,9 @@ pub(crate) struct Counts {
     pub(super) made_small: AtomicU64,
     pub(super) unpacked: AtomicU64,
     pub(super) triangles: AtomicU64,
+    /// The buffers builds work in (one for the graphics queue, and one of each recorder for a compute queue that has built), and their bytes. They stay.
+    pub(super) benches: AtomicU64,
+    pub(super) bench_bytes: AtomicU64,
     /// Sizes the engine asked for; memory it took and gave back; what there was none for.
     asked: AtomicU64,
     taken: AtomicU64,
@@ -345,6 +361,10 @@ pub(crate) struct Rays {
     taken: Mutex<HashMap<u64, Taken>>,
     /// The stretch the engine deals out by itself.
     dealt: Mutex<Vec<(u64, u64)>>,
+    /// What all builds on the graphics queue work in.
+    bench: Mutex<Option<Bench>>,
+    /// The lists that were given it and are still open.
+    at_bench: Mutex<Vec<(u64, Handed)>>,
     /// Sizes the driver has told before.
     prebuild: prebuild::Shared,
     pub(super) signature: ID3D12RootSignature,
@@ -358,7 +378,7 @@ pub(crate) struct Rays {
     /// Flags a structure is not brought up to date with, though it was built with them.
     not_again: u32,
     frame: AtomicU64,
-    old: Mutex<Vec<(u64, ID3D12Resource)>>,
+    old: Mutex<Vec<(u64, ID3D12Resource, Vec<Handed>)>>,
     /// What became of each structure, if somebody looks at them ([`super::listing::follows_rays`]): when, what, its address, and a number.
     past: Mutex<Vec<(u64, &'static str, u64, u64)>>,
     pub(super) counts: Counts,
@@ -502,6 +522,8 @@ impl Rays {
             placed: Mutex::default(),
             taken: Mutex::default(),
             dealt: Mutex::default(),
+            bench: Mutex::default(),
+            at_bench: Mutex::default(),
             prebuild: prebuild::Shared::new(!std::env::var("VIbe_PC_RT_SIZES").is_ok_and(|v| v.trim() == "0")),
             signature,
             programs,
@@ -793,9 +815,45 @@ impl Rays {
         self.taken().get(&address.wrapping_sub(self.structures.va))?.beside.map(|(place, _)| place)
     }
 
-    /// A buffer the lists recorded so far still use.
-    pub(super) fn no_longer(&self, buffer: ID3D12Resource) {
-        self.old.lock().unwrap_or_else(|e| e.into_inner()).push((self.frame.load(Relaxed), buffer));
+    /// The buffer builds on the graphics queue work in, with room for one that needs `bytes`, for the open list `list`. It is that list's until it
+    /// ends. The next one asks again: there may be a larger one.
+    pub(super) fn bench(&self, bytes: u64, list: u64) -> Result<Bench, String> {
+        let mut shared = self.bench.lock().unwrap_or_else(|e| e.into_inner());
+        let mut lists = self.at_bench.lock().unwrap_or_else(|e| e.into_inner());
+        let given = match shared.as_ref().filter(|b| bytes <= b.bytes) {
+            Some(there) => there.clone(),
+            None => {
+                let made = self.larger_bench(shared.clone(), bytes, lists.iter().map(|(_, l)| l.clone()).collect())?;
+                lists.clear();
+                *shared = Some(made.clone());
+                made
+            }
+        };
+        lists.retain(|(_, l)| l.is_open());
+        if !lists.iter().any(|&(n, _)| n == list) {
+            lists.push((list, handed::of(list)));
+        }
+        Ok(given)
+    }
+
+    /// One in the place of `old`, which goes when no list uses it any more. (`lists`: those that were given it and may still be open.)
+    pub(super) fn larger_bench(&self, old: Option<Bench>, bytes: u64, lists: Vec<Handed>) -> Result<Bench, String> {
+        let bytes = bytes.next_power_of_two().max(BENCH);
+        // SAFETY: a plain query.
+        let made = own_buffer(&self.device, bytes).map(|buffer| Bench { va: unsafe { buffer.GetGPUVirtualAddress() }, buffer, bytes })?;
+        self.counts.bench_bytes.fetch_add(bytes, Relaxed);
+        if let Some(old) = old {
+            self.counts.bench_bytes.fetch_sub(old.bytes, Relaxed);
+            self.no_longer(old.buffer, lists);
+        } else {
+            self.counts.benches.fetch_add(1, Relaxed);
+        }
+        Ok(made)
+    }
+
+    /// A buffer the lists sent so far still use, and `lists`, which may be sent much later.
+    fn no_longer(&self, buffer: ID3D12Resource, lists: Vec<Handed>) {
+        self.old.lock().unwrap_or_else(|e| e.into_inner()).push((self.frame.load(Relaxed), buffer, lists));
     }
 
     pub(super) fn frame(&self) {
@@ -803,7 +861,10 @@ impl Rays {
         self.structures.frame(now);
         self.pool.frame(now);
         self.settle(now);
-        self.old.lock().unwrap_or_else(|e| e.into_inner()).retain(|(since, _)| since + super::field::FRAMES > now);
+        let mut old = self.old.lock().unwrap_or_else(|e| e.into_inner());
+        // (The frames count from when the last list that has it was sent.)
+        old.iter_mut().filter(|(.., lists)| lists.iter().any(Handed::is_open)).for_each(|(since, ..)| *since = now);
+        old.retain(|(since, ..)| since + super::field::FRAMES > now);
     }
 
     /// The buffers programs look a hit's triangle up in, for files: what their names end in, and the bytes that are used.
@@ -840,7 +901,7 @@ impl Rays {
         format!(
             "structures: {} built ({} of the game's files, {} in place of an update), {} brought up to date, {} of instances ({} instances), {} made smaller; {} buffers unpacked, \
              {} triangles kept; {alive} there ({built} built), {} MiB in pieces of the engine's {} MiB, {} MiB in all with {} MiB of memory, triangles beside them {} of {} MiB; \
-             {} sizes asked, {} taken, {} given back, {} without memory; {held} instances kept in lists from before theirs was given back, {out} left out after",
+             {} sizes asked, {} taken, {} given back, {} without memory; {} buffers of {} MiB to build in; {held} instances kept in lists from before theirs was given back, {out} left out after",
             n(&c.built),
             n(&c.of_files),
             n(&c.anew),
@@ -859,7 +920,9 @@ impl Rays {
             n(&c.asked),
             n(&c.taken),
             n(&c.given_back),
-            n(&c.refused)
+            n(&c.refused),
+            n(&c.benches),
+            n(&c.bench_bytes) >> 20
         )
     }
 }
