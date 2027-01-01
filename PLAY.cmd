@@ -296,7 +296,7 @@ set "PICKED="
 if "%RAYS%"=="on" goto rrpreset
 echo.
 echo DLSS preset (NVIDIA's model that makes the picture):
-echo   a   automatic: K for DLAA (native), M for the other modes
+echo   a   automatic: K from Balanced up, M for Performance and Ultra Performance; with the INT8 package M below DLAA
 echo   j   k   l   m   always this one. J and K are the earlier ones, L and M the newer ones. L is made for the smallest pictures.
 for /l %%i in (1,1,20) do if not defined PICKED call :whichpreset %SR% "a j k l m"
 if defined PICKED set "SR=%PICKED%"

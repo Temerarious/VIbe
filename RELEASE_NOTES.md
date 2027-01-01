@@ -1,4 +1,4 @@
-# VIbe 3.0.5
+# VIbe 3.1.0
 
 An independent compatibility layer for Windows and Direct3D 12, with its launcher. It now runs a title in either of two ways.
 
@@ -11,6 +11,20 @@ An independent compatibility layer for Windows and Direct3D 12, with its launche
 - `SHA256SUMS.txt` has the checksums of both.
 
 The files are not signed, so Windows may show a warning. Every file is built on GitHub from the source of this tag.
+
+## What is new in 3.1.0
+
+This version is about speed and steadiness with the Native method. Only its parts were measured, not how much faster a game runs with all of it.
+
+- **DLSS:** from Balanced up VIbe now uses NVIDIA's model K, which is much lighter on the graphics card than M, and a little softer. On an RTX 3060 one picture of 2560x1440 took 2.3 ms instead of 7.6 ms. Performance and Ultra Performance keep M. If you chose a model in the launcher, that one still counts; choose **M** there for the picture of 3.0.5.
+- **Smaller processors:** with 8 threads or fewer, the game's idle workers sleep at once and leave the processor to those with work.
+- **Loading:** four times the places for the game's jobs, which could run out when much was loaded at once and end the game.
+- **Graphics memory:** ray tracing builds share one work buffer instead of one for each recording thread.
+- **AMD cards:** the program that places the light probes is far smaller, so AMD's compiler should no longer run out of registers over it. This was not tried on an AMD card here.
+- **Lighting on two threads, to try:** the longest job of a frame can be recorded by two threads at once. Its shadows are right now, but it was no faster on the PC it was measured on, so it stays off. The launcher has no switch for it; `docs/PC_SYSTEM.md` says how to try it with `PLAY.cmd`.
+- The graphics programs are made once more after this update, which takes as long as the first time.
+
+Some of these come from other open projects; `THIRD-PARTY-LICENSES.txt` names them.
 
 ## What is new in 3.0.5
 
