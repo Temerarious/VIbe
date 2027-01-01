@@ -24,6 +24,11 @@ fn modes(value: &str) -> Result<Option<[&'static str; 2]>, String> {
     }))
 }
 
+/// Whether the player asks for the package in one of its modes.
+pub(super) fn wanted() -> bool {
+    std::env::var("VIbe_DLSS_INT8").is_ok_and(|value| matches!(modes(&value), Ok(Some(_))))
+}
+
 /// The package's own settings file. Its frame generation stays off unless asked for (`VIbe_DLSS_INT8_FG=1`).
 fn settings([enlarges, reconstructs]: [&str; 2], generates: bool) -> String {
     format!(

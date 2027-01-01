@@ -1,5 +1,9 @@
 # Changelog
 
+## VIbe 3.1.0
+
+- Native: DLSS takes NVIDIA's model K from Balanced up, and M for Performance and Ultra Performance. K is lighter on the card, and a little softer. A model chosen in the launcher still counts for every mode, and with the INT8 package it stays M (`VIbe_DLSS_PRESET=M` has it as before).
+
 ## VIbe 3.0.5
 
 - Native looks at what Windows has moved out of the graphics card's memory, for all programs together, and gives back what is only kept for later before memory runs out (`VIbe_MEMORY_GOVERNOR=0` leaves it as it was).

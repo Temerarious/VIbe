@@ -106,8 +106,10 @@ fn quality(drawn: u32, output: u32) -> i32 {
     }
 }
 
-/// Which of NVIDIA's models: its letter's number (nought: the driver's choice). The usual ones are those larp uses for every mode: M of DLSS's, and F of
-/// Ray Reconstruction's, the newest it has (there are D, E and F).
+/// Which of NVIDIA's models: its letter's number (nought: the driver's choice). The usual one of Ray Reconstruction's is F, the newest it
+/// has (there are D, E and F).
+///
+/// DLSS's usual one goes by the mode ([`MODES`]).
 fn model(asked: Option<&str>, usual: u8) -> u32 {
     let number = |letter: u8| u32::from(letter - b'A') + 1;
     let Some(asked) = asked.map(str::trim).filter(|v| !v.is_empty()) else { return number(usual) };
@@ -116,6 +118,33 @@ fn model(asked: Option<&str>, usual: u8) -> u32 {
         (_, [letter @ b'A'..=b'O']) => number(*letter),
         (_, b"DEFAULT") => 0,
         _ => number(usual),
+    }
+}
+
+/// DLSS's usual model for each mode. M is made for the small pictures of the last two, and costs the card more the larger the picture is. From the sizes
+/// of "balanced" on K, which is lighter, has enough to go by. (By the mode as in Vodka Continued, whose choice is skuzadev's
+/// and Ibn_razzi's; GPL-3.0-or-later.)
+const MODES: [(&CStr, u8); 6] = [
+    (c"DLSS.Hint.Render.Preset.DLAA", b'K'),
+    (c"DLSS.Hint.Render.Preset.UltraQuality", b'K'),
+    (c"DLSS.Hint.Render.Preset.Quality", b'K'),
+    (c"DLSS.Hint.Render.Preset.Balanced", b'K'),
+    (c"DLSS.Hint.Render.Preset.Performance", b'M'),
+    (c"DLSS.Hint.Render.Preset.UltraPerformance", b'M'),
+];
+
+/// The model of each mode: the one that is asked for in all of them, or the usual ones. `quicker`: the INT8 package is there, which has M and L in its
+/// quicker form and no K, so M stays wherever not all of the output is drawn.
+fn models(asked: Option<&str>, quicker: bool) -> [(&'static CStr, u32); 6] {
+    MODES.map(|(mode, usual)| (mode, model(asked, if quicker && mode != MODES[0].0 { b'M' } else { usual })))
+}
+
+/// A model as people call it.
+fn called(model: u32) -> String {
+    match model {
+        0 => "the driver's choice".to_owned(),
+        n @ 1..=26 => char::from(b'A' + (n - 1) as u8).to_string(),
+        n => n.to_string(),
     }
 }
 
@@ -151,10 +180,9 @@ struct Feature {
 
 pub(super) struct Dlss {
     ngx: Ngx,
-    /// Of each kind.
-    models: [u32; 2],
-    /// DLSS's where the engine draws the whole output (DLAA).
-    whole: u32,
+    /// DLSS's model for each mode ([`models`]), and Ray Reconstruction's for all of them.
+    models: [(&'static CStr, u32); 6],
+    reconstruction: u32,
     features: Vec<Feature>,
     /// What could not be made, of each kind: not tried again with every picture.
     refused: [Option<For>; 2],
@@ -196,12 +224,11 @@ fn told(g: &rr::Guides) -> [(&'static CStr, *mut c_void); 13] {
 }
 
 impl Dlss {
-    pub(super) fn begin(device: &ID3D12Device, models: &Path) -> Result<Dlss, String> {
-        let ngx = Ngx::begin(device, models)?;
-        let asked = |name: &str, usual| model(std::env::var(name).ok().as_deref(), usual);
-        // (M is made for smaller pictures; K is NVIDIA's for the whole size.)
-        let whole = asked("VIbe_DLSS_PRESET", b'K');
-        Ok(Dlss { ngx, models: [asked("VIbe_DLSS_PRESET", b'M'), asked("VIbe_DLSS_RR_PRESET", b'F')], whole, features: Vec::new(), refused: [None; 2] })
+    pub(super) fn begin(device: &ID3D12Device, folder: &Path) -> Result<Dlss, String> {
+        let ngx = Ngx::begin(device, folder)?;
+        let asked = |name: &str| std::env::var(name).ok();
+        let models = models(asked("VIbe_DLSS_PRESET").as_deref(), super::int8::wanted());
+        Ok(Dlss { ngx, models, reconstruction: model(asked("VIbe_DLSS_RR_PRESET").as_deref(), b'F'), features: Vec::new(), refused: [None; 2] })
     }
 
     /// Whether there is Ray Reconstruction besides DLSS, or why not.
@@ -210,16 +237,12 @@ impl Dlss {
     }
 
     pub(super) fn line(&self) -> String {
-        let [of_dlss, of_the_other] = self.models.map(|model| match model {
-            0 => "the driver's choice".to_owned(),
-            n @ 1..=26 => char::from(b'A' + (n - 1) as u8).to_string(),
-            n => n.to_string(),
-        });
+        let [whole, .., balanced, _, smallest] = self.models.map(|(_, model)| called(model));
         let besides = match &self.ngx.reconstructs {
-            Ok(()) => format!("Ray Reconstruction too (model {of_the_other})"),
+            Ok(()) => format!("Ray Reconstruction too (model {})", called(self.reconstruction)),
             Err(why) => why.clone(),
         };
-        format!("DLSS is there ({}; model {of_dlss}). {besides}", self.ngx.line)
+        format!("DLSS is there ({}; model {whole} for the whole size, {balanced} down to balanced, {smallest} below). {besides}", self.ngx.line)
     }
 
     /// Makes the picture large in `list`, by Ray Reconstruction if there are `guides` to it. `number`: the engine's upscaler, and the how manieth picture
@@ -286,7 +309,6 @@ impl Dlss {
     unsafe fn make(&self, list: *mut c_void, made_for: For) -> Result<Feature, String> {
         let For { kind, drawn, output, flags } = made_for;
         let words = self.ngx.words()?;
-        let model = self.models[kind as usize];
         for (name, value) in [
             (c"CreationNodeMask", 1),
             (c"VisibilityNodeMask", 1),
@@ -299,14 +321,7 @@ impl Dlss {
         }
         let what = match kind {
             Kind::Dlss => {
-                words.number(c"DLSS.Hint.Render.Preset.DLAA", self.whole);
-                for mode in [
-                    c"DLSS.Hint.Render.Preset.UltraQuality",
-                    c"DLSS.Hint.Render.Preset.Quality",
-                    c"DLSS.Hint.Render.Preset.Balanced",
-                    c"DLSS.Hint.Render.Preset.Performance",
-                    c"DLSS.Hint.Render.Preset.UltraPerformance",
-                ] {
+                for (mode, model) in self.models {
                     words.number(mode, model);
                 }
                 SUPER_RESOLUTION
@@ -320,7 +335,7 @@ impl Dlss {
                     c"RayReconstruction.Hint.Render.Preset.Performance",
                     c"RayReconstruction.Hint.Render.Preset.UltraPerformance",
                 ] {
-                    words.number(mode, model);
+                    words.number(mode, self.reconstruction);
                 }
                 // The noise is to go; the roughness is in the direction's alpha; depth is as the card wrote it.
                 words.whole(c"DLSS.Denoise.Mode", 1);
@@ -401,6 +416,17 @@ mod tests {
     fn a_model_is_a_letter_or_a_number() {
         assert_eq!([None, Some(""), Some("k"), Some(" 11 "), Some("default"), Some("Z!")].map(|asked| model(asked, b'M')), [13, 13, 11, 11, 0, 13]);
         assert_eq!([None, Some("d"), Some("0")].map(|asked| model(asked, b'F')), [6, 4, 0]);
+    }
+
+    #[test]
+    fn a_mode_has_its_own_model_unless_one_is_asked_for() {
+        let of = |asked, quicker| models(asked, quicker).map(|(_, model)| called(model));
+        assert_eq!(of(None, false), ["K", "K", "K", "K", "M", "M"]);
+        assert_eq!(of(Some("M"), false), ["M"; 6]);
+        assert_eq!(of(Some("default"), false), ["the driver's choice"; 6]);
+        // The package's models are M and L: what it makes quicker stays in use.
+        assert_eq!(of(None, true), ["K", "M", "M", "M", "M", "M"]);
+        assert_eq!(of(Some("l"), true), ["L"; 6]);
     }
 
     #[test]

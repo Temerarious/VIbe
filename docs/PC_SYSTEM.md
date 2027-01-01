@@ -444,7 +444,7 @@ DLSS behind them, and the engine goes that way only when the player wants one of
 | switch, for tests | |
 |---|---|
 | `VIbe_DLSS_PATH=<folder>` | where `nvngx_dlss.dll` is, and `nvngx_dlssd.dll` for Ray Reconstruction. Without it: the folder `dlss` beside the program, where `scripts/get-runtimes.ps1` puts them |
-| `VIbe_DLSS_PRESET=<letter or number>` | which of NVIDIA's models; M without it, `default` leaves it to the driver |
+| `VIbe_DLSS_PRESET=<letter or number>` | which of NVIDIA's models, for every mode; `default` leaves it to the driver. Without it the mode says: K from `balanced` up to the whole size, M for `performance` and `ultra performance`. (M costs the card more the larger the picture is. With the INT8 package, which has no K, it is M below the whole size.) |
 | `VIbe_DLSS_AUTO_EXPOSURE=1` | DLSS looks for the exposure itself, as the engine asks for. Without it, it does not. (It was first taken for the cause of squares in the sun's shadows, and is not) |
 | `VIbe_DLSS_RR_PRESET=<letter or number>` | the same for Ray Reconstruction (D, E or F); F without it |
 | `VIbe_DLSS_LOG=1`, `=2` | what NVIDIA's library says itself goes into the log |
