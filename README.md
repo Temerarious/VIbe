@@ -20,7 +20,7 @@ your PC. `LEGAL.md` says what is in this project, what is not, and which law on 
 1. Run `VIbe-Setup.exe`, or unpack `vibe-win64.zip` somewhere with about 25 GB free, and start `VIbe-launcher.exe`.
 2. Choose the folder of your own copy of the game.
 3. In the Download manager get the runtimes marked as recommended for your card (DLSS, FSR, XeSS and frame generation come from their makers' own pages).
-4. In Settings choose the **Rendering method**, Translation or Native, and click **Set up**. What it needs is made on your PC, from your copy. That takes about ten
+4. In Settings choose the **Rendering method**, Translation or Native (or Native 2.0, which is Native with fixes still being tested), and click **Set up**. What it needs is made on your PC, from your copy. That takes about ten
    minutes, once for each method.
 5. Click **Play**. Settings, mods and saves are in the launcher too.
 

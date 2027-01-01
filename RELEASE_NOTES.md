@@ -1,6 +1,6 @@
-# VIbe 3.1.0
+# VIbe 3.5.0
 
-An independent compatibility layer for Windows and Direct3D 12, with its launcher. It now runs a title in either of two ways.
+An independent compatibility layer for Windows and Direct3D 12, with its launcher. It runs a title in either of two ways, and has a third one for testing.
 
 **Nothing of any title is in this release:** no game files, program code, shaders, pictures or sound. You need your own, lawfully obtained copy. VIbe makes the PC program and the graphics programs from it, on your PC. What it makes is for that PC only and must not be shared. `LEGAL.md` says more.
 
@@ -11,6 +11,22 @@ An independent compatibility layer for Windows and Direct3D 12, with its launche
 - `SHA256SUMS.txt` has the checksums of both.
 
 The files are not signed, so Windows may show a warning. Every file is built on GitHub from the source of this tag.
+
+## What is new in 3.5.0
+
+This version adds a third rendering method for testing, **Native 2.0**: Native with more fixes. Native and Translation stay as they are.
+
+**It is a test.** The game was started and played with it for a few minutes on one PC with an RTX 3060. What each fix looks like was not compared in the game yet. If something looks wrong, go back to **Native** in the launcher, and please tell where it was.
+
+- **To try it:** choose **Native 2.0** under **Rendering method** and click **Set up**. It makes graphics programs of its own, which takes about as long as Native's and about 1.1 GB.
+- **Beside Native:** it begins with a copy of your Native settings, launch options and saves, and keeps its own from then on. Mods and controls are shared with Native.
+- **Reflections:** with reflections for every pixel, the lowest third of a 3840x2160 picture should no longer flicker; water, glass and flat mirrors follow what they show.
+- **Lamp shadows:** smoothed ray-traced shadows store the right value, and lamps keep their ordinary shadows where rays for them could not work.
+- **Levels of quality:** ultra is finer than high for fog, the glitter of lamps, marks of shots, small glass and see-through shadows, and trees hold their shape farther away and in mirrors.
+- **New settings:** field of view, distance blur, bloom, colour grading, texture sharpness, mirages, fog detail, bounced light detail, and menus at 120 FPS.
+- The graphics programs of Native are made once more after this update too, which takes as long as the first time.
+
+What was wrong in these places was first told by the notes that come with CNF. The changes are written anew for VIbe and hold none of its files.
 
 ## What is new in 3.1.0
 

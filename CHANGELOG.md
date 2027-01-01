@@ -1,5 +1,17 @@
 # Changelog
 
+## VIbe 3.5.0
+
+- A third rendering method for testing, **Native 2.0**: Native with more fixes. It has its own launch options, settings, shaders and saves, and begins with a copy of Native's; Native stays as it is. The game was started and played with it for a few minutes on an RTX 3060; what the fixes look like was not compared yet.
+- Native 2.0 runs Native's program in Native's folder, so mods, their loaders (VISE, ViceHook) and the controls are the same for both.
+- Native 2.0: new settings for the field of view, the blur of distant haze, bloom, colour grading and texture sharpness. Each leaves the game as it is until it is changed.
+- Native 2.0: with reflections for every pixel, each pixel finds its own ray at 3840x2160 (the lowest third of the picture took others' and flickered), water and glass take each pixel's own ray, and flat mirrors move with what they show.
+- Native 2.0: smoothed ray-traced shadows of lamps store the mean and not the sum, lamps keep their ordinary shadows where the rays for them could not work, and the chance of bounced light repeats after 65536 frames instead of 32.
+- Native 2.0: new settings for mirages on hot roads, the detail of bounced light (squares of 32, 16 or 8 pixels), the detail of fog, and menus at 120 FPS while the game stands still behind them.
+- Native 2.0: the finest quality of bounced light no longer has more places than their numbers can tell apart at 3840x2160.
+- Native 2.0: more of the levels do what they say. Ultra is finer than high for marks of shots, small glass, see-through shadows, fog and the glitter of lamps; trees in mirrors keep their models farther at low and medium; the flat pictures of trees begin where their models end at high and ultra; and a changed setting no longer shifts the sun's shadows.
+- What was wrong in these places was first told by the notes that come with CNF. The changes are written anew for VIbe and hold none of its files.
+
 ## VIbe 3.1.0
 
 - Native: DLSS takes NVIDIA's model K from Balanced up, and M for Performance and Ultra Performance. K is lighter on the card, and a little softer. A model chosen in the launcher still counts for every mode, and with the INT8 package it stays M (`VIbe_DLSS_PRESET=M` has it as before).
