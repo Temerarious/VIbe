@@ -1647,5 +1647,130 @@ const POPS_NOTHING_TO_WAIT_FOR: &[u32] = &[
             0xBE84_0330, // 3b34 s_mov_b32 s4, s48
         ],
     },
+    // Light probes, 39f0e9aeb156a61c: the program that places them and sends out their rays. It asks whether one of the eight cells about a point is
+    // free, in two places, and gives the flags 8 if so. The title's compiler has written that question out for every way the eight can be inside,
+    // outside, used and free, which makes 320 of the program's 326 KiB. AMD's compiler runs out of registers over them and keeps them in memory instead,
+    // for the whole program: 3 ms a frame on an RX 6600 (measured by Darner). Here the eight are asked in a loop, as the title asks them: a cell outside
+    // is passed over, the first free one ends it. Nothing but the flags is read behind either place. (The rest of the title's stretch stays, and nothing
+    // leads there.) `tests/light_probes.rs` walks through both. Adapted from Darner by Avngr001 (336f2a70, GPL-3.0-or-later).
+    Code {
+        len: 333760,
+        fnv: 0x8631_d364_a1b0_2e46,
+        from: 0x23c8,
+        to: 0x24fc,
+        every_host: true,
+        words: &[
+            keep(26), // the title's: the point's cell
+            own(0x2434), // 2430 v_readfirstlane_b32 s90, v14
+            own(0x2438), // 2434 v_cvt_i32_f32 v14, v20
+            own(0x2444), // 2438 v_readfirstlane_b32 s18, v14
+            own(0xef0), // 243c s_load_dwordx4 s[12:15], s[4:5], 0x000640
+            own(0x255c),
+            0x934B_5C4B, // 2444 s_mul_i32 s75, s75, s92
+            0xBE88_0B84, // 2448 s_brev_b32 s8, 4
+            0xBE93_0380, // 244c s_mov_b32 s19, 0
+            0x874C_8113, // 2450 s_and_b32 s76, s19, 1 (the next cell: its place across)
+            0x814C_4C50, // 2454 s_add_i32 s76, s80, s76
+            0xBF0B_4C5C, // 2458 s_cmp_le_u32 s92, s76 (outside: the one after)
+            0xBF85_001B, // 245c s_cbranch_scc1 label_24CC
+            0x904D_8113, // 2460 s_lshr_b32 s77, s19, 1 (its row)
+            0x874D_814D, // 2464 s_and_b32 s77, s77, 1
+            0x814D_4D5A, // 2468 s_add_i32 s77, s90, s77
+            0xBF0B_4D5C, // 246c s_cmp_le_u32 s92, s77
+            0xBF85_0016, // 2470 s_cbranch_scc1 label_24CC
+            0x904E_8213, // 2474 s_lshr_b32 s78, s19, 2 (its height)
+            0x814E_4E12, // 2478 s_add_i32 s78, s18, s78
+            0xBF0B_4E5D, // 247c s_cmp_le_u32 s93, s78
+            0xBF85_0012, // 2480 s_cbranch_scc1 label_24CC
+            0x8807_4D4C, // 2484 s_or_b32 s7, s76, s77 (past the sign it is outside too)
+            0x8807_4E07, // 2488 s_or_b32 s7, s7, s78
+            0xBF04_8007, // 248c s_cmp_lt_i32 s7, 0
+            0xBF85_000E, // 2490 s_cbranch_scc1 label_24CC
+            0x8107_4C4B, // 2494 s_add_i32 s7, s75, s76 (its number: ((level * wide + x) * wide + y) * high + z)
+            0x9307_5C07, // 2498 s_mul_i32 s7, s7, s92
+            0x8107_4D07, // 249c s_add_i32 s7, s7, s77
+            0x9307_5D07, // 24a0 s_mul_i32 s7, s7, s93
+            0x8107_4E07, // 24a4 s_add_i32 s7, s7, s78
+            0x7E1A_0207, // 24a8 v_mov_b32 v13, s7
+            0xBF8C_C07F, // 24ac s_waitcnt lgkmcnt(0)
+            own(0x6dc), // 24b0 buffer_load_format_x v13, v13, s[12:15], 0 idxen
+            own(0x2590),
+            0xBF8C_3F70, // 24b8 s_waitcnt vmcnt(0)
+            0x7E0E_050D, // 24bc v_readfirstlane_b32 s7, v13
+            0x8707_0807, // 24c0 s_and_b32 s7, s7, s8 (the bit of one that is used)
+            0xBF06_8007, // 24c4 s_cmp_eq_u32 s7, 0
+            0xBF85_0005, // 24c8 s_cbranch_scc1 label_24E0
+            0x8113_8113, // 24cc s_add_i32 s19, s19, 1
+            0xBF0A_8813, // 24d0 s_cmp_lt_u32 s19, 8
+            0xBF85_FFDE, // 24d4 s_cbranch_scc1 label_2450
+            0xBE87_031B, // 24d8 s_mov_b32 s7, s27 (none is free: the flags as they were)
+            0xBF82_0001, // 24dc s_branch label_24E4
+            0x8807_881B, // 24e0 s_or_b32 s7, s27, 8 (one is free)
+            0x7E28_0207, // 24e4 v_mov_b32 v20, s7
+            0xBE8C_1F00, // 24e8 s_getpc_b64 s[12:13] (on, where the title goes on)
+            0x800C_FF0C, 0x0002_7B7C, // 24ec s_add_u32 s12, s12, lit(0x00027b7c)
+            0x820D_800D, // 24f4 s_addc_u32 s13, s13, 0
+            0xBE80_200C, // 24f8 s_setpc_b64 s[12:13]
+        ],
+    },
+    Code {
+        len: 333760,
+        fnv: 0x8631_d364_a1b0_2e46,
+        from: 0x2b358,
+        to: 0x2b48c,
+        every_host: true,
+        words: &[
+            keep(27), // the title's: the point's cell
+            own(0x2b3c8), // 2b3c4 v_readfirstlane_b32 s26, v19
+            own(0x2b3d0), // 2b3c8 v_readfirstlane_b32 s27, v17
+            own(0xef0), // 2b3cc s_load_dwordx4 s[12:15], s[4:5], 0x000640
+            own(0x255c),
+            0x931B_541B, // 2b3d4 s_mul_i32 s27, s27, s84
+            0xBE88_0B84, // 2b3d8 s_brev_b32 s8, 4
+            0xBE93_0380, // 2b3dc s_mov_b32 s19, 0
+            0x874C_8113, // 2b3e0 s_and_b32 s76, s19, 1
+            0x814C_4C4B, // 2b3e4 s_add_i32 s76, s75, s76
+            0xBF0B_4C54, // 2b3e8 s_cmp_le_u32 s84, s76
+            0xBF85_001B, // 2b3ec s_cbranch_scc1 label_2B45C
+            0x904D_8113, // 2b3f0 s_lshr_b32 s77, s19, 1
+            0x874D_814D, // 2b3f4 s_and_b32 s77, s77, 1
+            0x814D_4D1A, // 2b3f8 s_add_i32 s77, s26, s77
+            0xBF0B_4D54, // 2b3fc s_cmp_le_u32 s84, s77
+            0xBF85_0016, // 2b400 s_cbranch_scc1 label_2B45C
+            0x904E_8213, // 2b404 s_lshr_b32 s78, s19, 2
+            0x814E_4E12, // 2b408 s_add_i32 s78, s18, s78
+            0xBF0B_4E55, // 2b40c s_cmp_le_u32 s85, s78
+            0xBF85_0012, // 2b410 s_cbranch_scc1 label_2B45C
+            0x8807_4D4C, // 2b414 s_or_b32 s7, s76, s77
+            0x8807_4E07, // 2b418 s_or_b32 s7, s7, s78
+            0xBF04_8007, // 2b41c s_cmp_lt_i32 s7, 0
+            0xBF85_000E, // 2b420 s_cbranch_scc1 label_2B45C
+            0x8107_4C1B, // 2b424 s_add_i32 s7, s27, s76
+            0x9307_5407, // 2b428 s_mul_i32 s7, s7, s84
+            0x8107_4D07, // 2b42c s_add_i32 s7, s7, s77
+            0x9307_5507, // 2b430 s_mul_i32 s7, s7, s85
+            0x8107_4E07, // 2b434 s_add_i32 s7, s7, s78
+            0x7E22_0207, // 2b438 v_mov_b32 v17, s7
+            0xBF8C_C07F, // 2b43c s_waitcnt lgkmcnt(0)
+            own(0x6dc), // 2b440 buffer_load_format_x v17, v17, s[12:15], 0 idxen
+            own(0x2b518),
+            0xBF8C_3F70, // 2b448 s_waitcnt vmcnt(0)
+            0x7E0E_0511, // 2b44c v_readfirstlane_b32 s7, v17
+            0x8707_0807, // 2b450 s_and_b32 s7, s7, s8
+            0xBF06_8007, // 2b454 s_cmp_eq_u32 s7, 0
+            0xBF85_0005, // 2b458 s_cbranch_scc1 label_2B470
+            0x8113_8113, // 2b45c s_add_i32 s19, s19, 1
+            0xBF0A_8813, // 2b460 s_cmp_lt_u32 s19, 8
+            0xBF85_FFDE, // 2b464 s_cbranch_scc1 label_2B3E0
+            0xBE87_0318, // 2b468 s_mov_b32 s7, s24
+            0xBF82_0001, // 2b46c s_branch label_2B474
+            0x8807_8818, // 2b470 s_or_b32 s7, s24, 8
+            0x7E22_0207, // 2b474 v_mov_b32 v17, s7
+            0xBE8C_1F00, // 2b478 s_getpc_b64 s[12:13]
+            0x800C_FF0C, 0x0002_528C, // 2b47c s_add_u32 s12, s12, lit(0x0002528c)
+            0x820D_800D, // 2b484 s_addc_u32 s13, s13, 0
+            0xBE80_200C, // 2b488 s_setpc_b64 s[12:13]
+        ],
+    },
 ]
 }

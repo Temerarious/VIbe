@@ -816,6 +816,10 @@ list is another word, `collected-series-s.txt`: the first start as a Series X be
   none of them was ever seen drawn with.
 * **Rays.** The 64 programs that trace rays walk the console's structures themselves. The walks are known by the program's hash and replaced by ray queries
   (`VIbe-shader`, `emit/sites`: places and hashes, none of the game's code). Their structures stand among the raw buffers of the binding data.
+* **Eight cells in a loop.** The program that places the light probes (`39f0e9aeb156a61c`) asks in two places whether one of the eight cells about a point is
+  free. The title's compiler wrote that out for every way it can go: 320 of the program's 326 KiB. AMD's compiler runs out of registers over it, and the
+  whole program works out of memory: 3 ms a frame on an RX 6600, as Darner measured. `VIbe-shader` puts a loop in either place (`by_hash/code.rs`, "Light
+  probes"), with the same answer; a test walks through it for every way the eight can lie and be used.
 * **Joined halves.** Some mesh programs hand on more values than one may here. For those a half is made for each pixel program they are drawn with. The
   game's files do not say which belong together: `src/pairs.txt` has the hashes of 85 known pairs, and what this PC saw (`created.bin`) comes on top when
   the pack is made again.

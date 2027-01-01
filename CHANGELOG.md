@@ -6,6 +6,7 @@
 - Native: with 8 processor threads or fewer the game's workers sleep at once when there is nothing to do, and leave the processor to those with work (`VIbe_PC_JOB_LOOK=30` has it as before).
 - Native: four times the places for the game's jobs, which ran out when much was loaded at once and ended the game (`VIbe_PC_JOB_ROOM=0`).
 - Native: everything that is built for ray tracing on the graphics queue shares one work buffer, which takes less of the graphics card's memory.
+- Native: the program that places the light probes is far smaller, which AMD's cards need (3 ms a frame were measured on an RX 6600 by the project it comes from). For this the graphics programs are made once more after the update.
 
 ## VIbe 3.0.5
 
